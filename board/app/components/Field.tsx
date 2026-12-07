@@ -3,7 +3,7 @@ import { useState, type Ref } from "react";
 interface FieldProps {
   id: string;
   label: string;
-  type: "email" | "password";
+  type: "email" | "password" | "text";
   value: string;
   onChange: (value: string) => void;
   /** 비밀번호 관리 프로그램이 알아보는 값: username / current-password / new-password */
@@ -16,6 +16,7 @@ interface FieldProps {
   /** 양식 전체의 오류 문장이 놓인 곳의 id. */
   describedBy?: string;
   readOnly?: boolean;
+  maxLength?: number;
   inputRef?: Ref<HTMLInputElement>;
 }
 
@@ -32,6 +33,7 @@ export function Field({
   error,
   describedBy,
   readOnly,
+  maxLength,
   inputRef,
 }: FieldProps) {
   const [show, setShow] = useState(false);
@@ -47,8 +49,9 @@ export function Field({
           ref={inputRef}
           id={id}
           name={id}
-          type={password ? (show ? "text" : "password") : "email"}
-          inputMode={password ? undefined : "email"}
+          type={password ? (show ? "text" : "password") : type}
+          inputMode={type === "email" ? "email" : undefined}
+          maxLength={maxLength}
           autoComplete={autoComplete}
           autoCapitalize="off"
           autoCorrect="off"

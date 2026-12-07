@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
-import { loadBoard, reelCells, type BoardView, type ItemView, type PersonView } from "../data";
+import { loadBoard, reelCells, type BoardView, type ItemView } from "../data";
 import { monthDay, weekLine } from "../format";
 import { useSignOut } from "../useSignOut";
 
 interface BoardScreenProps {
-  person: PersonView;
+  /** 머리 줄 오른쪽에 보일 이름. */
+  who: string;
   email: string;
   /** 프로젝트가 하나뿐이면 「내 프로젝트」로 돌아가는 글자를 붙이지 않는다. */
   single: boolean;
+  /** 관리자가 「고객 화면 보기」로 들어온 경우. 화면은 고객이 보는 것과 같고, 돌아갈 곳만 관리 화면이다. */
+  admin?: boolean;
 }
 
 type State = { step: "loading" } | { step: "none" } | { step: "failed" } | { step: "ready"; board: BoardView };
@@ -56,8 +59,9 @@ function Phone({ label, video, seconds }: { label: string; video?: boolean; seco
  * 아직 없는 것(3 · 4단계): 실제 그림 · 영상, 크게 보기, 답 고르기와 보내기,
  * 일정, 정한 것 기록, 열람 기록.
  */
-export function BoardScreen({ person, email, single }: BoardScreenProps) {
+export function BoardScreen({ who, email, single, admin }: BoardScreenProps) {
   const { projectId = "" } = useParams();
+  const backTo = admin ? { to: `/admin/p/${projectId}`, label: "관리", aria: "관리 화면으로" } : undefined;
   const signOut = useSignOut();
   const [state, setState] = useState<State>({ step: "loading" });
 
@@ -76,7 +80,7 @@ export function BoardScreen({ person, email, single }: BoardScreenProps) {
   if (state.step !== "ready") {
     return (
       <>
-        <Header who={person.name} onSignOut={signOut} />
+        <Header who={who} onSignOut={signOut} />
         <main aria-busy={state.step === "loading"}>
           {state.step !== "loading" && (
             <div className="page">
@@ -92,8 +96,8 @@ export function BoardScreen({ person, email, single }: BoardScreenProps) {
                 </>
               )}
               <p className="aside">
-                <Link className="lk" to="/">
-                  내 프로젝트로
+                <Link className="lk" to={admin ? "/admin" : "/"}>
+                  {admin ? "관리로" : "내 프로젝트로"}
                 </Link>
               </p>
             </div>
@@ -112,14 +116,14 @@ export function BoardScreen({ person, email, single }: BoardScreenProps) {
 
   return (
     <>
-      <Header brand={project.title} back={!single} who={person.name} onSignOut={signOut} onBoard />
+      <Header brand={project.title} back={!single} backTo={backTo} who={who} onSignOut={signOut} onBoard />
       <main>
         <section className={askOpen > 0 ? "hero" : "hero quiet"}>
           <h1>{done ? "끝난 프로젝트입니다" : project.headline}</h1>
           <p className="say tnum">
             {done
               ? project.deliveredAt && `${monthDay(project.deliveredAt)}에 넘겨 드렸습니다`
-              : weekLine(project.week, project.weeksTotal)}
+              : project.weeksTotal > 0 && weekLine(project.week, project.weeksTotal)}
           </p>
           {askOpen > 0 && (
             <a className="cta tnum" href="#ask">
@@ -187,7 +191,11 @@ export function BoardScreen({ person, email, single }: BoardScreenProps) {
         <Rows title="끝난 일" items={items.filter((it) => it.kind === "done").reverse()} />
         <Rows title="남은 일" items={items.filter((it) => it.kind === "todo")} todo />
       </main>
-      <footer className="foot on-board">{email} 로 로그인했습니다. 이 현황판은 등록된 분만 볼 수 있습니다.</footer>
+      <footer className="foot on-board">
+        {admin
+          ? "관리자로 보고 있습니다. 고객에게 보이는 화면과 같습니다."
+          : `${email} 로 로그인했습니다. 이 현황판은 등록된 분만 볼 수 있습니다.`}
+      </footer>
     </>
   );
 }

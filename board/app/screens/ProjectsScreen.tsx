@@ -34,7 +34,7 @@ export function ProjectsScreen({ person, email, projects }: ProjectsScreenProps)
                       ) : (
                         <>
                           {p.askOpen > 0 && <span className="ask">확인해 주실 것 {p.askOpen}건</span>}
-                          <span className="wk">{weekLine(p.week, p.weeksTotal)}</span>
+                          {p.weeksTotal > 0 && <span className="wk">{weekLine(p.week, p.weeksTotal)}</span>}
                         </>
                       )}
                     </p>
