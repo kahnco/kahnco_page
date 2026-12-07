@@ -149,7 +149,7 @@ export async function clearAll(target: EmulatorTarget): Promise<void> {
 
 export async function createAccount(
   target: EmulatorTarget,
-  account: { uid: string; email: string; password: string; name?: string },
+  account: { uid: string; email: string; password: string; name?: string; verified?: boolean },
 ): Promise<void> {
   assertEmulatorTarget(target);
   await call(
@@ -162,7 +162,8 @@ export async function createAccount(
         email: account.email,
         password: account.password,
         displayName: account.name ?? "",
-        emailVerified: true,
+        // 씨앗 계정은 이메일 인증을 마친 것으로 넣는다. 인증 전 상태는 verified: false 로.
+        emailVerified: account.verified ?? true,
       }),
     },
   );
@@ -211,6 +212,52 @@ export async function setDocument(
   );
 }
 
+/** 규칙을 건너뛰고 문서 하나를 읽는다. 없으면 null. 값은 Firestore REST 표기 그대로다. */
+export async function getDocumentFields(
+  target: EmulatorTarget,
+  path: string,
+): Promise<Record<string, unknown> | null> {
+  assertEmulatorTarget(target);
+  const res = await fetch(
+    `${baseUrl(target.firestore)}/v1/projects/${target.projectId}/databases/(default)/documents/${path}`,
+    { headers: OWNER },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GET ${path} → ${res.status}`);
+  return ((await res.json()) as { fields?: Record<string, unknown> }).fields ?? {};
+}
+
+/** 문서의 필드 몇 개만 고친다(나머지는 그대로). 문서가 없으면 예외. */
+export async function patchDocument(
+  target: EmulatorTarget,
+  path: string,
+  data: { [key: string]: Plain },
+): Promise<void> {
+  assertEmulatorTarget(target);
+  const mask = Object.keys(data)
+    .map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`)
+    .join("&");
+  await call(
+    `${baseUrl(target.firestore)}/v1/projects/${target.projectId}/databases/(default)/documents/${path}?${mask}&currentDocument.exists=true`,
+    { method: "PATCH", headers: OWNER, body: JSON.stringify({ fields: toFields(data) }) },
+  );
+}
+
+/**
+ * 에뮬레이터의 「이메일 열거 방지」를 켜고 끈다. 에뮬레이터의 기본값은 꺼짐이다.
+ * 실제 프로젝트의 설정은 건드리지 않는다(에뮬레이터 전용 주소).
+ */
+export async function setEmailPrivacy(target: EmulatorTarget, on: boolean): Promise<void> {
+  assertEmulatorTarget(target);
+  await call(`${baseUrl(target.auth)}/emulator/v1/projects/${target.projectId}/config`, {
+    method: "PATCH",
+    headers: OWNER,
+    body: JSON.stringify({ emailPrivacyConfig: { enableImprovedEmailPrivacy: on } }),
+  });
+}
+
+export type MailKind = "PASSWORD_RESET" | "VERIFY_EMAIL";
+
 interface OobCode {
   email: string;
   requestType: string;
@@ -219,25 +266,60 @@ interface OobCode {
 }
 
 /**
- * 에뮬레이터가 「보낸 것으로 친」 비밀번호 설정 메일의 코드를 꺼낸다. 가장 나중 것.
- * 에뮬레이터는 실제로 메일을 보내지 않으므로 시험은 이 길로 코드를 얻는다.
+ * 에뮬레이터가 「보낸 것으로 친」 메일의 코드를 꺼낸다. 그 이메일 앞으로 간 가장 나중 것.
+ * 에뮬레이터는 실제로 메일을 보내지 않으므로 시험과 개발은 이 길로 코드를 얻는다.
  */
-export async function latestResetCode(
+export async function latestMail(
   target: EmulatorTarget,
   email: string,
-): Promise<string | null> {
+  kind?: MailKind,
+): Promise<{ kind: MailKind; code: string } | null> {
   assertEmulatorTarget(target);
   const body = (await call(
     `${baseUrl(target.auth)}/emulator/v1/projects/${target.projectId}/oobCodes`,
     { method: "GET" },
   )) as { oobCodes?: OobCode[] };
   const mine = (body.oobCodes ?? []).filter(
-    (c) => c.requestType === "PASSWORD_RESET" && c.email.toLowerCase() === email.toLowerCase(),
+    (c) =>
+      (c.requestType === "PASSWORD_RESET" || c.requestType === "VERIFY_EMAIL") &&
+      (!kind || c.requestType === kind) &&
+      c.email.toLowerCase() === email.trim().toLowerCase(),
   );
-  return mine.length ? mine[mine.length - 1].oobCode : null;
+  const last = mine[mine.length - 1];
+  return last ? { kind: last.requestType as MailKind, code: last.oobCode } : null;
 }
 
-/** 화면이 받는 비밀번호 설정 주소. 실제 메일 속 링크와 같은 꼴이다. */
+/** 그 이메일 앞으로 간 메일이 몇 통인가(종류별). */
+export async function mailCount(target: EmulatorTarget, email: string, kind: MailKind): Promise<number> {
+  assertEmulatorTarget(target);
+  const body = (await call(
+    `${baseUrl(target.auth)}/emulator/v1/projects/${target.projectId}/oobCodes`,
+    { method: "GET" },
+  )) as { oobCodes?: OobCode[] };
+  return (body.oobCodes ?? []).filter(
+    (c) => c.requestType === kind && c.email.toLowerCase() === email.trim().toLowerCase(),
+  ).length;
+}
+
+export async function latestResetCode(target: EmulatorTarget, email: string): Promise<string | null> {
+  return (await latestMail(target, email, "PASSWORD_RESET"))?.code ?? null;
+}
+
+export async function latestVerifyCode(target: EmulatorTarget, email: string): Promise<string | null> {
+  return (await latestMail(target, email, "VERIFY_EMAIL"))?.code ?? null;
+}
+
+const MODE: Record<MailKind, string> = { PASSWORD_RESET: "resetPassword", VERIFY_EMAIL: "verifyEmail" };
+
+/** 화면이 받는 메일 속 링크의 주소. 실제 메일 속 링크와 같은 꼴이다. */
+export function actionUrl(appOrigin: string, kind: MailKind, oobCode: string): string {
+  return `${appOrigin}/reset?mode=${MODE[kind]}&oobCode=${encodeURIComponent(oobCode)}`;
+}
+
 export function resetUrl(appOrigin: string, oobCode: string): string {
-  return `${appOrigin}/reset?mode=resetPassword&oobCode=${encodeURIComponent(oobCode)}`;
+  return actionUrl(appOrigin, "PASSWORD_RESET", oobCode);
+}
+
+export function verifyUrl(appOrigin: string, oobCode: string): string {
+  return actionUrl(appOrigin, "VERIFY_EMAIL", oobCode);
 }

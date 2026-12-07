@@ -21,7 +21,8 @@
     "build:board": "tsc -p board/tsconfig.app.json && vite build --config board/vite.config.ts",
     "board:emulators": "firebase emulators:start --config board/firebase.json --project demo-kahnco-board --only auth,firestore,storage",
     "board:seed": "node board/scripts/seed.ts",
-    "board:reset-link": "node board/scripts/reset-link.ts",
+    "board:mail-link": "node board/scripts/mail-link.ts",
+    "board:register": "node board/scripts/register.ts",
     "test:board": "vitest run --config board/vitest.unit.config.ts",
     "test:board:e2e": "firebase emulators:exec --config board/firebase.json --project demo-kahnco-board --only auth,firestore \"playwright test --config board/playwright.config.ts\""
   },

@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  actionUrl,
   assertEmulatorsRunning,
   assertEmulatorTarget,
+  createAccount,
+  latestMail,
+  patchDocument,
   readTarget,
   resetUrl,
+  setEmailPrivacy,
   toFields,
+  verifyUrl,
   type EmulatorTarget,
 } from "./emulator.ts";
+import { deactivate, register } from "./register.ts";
 
 const good: EmulatorTarget = {
   projectId: "demo-kahnco-board",
@@ -104,9 +111,22 @@ describe("도우미", () => {
     });
   });
 
-  it("비밀번호 설정 주소", () => {
+  it("메일 속 링크의 주소", () => {
     expect(resetUrl("http://127.0.0.1:5941", "a b")).toBe(
       "http://127.0.0.1:5941/reset?mode=resetPassword&oobCode=a%20b",
     );
+    expect(verifyUrl("http://127.0.0.1:5941", "c")).toBe("http://127.0.0.1:5941/reset?mode=verifyEmail&oobCode=c");
+    expect(actionUrl("http://x", "VERIFY_EMAIL", "c")).toBe(verifyUrl("http://x", "c"));
+  });
+
+  it("등록 · 끄기 · 그 밖의 쓰는 도우미도 실제일 수 있는 대상에는 요청을 보내지 않는다", async () => {
+    const real: EmulatorTarget = { ...good, projectId: "yourthoughts-5138d" };
+    const input = { email: "a@example.com", name: "가", clientId: "c", projectIds: ["p"] };
+    await expect(register(real, input)).rejects.toThrow(/거절/);
+    await expect(deactivate(real, "a@example.com")).rejects.toThrow(/거절/);
+    await expect(patchDocument(real, "boardPeople/a@example.com", { active: false })).rejects.toThrow(/거절/);
+    await expect(setEmailPrivacy(real, true)).rejects.toThrow(/거절/);
+    await expect(latestMail(real, "a@example.com")).rejects.toThrow(/거절/);
+    await expect(createAccount(real, { uid: "u", email: "a@example.com", password: "x" })).rejects.toThrow(/거절/);
   });
 });

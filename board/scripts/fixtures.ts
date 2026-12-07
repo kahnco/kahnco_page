@@ -14,6 +14,8 @@ export const PROJECT_A1 = "pjMotungiOrderApp001";
 export const PROJECT_A2 = "pjMotungiHomepage002";
 export const PROJECT_B1 = "pjNeuruBookingApp003";
 
+// 사람은 이메일로 등록한다(boardPeople/{이메일}). 계정의 고유 번호는 등록에 쓰이지 않는다.
+// 아래 네 사람은 씨앗 스크립트가 로그인 계정까지 만들어 둔다(이메일 인증을 마친 상태).
 export const PEOPLE = {
   /** 고객 A. 프로젝트 둘을 모두 본다. */
   seojin: {
@@ -45,7 +47,7 @@ export const PEOPLE = {
     clientName: "느루서점",
     active: true,
   },
-  /** 등록은 되어 있지만 꺼 둔 사람. memberUids 에는 남아 있어도 규칙이 막는다. */
+  /** 등록은 되어 있지만 꺼 둔 사람. memberEmails 에는 남아 있어도 규칙이 막는다. */
   former: {
     uid: "uid-former",
     email: "former@motungi.example.com",
@@ -57,15 +59,39 @@ export const PEOPLE = {
   },
 } as const;
 
-/** 로그인 계정은 있지만 현황판에 등록되지 않은 사람. boardPeople 문서가 없다. */
+/**
+ * 사장님이 이메일만으로 미리 등록해 둔 사람. 아직 가입하지 않았다(로그인 계정이 없다).
+ * 이 이메일로 가입하고 인증을 마치면 고객 A 의 프로젝트 둘이 보여야 한다.
+ */
+export const INVITED = {
+  email: "sora@motungi.example.com",
+  name: "민소라",
+  clientId: CLIENT_A,
+  clientName: "모퉁이빵집",
+  active: true,
+} as const;
+
+/** 미리 등록해 둔 또 한 사람(고객 B, 프로젝트 하나). 「남이 먼저 가입」 시험에 쓴다. */
+export const INVITED_B = {
+  email: "bom@neuru.example.com",
+  name: "유봄",
+  clientId: CLIENT_B,
+  clientName: "느루서점",
+  active: true,
+} as const;
+
+/** 가입하고 이메일 인증까지 마쳤지만 현황판에 등록되지 않은 사람. boardPeople 문서가 없다. */
 export const STRANGER = {
   uid: "uid-stranger",
   email: "stranger@nowhere.example.com",
   password: "nowhere-stranger-2026",
 };
 
-/** 계정조차 없는 이메일. */
+/** 계정도 등록도 없는 이메일. */
 export const NOBODY_EMAIL = "nobody@nowhere.example.com";
+
+/** 시험에서 새로 가입할 때 쓰는 비밀번호. */
+export const NEW_PASSWORD = "sign-up-password-2026";
 
 export interface SeedItem {
   id: string;
@@ -99,7 +125,7 @@ export interface SeedProject {
   askOpen: number;
   /** ISO 날짜. null 이면 아직 넘기지 않음. */
   deliveredAt: string | null;
-  memberUids: string[];
+  memberEmails: string[];
   items: SeedItem[];
   media: SeedMedia[];
 }
@@ -116,7 +142,7 @@ export const PROJECTS: SeedProject[] = [
     weeksTotal: 6,
     askOpen: 2,
     deliveredAt: null,
-    memberUids: [PEOPLE.seojin.uid, PEOPLE.dohyun.uid, PEOPLE.former.uid],
+    memberEmails: [PEOPLE.seojin.email, PEOPLE.dohyun.email, PEOPLE.former.email, INVITED.email],
     items: [
       { id: "done-design", kind: "done", title: "화면 설계를 확정했습니다", when: "11월 6일", order: 1 },
       { id: "done-menu", kind: "done", title: "메뉴 목록 화면", when: "11월 10일", order: 2 },
@@ -185,7 +211,7 @@ export const PROJECTS: SeedProject[] = [
     weeksTotal: 4,
     askOpen: 0,
     deliveredAt: "2026-10-23T09:00:00+09:00",
-    memberUids: [PEOPLE.seojin.uid],
+    memberEmails: [PEOPLE.seojin.email, INVITED.email],
     items: [
       { id: "done-pages", kind: "done", title: "소개 · 메뉴 · 오시는 길 화면", when: "10월 16일", order: 1 },
       { id: "done-handover", kind: "done", title: "도메인 연결과 인수인계", when: "10월 23일", order: 2 },
@@ -202,7 +228,7 @@ export const PROJECTS: SeedProject[] = [
     weeksTotal: 5,
     askOpen: 0,
     deliveredAt: null,
-    memberUids: [PEOPLE.maru.uid],
+    memberEmails: [PEOPLE.maru.email, INVITED_B.email],
     items: [
       { id: "done-shelf", kind: "done", title: "책장 화면", when: "11월 18일", order: 1, mediaIds: ["m-shelf"] },
       { id: "doing-reserve", kind: "doing", title: "책 예약 화면", when: "2주차", order: 2, mediaIds: ["m-reserve"] },
@@ -222,7 +248,8 @@ export const CLIENT_B_MARKERS = [
   "느루서점",
   "책 예약 화면",
   "책장 화면",
-  PEOPLE.maru.uid,
   PEOPLE.maru.email,
   PEOPLE.maru.name,
+  INVITED_B.email,
+  INVITED_B.name,
 ];
