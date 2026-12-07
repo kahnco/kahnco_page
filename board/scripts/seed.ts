@@ -3,21 +3,43 @@
 // 쓰는 법: 에뮬레이터를 띄운 뒤(yarn board:emulators) yarn board:seed
 // 에뮬레이터가 아니면 아무것도 하지 않고 멈춘다(emulator.ts 의 잠금 장치).
 
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   assertEmulatorsRunning,
+  assertStorageRunning,
   clearAll,
   createAccount,
   readTarget,
   setDocument,
+  uploadFileIfChanged,
   type EmulatorTarget,
 } from "./emulator.ts";
-import { emailKey } from "../model.ts";
-import { ADMIN, CLIENTS, INVITED, INVITED_B, PEOPLE, PROJECTS, STRANGER } from "./fixtures.ts";
+import { emailKey, mediaFilePath } from "../model.ts";
+import {
+  ADMIN,
+  CLIENTS,
+  EXAMPLE_PUBLISHED_AT,
+  INVITED,
+  INVITED_B,
+  PAST_ANSWERS,
+  PEOPLE,
+  PROJECT_A1,
+  PROJECTS,
+  STRANGER,
+} from "./fixtures.ts";
+import { solidPng } from "./png.ts";
+import { publishDir } from "./publish.ts";
+
+/** 예시 프로젝트 폴더(판 파일 + 그림). 씨앗은 이 폴더를 「판 올리기」로 올린다. */
+export const EXAMPLE_DIR = fileURLToPath(new URL("../examples/motungi-order-app", import.meta.url));
+const EXAMPLE_PROJECT = PROJECT_A1;
 
 export async function seed(target: EmulatorTarget = readTarget()): Promise<void> {
   await assertEmulatorsRunning(target);
+  await assertStorageRunning(target);
   await clearAll(target);
+  // 저장소의 파일은 지우지 않는다. 같은 경로에 다시 올리면 바뀌고, 문서가 가리키지 않는 파일은 화면에 나오지 않는다.
+  // (Storage 에뮬레이터는 받고 있는 파일이 그 사이에 지워지면 통째로 멈춘다. 15.5.1 에서 겪음.)
 
   const now = new Date();
 
@@ -60,6 +82,8 @@ export async function seed(target: EmulatorTarget = readTarget()): Promise<void>
       deliveredAt: pj.deliveredAt ? new Date(pj.deliveredAt) : null,
       memberEmails: pj.memberEmails.map(emailKey),
     });
+    // 예시 폴더가 있는 프로젝트의 항목 · 그림은 아래에서 판 올리기로 넣는다.
+    if (pj.id === EXAMPLE_PROJECT) continue;
     for (const it of pj.items) {
       await setDocument(target, `${base}/items/${it.id}`, {
         kind: it.kind,
@@ -76,15 +100,33 @@ export async function seed(target: EmulatorTarget = readTarget()): Promise<void>
       });
     }
     for (const m of pj.media) {
+      // 그림 자리: 한 색으로 채운 작은 그림.
+      const path = mediaFilePath(pj.id, `${m.id}.png`);
+      await uploadFileIfChanged(target, path, solidPng(200, 420, [232, 232, 237]), "image/png");
       await setDocument(target, `${base}/media/${m.id}`, {
-        path: `${base}/media/${m.id}.png`,
-        type: m.type,
-        w: 390,
-        h: 844,
+        path,
+        type: "image",
+        w: 200,
+        h: 420,
         caption: m.caption,
-        seconds: m.seconds,
       });
     }
+  }
+
+  // 예시 프로젝트(모퉁이빵집 예약 주문 앱)는 판 올리기로 채운다. 실제로 판을 올리는 길과 같은 길이다.
+  await publishDir(target, EXAMPLE_DIR, { now: new Date(EXAMPLE_PUBLISHED_AT) });
+
+  // 예전에 받아 둔 답(「정한 것 기록」). 답은 고객이 만드는 것이라 판 올리기는 쓰지 않는다. 씨앗만 지어내어 넣는다.
+  for (const a of PAST_ANSWERS) {
+    await setDocument(target, `boardProjects/${a.projectId}/answers/${a.id}`, {
+      itemId: a.itemId,
+      choice: a.choice,
+      memo: a.memo,
+      byUid: a.by.uid,
+      byEmail: emailKey(a.by.email),
+      byName: a.by.name,
+      at: new Date(a.at),
+    });
   }
 }
 

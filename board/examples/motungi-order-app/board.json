@@ -1,0 +1,122 @@
+{
+  "projectId": "pjMotungiOrderApp001",
+  "headline": "지금은 예약 시간을 고르는 화면을 만들고 있습니다",
+  "week": 3,
+  "weeksTotal": 6,
+  "schedule": {
+    "nextUpdate": "11월 24일(화)",
+    "delivery": "12월 11일(금)"
+  },
+  "done": [
+    { "id": "done-design", "title": "화면 설계를 확정했습니다", "when": "11월 6일", "media": ["m-flow"] },
+    { "id": "done-menu", "title": "메뉴 목록 화면", "when": "11월 10일", "media": ["m-menu"] },
+    { "id": "done-detail", "title": "빵 상세 화면", "when": "11월 13일", "media": ["m-detail"] },
+    {
+      "id": "done-cart",
+      "title": "장바구니 수량 버튼을 키웠습니다",
+      "when": "11월 17일",
+      "before": "m-cart-before",
+      "after": "m-cart-after"
+    },
+    { "id": "done-login", "title": "간편 로그인", "when": "11월 20일", "media": ["m-login"] }
+  ],
+  "doing": [
+    { "id": "doing-time", "title": "받으러 올 시간 고르기", "when": "3주차", "media": ["m-time"] },
+    { "id": "doing-orders", "title": "주문 내역 화면", "when": "3주차", "media": ["m-orders"] },
+    { "id": "doing-soldout", "title": "다 팔린 빵 표시", "when": "3주차", "media": ["m-soldout"] }
+  ],
+  "ask": [
+    {
+      "id": "ask-design",
+      "title": "화면 9장의 흐름 그대로 진행해도 될까요?",
+      "short": "화면 설계",
+      "closed": true,
+      "options": [
+        { "label": "화면 9장 흐름 그대로 진행", "desc": "보내 드린 흐름 그림대로 만듭니다.", "recommended": true },
+        { "label": "고칠 곳이 있음", "desc": "고칠 곳을 메모에 적어 주세요." }
+      ]
+    },
+    {
+      "id": "ask-login",
+      "title": "로그인은 어떤 방식으로 할까요?",
+      "short": "로그인 방식",
+      "closed": true,
+      "options": [
+        { "label": "간편 로그인 하나로 시작", "desc": "가입이 가장 빠릅니다.", "recommended": true },
+        { "label": "이메일 로그인도 함께", "desc": "만드는 시간이 이틀쯤 더 듭니다." }
+      ]
+    },
+    {
+      "id": "ask-cart",
+      "title": "장바구니 화면에서 불편한 점이 있으셨나요?",
+      "short": "장바구니 수량 버튼",
+      "closed": true
+    },
+    {
+      "id": "ask-slot",
+      "title": "받으러 오는 시간을 몇 분 간격으로 고르게 할까요?",
+      "short": "받으러 오는 시간 간격",
+      "when": "3주차",
+      "why": "「받으러 올 시간 고르기」 화면을 만들고 있어서, 이 값이 정해져야 마무리할 수 있습니다.",
+      "options": [
+        {
+          "label": "30분 간격",
+          "desc": "손님이 고르기 쉽고, 한 시간대에 주문이 몰리는 것을 나눌 수 있습니다.",
+          "recommended": true,
+          "media": "m-opt-30min"
+        },
+        {
+          "label": "1시간 간격",
+          "desc": "칸이 적어 화면이 단순합니다. 대신 같은 시간에 주문이 몰릴 수 있습니다.",
+          "media": "m-opt-1hour"
+        },
+        { "label": "다른 방식", "desc": "원하시는 방식을 아래 메모에 적어 주세요." }
+      ],
+      "due": "11월 24일(화)",
+      "memoHint": "예: 주말에는 1시간 간격이 좋겠어요"
+    },
+    {
+      "id": "ask-soldout",
+      "title": "다 팔린 빵은 목록에서 어떻게 보여 드릴까요?",
+      "short": "다 팔린 빵 표시",
+      "when": "3주차",
+      "why": "「다 팔린 빵 표시」를 만들고 있습니다. 어느 쪽이든 만드는 시간은 같습니다.",
+      "options": [
+        {
+          "label": "흐리게 두고 「품절」로 표시",
+          "desc": "어떤 빵을 파는 가게인지 계속 보입니다.",
+          "recommended": true,
+          "media": "m-opt-dim"
+        },
+        {
+          "label": "목록에서 숨기기",
+          "desc": "살 수 있는 빵만 보여 깔끔합니다. 대신 메뉴가 적어 보일 수 있습니다.",
+          "media": "m-opt-hide"
+        }
+      ],
+      "due": "11월 24일(화)",
+      "memoHint": "예: 품절이어도 내일 나오는 시간은 보였으면 해요"
+    }
+  ],
+  "todo": [
+    { "id": "todo-pay", "title": "결제 붙이기", "when": "4주차" },
+    { "id": "todo-push", "title": "주문 알림", "when": "4주차" },
+    { "id": "todo-shop", "title": "가게용 주문 확인 화면", "when": "5주차" },
+    { "id": "todo-store", "title": "스토어 등록과 인수인계", "when": "6주차" }
+  ],
+  "media": {
+    "m-flow": { "file": "flow.png", "caption": "화면 9장의 흐름" },
+    "m-menu": { "file": "menu.png", "caption": "메뉴 목록" },
+    "m-detail": { "file": "detail.png", "caption": "빵 상세" },
+    "m-cart-before": { "file": "cart-before.png", "caption": "장바구니 수량 버튼" },
+    "m-cart-after": { "file": "cart-after.png", "caption": "장바구니 수량 버튼" },
+    "m-login": { "file": "login.png", "caption": "간편 로그인" },
+    "m-time": { "file": "time.webm", "caption": "시간 고르기", "seconds": 12, "w": 400, "h": 840, "poster": "time.png" },
+    "m-orders": { "file": "orders.png", "caption": "주문 내역" },
+    "m-soldout": { "file": "soldout.png", "caption": "다 팔린 빵 표시" },
+    "m-opt-30min": { "file": "opt-30min.png", "caption": "30분 간격" },
+    "m-opt-1hour": { "file": "opt-1hour.png", "caption": "1시간 간격" },
+    "m-opt-dim": { "file": "opt-dim.png", "caption": "흐리게 두고 품절로 표시" },
+    "m-opt-hide": { "file": "opt-hide.png", "caption": "목록에서 숨기기" }
+  }
+}
