@@ -252,6 +252,43 @@ export const PROJECTS: SeedProject[] = [
   },
 ];
 
+/** 예시 판을 올린 것으로 치는 시각. 화면 아래의 「마지막 갱신은 11월 20일(금)입니다」가 된다. */
+export const EXAMPLE_PUBLISHED_AT = "2026-11-20T10:00:00+09:00";
+
+/**
+ * 예전에 받아 둔 답. 이미 답대로 작업을 마친 질문(예시 판의 closed 질문)에 달려 있고, 「정한 것 기록」에 보인다.
+ * 지어낸 것이다.
+ */
+export const PAST_ANSWERS = [
+  {
+    id: "past-design",
+    projectId: PROJECT_A1,
+    itemId: "ask-design",
+    choice: "화면 9장 흐름 그대로 진행",
+    memo: "",
+    by: PEOPLE.seojin,
+    at: "2026-11-06T14:00:00+09:00",
+  },
+  {
+    id: "past-login",
+    projectId: PROJECT_A1,
+    itemId: "ask-login",
+    choice: "간편 로그인 하나로 시작",
+    memo: "",
+    by: PEOPLE.seojin,
+    at: "2026-11-10T11:30:00+09:00",
+  },
+  {
+    id: "past-cart",
+    projectId: PROJECT_A1,
+    itemId: "ask-cart",
+    choice: "",
+    memo: "버튼이 작아 누르기 어렵다",
+    by: PEOPLE.dohyun,
+    at: "2026-11-13T16:20:00+09:00",
+  },
+] as const;
+
 /** 고객 B 의 것이라 고객 A 의 화면과 응답 어디에도 나오면 안 되는 글자들. */
 export const CLIENT_B_MARKERS = [
   PROJECT_B1,

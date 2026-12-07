@@ -31,3 +31,16 @@ export function sortProjects(projects: ProjectView[]): ProjectView[] {
 export function listSummary(clientName: string | undefined, count: number): string {
   return clientName ? `${clientName} · ${count}개` : `프로젝트 ${count}개`;
 }
+
+const seoulWeekday = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", weekday: "short" });
+
+/** 「11월 20일(금)」. 날짜는 서울 기준. */
+export function monthDayWeek(date: Date): string {
+  return `${monthDay(date)}(${seoulWeekday.format(date)})`;
+}
+
+/** 영상 길이. 12 → 「0:12」, 75 → 「1:15」. */
+export function clipLength(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}

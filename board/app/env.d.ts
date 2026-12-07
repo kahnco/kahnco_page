@@ -6,7 +6,7 @@
  */
 declare const __BOARD_EMULATOR__:
   | false
-  | { projectId: string; auth: string; firestore: { host: string; port: number } };
+  | { projectId: string; auth: string; firestore: { host: string; port: number }; storage: { host: string; port: number } };
 
 interface ImportMetaEnv {
   readonly VITE_BOARD_FIREBASE_API_KEY?: string;

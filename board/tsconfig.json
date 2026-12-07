@@ -18,6 +18,7 @@
     "model.ts",
     "tests",
     "scripts",
+    "examples/make-media.ts",
     "e2e",
     "vitest.config.ts",
     "vitest.unit.config.ts",

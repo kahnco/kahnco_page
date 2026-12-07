@@ -66,7 +66,7 @@ describe("에뮬레이터 잠금 장치", () => {
 
   it("기본 대상은 board/firebase.json 의 에뮬레이터 포트", () => {
     const target = readTarget({});
-    expect(target).toEqual(good);
+    expect(target).toEqual({ ...good, storage: { host: "127.0.0.1", port: 9941 } });
   });
 
   it("에뮬레이터가 답하지 않으면 거절하고, 잘못된 대상이면 요청조차 보내지 않는다", async () => {

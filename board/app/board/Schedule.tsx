@@ -1,0 +1,47 @@
+import type { ProjectView } from "../data";
+import { weekLine } from "../format";
+
+/**
+ * 「일정」 — 얇은 주차 막대와 다음 갱신 · 납품 예정.
+ * 셋 다 없어도 되는 값이다. 없는 줄은 그리지 않고, 셋 다 없으면 이 칸 자체를 그리지 않는다.
+ */
+export function Schedule({ project }: { project: ProjectView }) {
+  const { week, weeksTotal, nextUpdate, deliveryDue } = project;
+  const bar = weeksTotal > 0 && weeksTotal <= 52;
+  if (!bar && !nextUpdate && !deliveryDue) return null;
+  return (
+    <section className="grp rows sched" id="when">
+      <h2>일정</h2>
+      {bar && (
+        <div
+          className="weekbar"
+          role="img"
+          aria-label={weekLine(week, weeksTotal)}
+          style={{ gridTemplateColumns: `repeat(${weeksTotal}, 1fr)` }}
+        >
+          {Array.from({ length: weeksTotal }, (_, i) => (
+            <span className={i + 1 < week ? "done" : i + 1 === week ? "now" : undefined} key={i}>
+              <i />
+            </span>
+          ))}
+        </div>
+      )}
+      {(nextUpdate || deliveryDue) && (
+        <ol>
+          {nextUpdate && (
+            <li className="it">
+              <span className="when tnum">다음 갱신</span>
+              <h3>{nextUpdate}</h3>
+            </li>
+          )}
+          {deliveryDue && (
+            <li className="it">
+              <span className="when tnum">납품 예정</span>
+              <h3>{deliveryDue}</h3>
+            </li>
+          )}
+        </ol>
+      )}
+    </section>
+  );
+}

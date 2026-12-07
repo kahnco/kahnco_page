@@ -1,13 +1,16 @@
 import {
+  addDoc,
   collection,
   doc,
   getDoc,
   getDocs,
   orderBy,
   query,
+  serverTimestamp,
   type DocumentData,
 } from "firebase/firestore/lite";
-import { COLLECTIONS, emailKey, SUBCOLLECTIONS, type ItemKind, type ProjectState } from "../model";
+import { COLLECTIONS, emailKey, mediaFilePath, SUBCOLLECTIONS, type ItemKind, type ProjectState } from "../model";
+import { freshAt, type AnswerView } from "./answers";
 import { db } from "./firebase";
 import { projectListQuery } from "./queries";
 
@@ -33,6 +36,9 @@ export interface ProjectView {
   /** 밀리초. */
   updatedAt: number;
   deliveredAt: Date | null;
+  /** 「일정」의 날짜 글자. 없으면 그 줄을 그리지 않는다. */
+  nextUpdate?: string;
+  deliveryDue?: string;
 }
 
 export interface ItemView {
@@ -45,6 +51,18 @@ export interface ItemView {
   before?: string;
   after?: string;
   why?: string;
+  options: OptionView[];
+  due?: string;
+  short?: string;
+  memoHint?: string;
+  closed: boolean;
+}
+
+export interface OptionView {
+  label: string;
+  desc: string;
+  recommended: boolean;
+  mediaId?: string;
 }
 
 export interface MediaView {
@@ -52,18 +70,39 @@ export interface MediaView {
   type: "image" | "video";
   caption: string;
   seconds?: number;
+  /** Storage 경로. 이 프로젝트의 그림 폴더 안의 것만 받는다. */
+  path: string;
+  w: number;
+  h: number;
+  /** 영상일 때 누르기 전에 보이는 멈춘 그림의 경로. */
+  poster?: string;
 }
 
 export interface BoardView {
   project: ProjectView;
   items: ItemView[];
   media: Record<string, MediaView>;
+  /** 받은 답 전부, 보낸 순서대로. */
+  answers: AnswerView[];
 }
 
 function millis(value: unknown): number {
   return value && typeof (value as { toMillis?: unknown }).toMillis === "function"
     ? (value as { toMillis: () => number }).toMillis()
     : 0;
+}
+
+/** 비어 있지 않은 글자만. */
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/** 이 프로젝트의 그림 폴더 안에 있는 파일 경로만 받는다. 다른 곳을 가리키면 버린다. */
+function ownMediaPath(projectId: string, value: unknown): string | undefined {
+  const prefix = mediaFilePath(projectId, "");
+  if (typeof value !== "string" || !value.startsWith(prefix)) return undefined;
+  const name = value.slice(prefix.length);
+  return name !== "" && !name.includes("/") ? value : undefined;
 }
 
 function toProject(id: string, d: DocumentData): ProjectView {
@@ -78,6 +117,8 @@ function toProject(id: string, d: DocumentData): ProjectView {
     askOpen: Number(d.askOpen ?? 0),
     updatedAt: millis(d.updatedAt),
     deliveredAt: delivered ? new Date(delivered) : null,
+    nextUpdate: text(d.nextUpdate),
+    deliveryDue: text(d.deliveryDue),
   };
 }
 
@@ -114,16 +155,20 @@ export function isDenied(err: unknown): boolean {
 
 /**
  * 현황판 하나. 볼 수 없으면 null.
- * 2단계에서는 프로젝트 문서 · 항목 · 그림 정보(글자)만 읽는다. 그림 파일 자체는 3단계.
+ * 읽는 것: 프로젝트 문서 1 + 항목 전부 + 그림 정보 전부 + 답 전부. 질의는 넷이고 전부 이 프로젝트 아래다
+ * (여러 프로젝트를 한 번에 읽는 질의는 쓰지 않는다. 규칙이 거절한다).
+ * 「확인해 주실 것 N건」은 항목과 답으로 화면에서 센다. 그래서 답을 읽는 만큼(답 1개 = 읽기 1건) 더 든다.
+ * 그림 파일 자체는 여기서 받지 않는다. 화면에 보일 때 하나씩 받는다(media.ts).
  */
 export async function loadBoard(projectId: string): Promise<BoardView | null> {
   const ref = doc(db, COLLECTIONS.projects, projectId);
   try {
     const snap = await getDoc(ref);
     if (!snap.exists()) return null;
-    const [itemsSnap, mediaSnap] = await Promise.all([
+    const [itemsSnap, mediaSnap, answersSnap] = await Promise.all([
       getDocs(query(collection(ref, SUBCOLLECTIONS.items), orderBy("order"))),
       getDocs(collection(ref, SUBCOLLECTIONS.media)),
+      getDocs(query(collection(ref, SUBCOLLECTIONS.answers), orderBy("at"))),
     ]);
     const items: ItemView[] = itemsSnap.docs.map((d) => {
       const v = d.data();
@@ -134,45 +179,123 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
         when: String(v.when ?? ""),
         order: Number(v.order ?? 0),
         mediaIds: Array.isArray(v.mediaIds) ? v.mediaIds.map(String) : [],
-        before: typeof v.before === "string" ? v.before : undefined,
-        after: typeof v.after === "string" ? v.after : undefined,
-        why: typeof v.why === "string" ? v.why : undefined,
+        before: text(v.before),
+        after: text(v.after),
+        why: text(v.why),
+        options: Array.isArray(v.options)
+          ? v.options
+              .filter((o: unknown) => typeof (o as { label?: unknown } | null)?.label === "string")
+              .map((o: DocumentData) => ({
+                label: String(o.label),
+                desc: String(o.desc ?? ""),
+                recommended: o.recommended === true,
+                mediaId: text(o.mediaId),
+              }))
+          : [],
+        due: text(v.due),
+        short: text(v.short),
+        memoHint: text(v.memoHint),
+        closed: v.closed === true,
       };
     });
     const media: Record<string, MediaView> = {};
     for (const d of mediaSnap.docs) {
       const v = d.data();
+      const path = ownMediaPath(projectId, v.path);
+      if (!path) continue;
       media[d.id] = {
         id: d.id,
         type: v.type === "video" ? "video" : "image",
         caption: String(v.caption ?? ""),
         seconds: typeof v.seconds === "number" ? v.seconds : undefined,
+        path,
+        w: Number(v.w) > 0 ? Number(v.w) : 0,
+        h: Number(v.h) > 0 ? Number(v.h) : 0,
+        poster: ownMediaPath(projectId, v.poster),
       };
     }
-    return { project: toProject(snap.id, snap.data()), items, media };
+    const answers: AnswerView[] = answersSnap.docs.map((d) => {
+      const v = d.data();
+      return {
+        id: d.id,
+        itemId: String(v.itemId ?? ""),
+        choice: String(v.choice ?? ""),
+        memo: String(v.memo ?? ""),
+        byName: String(v.byName ?? ""),
+        byEmail: String(v.byEmail ?? ""),
+        at: millis(v.at),
+      };
+    });
+    return { project: toProject(snap.id, snap.data()), items, media, answers };
   } catch (err) {
     if (isDenied(err)) return null;
     throw err;
   }
 }
 
+export interface AnswerDraft {
+  itemId: string;
+  choice: string;
+  memo: string;
+}
+
+/**
+ * 답 하나를 보낸다. 필드는 규칙이 받는 7개뿐이고 시각은 서버가 적는다.
+ * 답은 고칠 수 없으므로 「다시 고르기」도 이 함수로 새 답을 하나 더 만든다.
+ * 돌려주는 값은 화면에 바로 끼워 넣을 답이다(시각은 화면의 것. 다음에 열면 서버의 시각으로 보인다).
+ */
+export async function sendAnswer(
+  projectId: string,
+  by: { uid: string; email: string; name: string },
+  draft: AnswerDraft,
+  earlier: readonly AnswerView[],
+): Promise<AnswerView> {
+  const memo = draft.memo.trim();
+  const byEmail = emailKey(by.email);
+  const ref = await addDoc(collection(db, COLLECTIONS.projects, projectId, SUBCOLLECTIONS.answers), {
+    itemId: draft.itemId,
+    choice: draft.choice,
+    memo,
+    byUid: by.uid,
+    byEmail,
+    byName: by.name,
+    at: serverTimestamp(),
+  });
+  return {
+    id: ref.id,
+    itemId: draft.itemId,
+    choice: draft.choice,
+    memo,
+    byName: by.name,
+    byEmail,
+    at: freshAt(earlier, Date.now()),
+    fresh: true,
+  };
+}
+
+/** 열람 기록 하나. 필드는 규칙이 받는 3개뿐이다. 실패해도 화면은 모른 척한다(부르는 쪽이 삼킨다). */
+export async function recordView(projectId: string, uid: string): Promise<void> {
+  await addDoc(collection(db, COLLECTIONS.projects, projectId, SUBCOLLECTIONS.events), {
+    type: "view",
+    byUid: uid,
+    at: serverTimestamp(),
+  });
+}
+
 export interface ReelCell {
   id: string;
   label: string;
-  /** 고치기 전 · 후 한 쌍이면 true. */
+  /** 그림 하나(또는 영상). 한 쌍이면 고친 뒤의 것. 그림 정보가 없으면 undefined. */
+  media?: MediaView;
+  /** 고치기 전 · 후 한 쌍이면 고치기 전의 것. */
+  before?: MediaView;
   pair: boolean;
-  video: boolean;
-  seconds?: number;
   doing: boolean;
 }
 
 const REEL_MAX = 5;
 
-/**
- * 「이번에 만든 화면」 줄에 올릴 것. 그림이 달린 끝난 일 · 하는 중인 일 가운데
- * 가장 최근 5개를 한 순서대로. 이름은 그림 설명(caption)을 쓰고 없으면 항목 제목.
- */
-export function reelCells(board: BoardView): ReelCell[] {
+function cellsOf(board: BoardView): ReelCell[] {
   const cells: ReelCell[] = [];
   for (const it of board.items) {
     if (it.kind !== "done" && it.kind !== "doing") continue;
@@ -183,11 +306,28 @@ export function reelCells(board: BoardView): ReelCell[] {
     cells.push({
       id: it.id,
       label: m?.caption || it.title,
+      media: m,
+      before: pair && it.before ? board.media[it.before] : undefined,
       pair,
-      video: m?.type === "video",
-      seconds: m?.seconds,
       doing: it.kind === "doing",
     });
   }
-  return cells.slice(-REEL_MAX);
+  return cells;
+}
+
+/**
+ * 「이번에 만든 화면」 줄에 올릴 것. 그림이 달린 끝난 일 · 하는 중인 일 가운데
+ * 가장 최근 5개를 한 순서대로. 이름은 그림 설명(caption)을 쓰고 없으면 항목 제목.
+ */
+export function reelCells(board: BoardView): ReelCell[] {
+  return cellsOf(board).slice(-REEL_MAX);
+}
+
+/**
+ * 「끝난 일」 아래의 지난 화면. 맨 위 줄에 오르지 못한(더 오래된) 끝난 일의 그림이다.
+ * 맨 위 줄에 있는 화면은 여기서 다시 그리지 않는다.
+ */
+export function pastCells(board: BoardView): ReelCell[] {
+  const all = cellsOf(board);
+  return all.slice(0, Math.max(0, all.length - REEL_MAX)).filter((c) => !c.doing && c.media);
 }

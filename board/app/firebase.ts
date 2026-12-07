@@ -6,6 +6,7 @@ import {
   initializeAuth,
 } from "firebase/auth";
 import { connectFirestoreEmulator, getFirestore } from "firebase/firestore/lite";
+import { connectStorageEmulator, getStorage } from "firebase/storage";
 
 // Firestore 는 가벼운 판(lite)을 쓴다. 현황판은 실시간 구독이 필요 없고,
 // 요청 하나에 응답 하나라서 무엇을 묻고 받았는지 살펴보기 쉽다.
@@ -15,6 +16,7 @@ const config = __BOARD_EMULATOR__
       apiKey: "demo-api-key",
       authDomain: "127.0.0.1",
       projectId: __BOARD_EMULATOR__.projectId,
+      storageBucket: `${__BOARD_EMULATOR__.projectId}.appspot.com`,
     }
   : {
       apiKey: import.meta.env.VITE_BOARD_FIREBASE_API_KEY,
@@ -31,6 +33,10 @@ export const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence],
 });
 export const db = getFirestore(app);
+// 그림 · 영상 파일. 화면은 받기만 한다(app/media.ts). 올리기 · 지우기 · 목록은 규칙이 거절한다.
+export const storage = getStorage(app);
+// 받지 못한 파일을 오래 붙들고 다시 시도하지 않는다(기본값은 2분). 화면은 조용한 빈 자리를 보여 준다.
+storage.maxOperationRetryTime = 8_000;
 
 // 메일(이메일 인증 · 비밀번호 재설정)이 한국어로 나가게 한다.
 auth.languageCode = "ko";
@@ -39,4 +45,5 @@ auth.languageCode = "ko";
 if (__BOARD_EMULATOR__) {
   connectAuthEmulator(auth, __BOARD_EMULATOR__.auth, { disableWarnings: true });
   connectFirestoreEmulator(db, __BOARD_EMULATOR__.firestore.host, __BOARD_EMULATOR__.firestore.port);
+  connectStorageEmulator(storage, __BOARD_EMULATOR__.storage.host, __BOARD_EMULATOR__.storage.port);
 }

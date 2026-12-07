@@ -3,6 +3,7 @@
 // 주소는 언제나 board/firebase.json 의 에뮬레이터 포트에서 만들고,
 // 아래 확인을 통과하지 못하면 아무 요청도 보내지 않고 멈춘다.
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,8 @@ export interface EmulatorTarget {
   projectId: string;
   auth: HostPort;
   firestore: HostPort;
+  /** 그림 · 영상 파일의 에뮬레이터. 파일을 올리는 스크립트(판 올리기 · 씨앗)만 쓴다. */
+  storage?: HostPort;
 }
 
 export const DEFAULT_PROJECT_ID = "demo-kahnco-board";
@@ -35,6 +38,7 @@ export function readTarget(env: Record<string, string | undefined> = process.env
     projectId: env.GCLOUD_PROJECT ?? DEFAULT_PROJECT_ID,
     auth: emulators.auth,
     firestore: emulators.firestore,
+    ...(emulators.storage ? { storage: emulators.storage } : {}),
   };
 }
 
@@ -62,10 +66,12 @@ export function assertEmulatorTarget(
       `거절: 프로젝트 이름 "${target.projectId}" 은 demo- 로 시작하지 않습니다. 이 스크립트는 에뮬레이터 전용입니다.`,
     );
   }
-  for (const [name, hp] of [
+  const hosts: [string, HostPort][] = [
     ["auth", target.auth],
     ["firestore", target.firestore],
-  ] as const) {
+  ];
+  if (target.storage) hosts.push(["storage", target.storage]);
+  for (const [name, hp] of hosts) {
     if (!LOOPBACK_HOSTS.has(hp.host)) {
       throw new Error(`거절: ${name} 주소 "${hp.host}" 는 내 컴퓨터가 아닙니다.`);
     }
@@ -73,7 +79,12 @@ export function assertEmulatorTarget(
       throw new Error(`거절: ${name} 포트 "${hp.port}" 는 에뮬레이터 포트가 아닙니다.`);
     }
   }
-  for (const name of ["FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST"]) {
+  for (const name of [
+    "FIRESTORE_EMULATOR_HOST",
+    "FIREBASE_AUTH_EMULATOR_HOST",
+    "FIREBASE_STORAGE_EMULATOR_HOST",
+    "STORAGE_EMULATOR_HOST",
+  ]) {
     const value = env[name];
     if (value && !LOOPBACK_HOSTS.has(hostOf(value))) {
       throw new Error(`거절: 환경 변수 ${name}="${value}" 가 내 컴퓨터를 가리키지 않습니다.`);
@@ -227,11 +238,11 @@ export async function getDocumentFields(
   return ((await res.json()) as { fields?: Record<string, unknown> }).fields ?? {};
 }
 
-/** 문서의 필드 몇 개만 고친다(나머지는 그대로). 문서가 없으면 예외. */
+/** 문서의 필드 몇 개만 고친다(나머지는 그대로). 값이 undefined 인 필드는 지운다. 문서가 없으면 예외. */
 export async function patchDocument(
   target: EmulatorTarget,
   path: string,
-  data: { [key: string]: Plain },
+  data: { [key: string]: Plain | undefined },
 ): Promise<void> {
   assertEmulatorTarget(target);
   const mask = Object.keys(data)
@@ -250,6 +261,120 @@ export async function deleteDocument(target: EmulatorTarget, path: string): Prom
     `${baseUrl(target.firestore)}/v1/projects/${target.projectId}/databases/(default)/documents/${path}`,
     { method: "DELETE", headers: OWNER },
   );
+}
+
+/** 컬렉션의 문서를 전부 읽는다(규칙을 건너뜀). 값은 Firestore REST 표기 그대로다. */
+export async function listDocuments(
+  target: EmulatorTarget,
+  collectionPath: string,
+): Promise<{ id: string; fields: Record<string, unknown> }[]> {
+  assertEmulatorTarget(target);
+  const out: { id: string; fields: Record<string, unknown> }[] = [];
+  let pageToken = "";
+  do {
+    const body = (await call(
+      `${baseUrl(target.firestore)}/v1/projects/${target.projectId}/databases/(default)/documents/${collectionPath}?pageSize=300${
+        pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""
+      }`,
+      { method: "GET", headers: OWNER },
+    )) as { documents?: { name: string; fields?: Record<string, unknown> }[]; nextPageToken?: string } | null;
+    for (const d of body?.documents ?? []) out.push({ id: d.name.split("/").pop()!, fields: d.fields ?? {} });
+    pageToken = body?.nextPageToken ?? "";
+  } while (pageToken);
+  return out;
+}
+
+/** Firestore REST 표기에서 글자 값만 꺼낸다. 글자가 아니면 undefined. */
+export function stringOf(value: unknown): string | undefined {
+  const v = (value as { stringValue?: unknown } | undefined)?.stringValue;
+  return typeof v === "string" ? v : undefined;
+}
+
+// ---- 그림 · 영상 파일(Storage 에뮬레이터). 여기서도 "Bearer owner" 로 규칙을 건너뛴다. ----
+
+/** 에뮬레이터의 기본 저장소 이름. 화면(app/firebase.ts)의 에뮬레이터 설정과 같은 값이다. */
+export function bucketOf(target: EmulatorTarget): string {
+  return `${target.projectId}.appspot.com`;
+}
+
+function storageBase(target: EmulatorTarget): string {
+  assertEmulatorTarget(target);
+  if (!target.storage) throw new Error("거절: board/firebase.json 에 storage 에뮬레이터 포트가 없습니다.");
+  return baseUrl(target.storage);
+}
+
+/** 그 포트에서 실제로 Storage 에뮬레이터가 답하는지 확인한다. 아니면 예외. */
+export async function assertStorageRunning(target: EmulatorTarget, fetchImpl: FetchLike = fetch): Promise<void> {
+  const base = storageBase(target);
+  let ok = false;
+  try {
+    // "Bearer owner" 로 목록이 열리는 것은 에뮬레이터뿐이다.
+    const res = await fetchImpl(`${base}/v0/b/${bucketOf(target)}/o?maxResults=1`, {
+      headers: { Authorization: "Bearer owner" },
+    });
+    ok = res.ok && typeof (await res.json()) === "object";
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    throw new Error(`거절: ${base} 에서 Storage 에뮬레이터가 답하지 않습니다. 먼저 yarn board:emulators 를 띄우세요.`);
+  }
+}
+
+/** 파일 하나를 올린다(규칙을 건너뜀). 같은 경로에 이미 있으면 바꿔 놓는다. */
+export async function uploadFile(
+  target: EmulatorTarget,
+  path: string,
+  bytes: Uint8Array,
+  contentType: string,
+): Promise<void> {
+  const base = storageBase(target);
+  const boundary = `board-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const head = Buffer.from(
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: path, contentType })}\r\n` +
+      `--${boundary}\r\nContent-Type: ${contentType}\r\n\r\n`,
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+  await call(`${base}/upload/storage/v1/b/${bucketOf(target)}/o?uploadType=multipart`, {
+    method: "POST",
+    headers: { Authorization: "Bearer owner", "Content-Type": `multipart/related; boundary=${boundary}` },
+    body: Buffer.concat([head, bytes, tail]),
+  });
+}
+
+/**
+ * 파일 하나를 올리되, 같은 경로에 같은 내용이 이미 있으면 올리지 않는다. 올렸으면 true.
+ * 다시 올릴 때 바뀌지 않은 파일을 건드리지 않게 한다(그 파일을 받고 있는 화면이 있어도 안전하다).
+ */
+export async function uploadFileIfChanged(
+  target: EmulatorTarget,
+  path: string,
+  bytes: Uint8Array,
+  contentType: string,
+): Promise<boolean> {
+  const base = storageBase(target);
+  const res = await fetch(`${base}/v0/b/${bucketOf(target)}/o/${encodeURIComponent(path)}`, {
+    headers: { Authorization: "Bearer owner" },
+  });
+  if (res.ok) {
+    const meta = (await res.json()) as { md5Hash?: string; contentType?: string };
+    const md5 = createHash("md5").update(bytes).digest("base64");
+    if (meta.md5Hash === md5 && meta.contentType === contentType) return false;
+  } else if (res.status !== 404) {
+    throw new Error(`GET ${path} → ${res.status}`);
+  }
+  await uploadFile(target, path, bytes, contentType);
+  return true;
+}
+
+/** 파일 하나를 지운다(규칙을 건너뜀). 없던 파일이어도 그냥 지나간다. */
+export async function deleteFile(target: EmulatorTarget, path: string): Promise<void> {
+  const base = storageBase(target);
+  const res = await fetch(`${base}/v0/b/${bucketOf(target)}/o/${encodeURIComponent(path)}`, {
+    method: "DELETE",
+    headers: { Authorization: "Bearer owner" },
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`DELETE ${path} → ${res.status}`);
 }
 
 /**
