@@ -13,7 +13,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint .",
-    "deploy": "yarn build && gh-pages -d dist"
+    "deploy": "yarn build && gh-pages -d dist",
+    "test:rules": "firebase emulators:exec --config board/firebase.json --project demo-kahnco-board --only firestore,storage \"vitest run --config board/vitest.config.ts\"",
+    "typecheck:rules": "tsc -p board/tsconfig.json"
   },
   "dependencies": {
     "framer-motion": "^12.35.0",
@@ -22,11 +24,14 @@
     "react-router-dom": "^7.13.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "@types/node": "26.6.11",
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "eslint": "^8",
+    "firebase": "13.4.0",
     "gh-pages": "^6.1.1",
     "jsdom": "26.1.0",
     "postcss": "^8",

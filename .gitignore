@@ -45,3 +45,6 @@ next-env.d.ts
 
 # brainstorming visual companion
 .superpowers/
+
+# Firebase 에뮬레이터 로그 (yarn test:rules)
+*-debug.log
