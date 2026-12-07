@@ -243,6 +243,15 @@ export async function patchDocument(
   );
 }
 
+/** 규칙을 건너뛰고 문서 하나를 지운다. 없던 문서여도 그냥 지나간다. */
+export async function deleteDocument(target: EmulatorTarget, path: string): Promise<void> {
+  assertEmulatorTarget(target);
+  await call(
+    `${baseUrl(target.firestore)}/v1/projects/${target.projectId}/databases/(default)/documents/${path}`,
+    { method: "DELETE", headers: OWNER },
+  );
+}
+
 /**
  * 에뮬레이터의 「이메일 열거 방지」를 켜고 끈다. 에뮬레이터의 기본값은 꺼짐이다.
  * 실제 프로젝트의 설정은 건드리지 않는다(에뮬레이터 전용 주소).

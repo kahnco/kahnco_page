@@ -23,6 +23,8 @@
     "board:seed": "node board/scripts/seed.ts",
     "board:mail-link": "node board/scripts/mail-link.ts",
     "board:register": "node board/scripts/register.ts",
+    "board:admin-add": "node board/scripts/admin.ts add",
+    "board:admin-remove": "node board/scripts/admin.ts remove",
     "test:board": "vitest run --config board/vitest.unit.config.ts",
     "test:board:e2e": "firebase emulators:exec --config board/firebase.json --project demo-kahnco-board --only auth,firestore \"playwright test --config board/playwright.config.ts\""
   },

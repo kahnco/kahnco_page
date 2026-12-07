@@ -60,6 +60,17 @@ export const PEOPLE = {
 } as const;
 
 /**
+ * 관리자. 씨앗 스크립트가 로그인 계정(이메일 인증을 마친 상태)을 만들고 관리자 명단(boardAdmins)에 넣는다.
+ * 지어낸 주소다. 실제 관리자의 이메일은 이 리포 어디에도 적지 않는다(명단은 코드가 아니라 자료다).
+ */
+export const ADMIN = {
+  uid: "uid-admin",
+  email: "admin@studio.example",
+  password: "studio-admin-2026",
+  name: "관리자",
+} as const;
+
+/**
  * 사장님이 이메일만으로 미리 등록해 둔 사람. 아직 가입하지 않았다(로그인 계정이 없다).
  * 이 이메일로 가입하고 인증을 마치면 고객 A 의 프로젝트 둘이 보여야 한다.
  */
