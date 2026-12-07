@@ -1,0 +1,40 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "hosting": [
+    {
+      "target": "board",
+      "public": "dist",
+      "cleanUrls": true,
+      "trailingSlash": false,
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+          ]
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ]
+    }
+  ],
+  "emulators": {
+    "singleProjectMode": true,
+    "hub": { "host": "127.0.0.1", "port": 4941 },
+    "logging": { "host": "127.0.0.1", "port": 4942 },
+    "auth": { "host": "127.0.0.1", "port": 9942 },
+    "firestore": { "host": "127.0.0.1", "port": 8941 },
+    "storage": { "host": "127.0.0.1", "port": 9941 },
+    "ui": { "enabled": false }
+  }
+}

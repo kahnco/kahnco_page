@@ -1,0 +1,136 @@
+rules_version = '2';
+
+// 고객 현황판 규칙. 이 파일은 기본 DB 전체를 다스린다.
+// 원칙: 여기서 허용하지 않은 것은 전부 거절된다.
+// 고객이 쓸 수 있는 것은 답(answers)과 열람 기록(events) 만들기 둘뿐이다.
+// 프로젝트 · 항목 · 그림 정보 · 사람 · 고객은 관리자 권한(서버 스크립트)만 쓴다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // 이메일 인증을 마친 계정인가.
+    // 가입은 누구나 어떤 이메일로든 할 수 있다. 그 이메일로 온 메일의 링크를 눌러야만
+    // email_verified 가 true 가 된다. 남의 이메일로 먼저 가입해 둔 사람은 여기서 걸린다.
+    // 계정의 이메일을 바꾸면 email_verified 는 다시 false 가 된다.
+    function verified() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0;
+    }
+
+    // 로그인 표의 이메일을 소문자로. 사람 문서의 번호와 memberEmails 는 소문자로 넣는다(model.ts 의 emailKey).
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // 로그인한 사람의 등록 문서. 문서 번호가 이메일이다. 없으면 get 이 실패해 거절된다.
+    function me() {
+      return get(/databases/$(database)/documents/boardPeople/$(myEmail())).data;
+    }
+
+    // 프로젝트 자료(project)를 이 사람이 볼 수 있는가.
+    // 1) 이메일 인증을 마쳤고
+    // 2) 그 이메일이 볼 수 있는 사람 목록에 들어 있고
+    // 3) 그 사람이 살아 있는 등록자이며
+    // 4) 그 사람의 고객사가 프로젝트의 고객사와 같다.
+    function canSee(project) {
+      return verified()
+        && myEmail() in project.memberEmails
+        && me().active == true
+        && me().clientId == project.clientId;
+    }
+
+    function isMember(pid) {
+      return verified()
+        && canSee(get(/databases/$(database)/documents/boardProjects/$(pid)).data);
+    }
+
+    // 예전 수집기 자료. 서버 함수만 쓰던 것이라 화면 쪽에서는 아무도 읽고 쓰지 못한다.
+    match /community_keywords/{document=**} {
+      allow read, write: if false;
+    }
+    match /news_keywords/{document=**} {
+      allow read, write: if false;
+    }
+    match /raw_news/{document=**} {
+      allow read, write: if false;
+    }
+    match /raw_posts/{document=**} {
+      allow read, write: if false;
+    }
+
+    // 고객사. 화면 쪽에서는 읽지도 쓰지도 못한다.
+    match /boardClients/{clientId} {
+      allow read, write: if false;
+    }
+
+    // 사람. 이메일 인증을 마친 본인이 자기 이메일의 문서 하나만 읽는다. 목록 질의는 안 된다.
+    // 인증하지 않은 계정은 자기 이메일이 등록되어 있는지도 알 수 없다.
+    match /boardPeople/{email} {
+      allow get: if verified() && email == myEmail();
+      allow list, write: if false;
+    }
+
+    match /boardProjects/{pid} {
+      // 목록 질의는 「memberEmails 에 내 이메일이 들어 있음」과 「clientId 가 내 고객사」
+      // 두 조건을 모두 달아야 통과한다. 조건 없는 목록은 거절된다.
+      allow read: if canSee(resource.data);
+      allow write: if false;
+
+      match /items/{itemId} {
+        allow read: if isMember(pid);
+        allow write: if false;
+      }
+
+      match /media/{mediaId} {
+        allow read: if isMember(pid);
+        allow write: if false;
+      }
+
+      // 답. 한 번 만들면 고치거나 지울 수 없다. 답을 바꾸려면 새 답을 하나 더 만든다.
+      match /answers/{answerId} {
+        allow read: if isMember(pid);
+        allow create: if isMember(pid)
+          && request.resource.data.keys().hasOnly(
+               ['itemId', 'choice', 'memo', 'byUid', 'byEmail', 'byName', 'at'])
+          && request.resource.data.keys().hasAll(
+               ['itemId', 'choice', 'memo', 'byUid', 'byEmail', 'byName', 'at'])
+          && request.resource.data.byUid == request.auth.uid
+          && request.resource.data.byEmail == myEmail()
+          && request.resource.data.byEmail == me().email
+          && request.resource.data.byName == me().name
+          && request.resource.data.at == request.time
+          && request.resource.data.itemId is string
+          && request.resource.data.itemId.size() > 0
+          && request.resource.data.itemId.size() <= 64
+          && request.resource.data.choice is string
+          && request.resource.data.choice.size() <= 200
+          && request.resource.data.memo is string
+          && request.resource.data.memo.size() <= 2000
+          && (request.resource.data.choice.size() > 0 || request.resource.data.memo.size() > 0)
+          // 이 프로젝트에 실제로 있는 「확인해 주실 것」 항목에만 답할 수 있다.
+          && get(/databases/$(database)/documents/boardProjects/$(pid)/items/$(request.resource.data.itemId)).data.kind == 'ask';
+        allow update, delete: if false;
+      }
+
+      // 열람 기록. 만들기만 된다. 고객은 읽지 못한다.
+      match /events/{eventId} {
+        allow create: if isMember(pid)
+          && request.resource.data.keys().hasOnly(['type', 'byUid', 'at'])
+          && request.resource.data.keys().hasAll(['type', 'byUid', 'at'])
+          && request.resource.data.type in ['view', 'media']
+          && request.resource.data.byUid == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow read, update, delete: if false;
+      }
+    }
+
+    // 그 밖의 경로에는 규칙이 없다. 규칙이 없는 경로는 전부 거절된다.
+    // 컬렉션 그룹 질의(여러 프로젝트의 items · answers 를 한 번에 읽기)도
+    // 맞는 규칙이 없어 전부 거절된다.
+  }
+}

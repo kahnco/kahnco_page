@@ -1,0 +1,36 @@
+rules_version = '2';
+
+// 고객 현황판의 그림 · 영상 규칙.
+// 허용하는 것은 「그 프로젝트를 볼 수 있는 사람이 파일 하나를 받는 것」 하나뿐이다.
+// 폴더 목록 보기, 올리기, 고치기, 지우기는 화면 쪽에서 전부 거절된다(관리자 권한만 쓴다).
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Storage 규칙은 한 번 판정에 Firestore 문서를 2개까지, 기본 DB 에서만 읽을 수 있다.
+    // 여기서 읽는 것은 프로젝트 문서 1개와 로그인한 사람의 문서(번호 = 이메일) 1개, 정확히 2개다.
+    // 문서를 더 읽는 조건을 덧붙이면 한도를 넘어 전부 거절되므로 덧붙이지 않는다.
+    // 이메일 인증을 마친 계정인가(firestore.rules 와 같은 뜻).
+    function verified() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0;
+    }
+
+    function canSee(pid) {
+      let email = request.auth.token.email.lower();
+      let project = firestore.get(/databases/(default)/documents/boardProjects/$(pid)).data;
+      let me = firestore.get(/databases/(default)/documents/boardPeople/$(email)).data;
+      return email in project.memberEmails
+        && me.active == true
+        && me.clientId == project.clientId;
+    }
+
+    match /boardProjects/{pid}/media/{fileName} {
+      allow get: if verified() && canSee(pid);
+      allow list, write: if false;
+    }
+
+    // 그 밖의 경로에는 규칙이 없다. 규칙이 없는 경로는 전부 거절된다.
+  }
+}
