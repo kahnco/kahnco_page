@@ -25,8 +25,9 @@
     "board:register": "node board/scripts/register.ts",
     "board:admin-add": "node board/scripts/admin.ts add",
     "board:admin-remove": "node board/scripts/admin.ts remove",
+    "board:publish": "node board/scripts/publish.ts",
     "test:board": "vitest run --config board/vitest.unit.config.ts",
-    "test:board:e2e": "firebase emulators:exec --config board/firebase.json --project demo-kahnco-board --only auth,firestore \"playwright test --config board/playwright.config.ts\""
+    "test:board:e2e": "firebase emulators:exec --config board/firebase.json --project demo-kahnco-board --only auth,firestore,storage \"playwright test --config board/playwright.config.ts\""
   },
   "dependencies": {
     "framer-motion": "^12.35.0",

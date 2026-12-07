@@ -1,0 +1,328 @@
+// 판 파일(board.json)의 모양과 확인.
+// 프로젝트마다 폴더 하나: board.json(지금 상태 문장 · 주차 · 항목 · 일정 · 그림 목록) + media/ 폴더(그림 · 영상 파일).
+// 올리기 스크립트(publish.ts)가 이 파일을 읽어 현황판에 반영한다. 모양이 틀리면 한국어 문장으로 무엇이 틀렸는지 알려 준다.
+// 예시: board/examples/motungi-order-app/board.json
+
+import { ANSWER_LIMITS, type ItemKind } from "../model.ts";
+import { extensionOf, FORMATS } from "./media-file.ts";
+
+/** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
+export interface BoardFileItem {
+  id: string;
+  kind: ItemKind;
+  title: string;
+  when: string;
+  /** 일이 벌어진 순서. 파일에 적힌 순서(끝난 일 → 하는 중 → 확인해 주실 것 → 남은 일)대로 1부터 매긴다. */
+  order: number;
+  mediaIds: string[];
+  before?: string;
+  after?: string;
+  why?: string;
+  options?: { label: string; desc: string; recommended: boolean; mediaId?: string }[];
+  due?: string;
+  short?: string;
+  memoHint?: string;
+  closed?: boolean;
+}
+
+/** 올릴 그림 · 영상 하나. Firestore 의 media/{id} 문서와 Storage 의 파일이 된다. */
+export interface BoardFileMedia {
+  id: string;
+  /** media/ 폴더 안의 파일 이름. */
+  file: string;
+  kind: "image" | "video";
+  caption: string;
+  /** 영상만: 길이(초), 가로 · 세로(픽셀), 누르기 전에 보일 멈춘 그림 파일. */
+  seconds?: number;
+  w?: number;
+  h?: number;
+  poster?: string;
+}
+
+export interface BoardFile {
+  projectId: string;
+  headline: string;
+  week: number;
+  weeksTotal: number;
+  nextUpdate?: string;
+  deliveryDue?: string;
+  items: BoardFileItem[];
+  media: BoardFileMedia[];
+}
+
+export type BoardFileResult = { ok: true; board: BoardFile } | { ok: false; errors: string[] };
+
+const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const PROJECT_ID = /^[A-Za-z0-9]{20}$/;
+const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+const LISTS: { key: "done" | "doing" | "ask" | "todo"; label: string }[] = [
+  { key: "done", label: "끝난 일" },
+  { key: "doing", label: "하는 중" },
+  { key: "ask", label: "확인해 주실 것" },
+  { key: "todo", label: "남은 일" },
+];
+
+const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "done", "doing", "ask", "todo", "media"];
+const ITEM_KEYS = ["id", "title", "when", "media", "before", "after"];
+const ASK_KEYS = ["id", "title", "when", "short", "why", "options", "due", "memoHint", "closed"];
+const OPTION_KEYS = ["label", "desc", "recommended", "media"];
+const MEDIA_KEYS = ["file", "caption", "seconds", "w", "h", "poster"];
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** board.json 의 내용을 확인한다. 틀린 곳을 전부 모아 돌려준다(하나에서 멈추지 않는다). */
+export function validateBoardFile(input: unknown): BoardFileResult {
+  const errors: string[] = [];
+  const bad = (where: string, what: string) => errors.push(`${where}: ${what}`);
+
+  /** 글자 값. 없어도 되는 값이 없으면 undefined. */
+  const str = (obj: Record<string, unknown>, key: string, where: string, max: number, required = true): string | undefined => {
+    const v = obj[key];
+    if (v === undefined || v === null) {
+      if (required) bad(`${where}.${key}`, "값이 없습니다.");
+      return undefined;
+    }
+    if (typeof v !== "string") {
+      bad(`${where}.${key}`, "글자여야 합니다.");
+      return undefined;
+    }
+    const t = v.trim();
+    if (t === "") {
+      if (required) bad(`${where}.${key}`, "비어 있습니다.");
+      return undefined;
+    }
+    if (t.length > max) {
+      bad(`${where}.${key}`, `너무 깁니다(${t.length}자). ${max}자까지입니다.`);
+      return undefined;
+    }
+    return t;
+  };
+
+  const int = (obj: Record<string, unknown>, key: string, where: string, min: number, max: number, required = true) => {
+    const v = obj[key];
+    if (v === undefined || v === null) {
+      if (required) bad(`${where}.${key}`, "값이 없습니다.");
+      return undefined;
+    }
+    if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) {
+      bad(`${where}.${key}`, `${min}에서 ${max} 사이의 정수여야 합니다.`);
+      return undefined;
+    }
+    return v;
+  };
+
+  const onlyKeys = (obj: Record<string, unknown>, allowed: string[], where: string) => {
+    for (const k of Object.keys(obj)) {
+      if (!allowed.includes(k)) bad(`${where}.${k}`, `알 수 없는 이름입니다. 쓸 수 있는 이름: ${allowed.join(", ")}`);
+    }
+  };
+
+  if (!isObject(input)) return { ok: false, errors: ["board.json: 맨 바깥은 { } 로 감싼 한 덩이여야 합니다."] };
+  onlyKeys(input, ROOT_KEYS, "board.json");
+
+  const projectId = str(input, "projectId", "board.json", 20);
+  if (projectId !== undefined && !PROJECT_ID.test(projectId)) {
+    bad("board.json.projectId", "프로젝트 번호는 영문 · 숫자 20자입니다(관리 화면 주소 /admin/p/ 뒤의 값).");
+  }
+  const headline = str(input, "headline", "board.json", 200);
+  const week = int(input, "week", "board.json", 0, 520);
+  const weeksTotal = int(input, "weeksTotal", "board.json", 0, 520);
+  if (week !== undefined && weeksTotal !== undefined && week > weeksTotal) {
+    bad("board.json.week", `전체 주 수(${weeksTotal})보다 큽니다.`);
+  }
+
+  let nextUpdate: string | undefined;
+  let deliveryDue: string | undefined;
+  if (input.schedule !== undefined) {
+    if (!isObject(input.schedule)) bad("schedule", "{ } 로 감싼 한 덩이여야 합니다.");
+    else {
+      onlyKeys(input.schedule, ["nextUpdate", "delivery"], "schedule");
+      nextUpdate = str(input.schedule, "nextUpdate", "schedule", 40, false);
+      deliveryDue = str(input.schedule, "delivery", "schedule", 40, false);
+    }
+  }
+
+  // 그림 · 영상 목록
+  const media: BoardFileMedia[] = [];
+  const kindOf = new Map<string, "image" | "video">();
+  if (input.media !== undefined && !isObject(input.media)) bad("media", "{ } 로 감싼 한 덩이여야 합니다(이름: { file, caption }).");
+  for (const [id, raw] of Object.entries(isObject(input.media) ? input.media : {})) {
+    const where = `media.${id}`;
+    if (!ID.test(id)) bad(where, "이름은 영문 소문자 · 숫자 · 붙임표(-)만, 64자까지입니다.");
+    if (!isObject(raw)) {
+      bad(where, "{ } 로 감싼 한 덩이여야 합니다.");
+      continue;
+    }
+    onlyKeys(raw, MEDIA_KEYS, where);
+    const file = str(raw, "file", where, 100);
+    const caption = str(raw, "caption", where, 60, false) ?? "";
+    if (file === undefined) continue;
+    const format = FORMATS[extensionOf(file)];
+    if (!FILE_NAME.test(file)) {
+      bad(`${where}.file`, "media 폴더 안의 파일 이름만 적습니다(영문 · 숫자 · 점 · 밑줄 · 붙임표. 폴더 경로는 쓸 수 없습니다).");
+      continue;
+    }
+    if (!format) {
+      bad(`${where}.file`, `받지 않는 파일 종류입니다(${file}). 그림은 png · jpg · webp, 영상은 mp4 · webm 만 받습니다.`);
+      continue;
+    }
+    const entry: BoardFileMedia = { id, file, kind: format.kind, caption };
+    if (format.kind === "video") {
+      entry.seconds = int(raw, "seconds", where, 1, 600);
+      entry.w = int(raw, "w", where, 1, 10000);
+      entry.h = int(raw, "h", where, 1, 10000);
+      const poster = str(raw, "poster", where, 100, false);
+      if (poster !== undefined) {
+        if (!FILE_NAME.test(poster) || FORMATS[extensionOf(poster)]?.kind !== "image") {
+          bad(`${where}.poster`, "멈춘 그림은 media 폴더 안의 png · jpg · webp 파일 이름이어야 합니다.");
+        } else entry.poster = poster;
+      }
+    } else {
+      for (const k of ["seconds", "w", "h", "poster"]) {
+        if (raw[k] !== undefined) bad(`${where}.${k}`, "영상에만 적는 값입니다. 그림의 크기는 파일에서 읽습니다.");
+      }
+    }
+    kindOf.set(id, format.kind);
+    media.push(entry);
+  }
+
+  /** 그림 이름이 media 목록에 있는가. */
+  const ref = (value: unknown, where: string, imageOnly = false): string | undefined => {
+    if (typeof value !== "string" || value === "") {
+      bad(where, "그림의 이름(media 목록의 이름)을 적어야 합니다.");
+      return undefined;
+    }
+    const kind = kindOf.get(value);
+    if (!kind) {
+      bad(where, `media 목록에 「${value}」가 없습니다.`);
+      return undefined;
+    }
+    if (imageOnly && kind !== "image") {
+      bad(where, `「${value}」는 영상입니다. 여기에는 그림만 쓸 수 있습니다.`);
+      return undefined;
+    }
+    return value;
+  };
+
+  // 항목
+  const items: BoardFileItem[] = [];
+  const seen = new Set<string>();
+  for (const { key, label } of LISTS) {
+    const list = input[key];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) {
+      bad(key, `「${label}」는 [ ] 로 감싼 목록이어야 합니다.`);
+      continue;
+    }
+    list.forEach((raw: unknown, i: number) => {
+      const where = `${key}[${i}]`;
+      if (!isObject(raw)) {
+        bad(where, "{ } 로 감싼 한 덩이여야 합니다.");
+        return;
+      }
+      onlyKeys(raw, key === "ask" ? ASK_KEYS : ITEM_KEYS, where);
+      const id = str(raw, "id", where, 64);
+      if (id !== undefined) {
+        if (!ID.test(id)) bad(`${where}.id`, "영문 소문자 · 숫자 · 붙임표(-)만, 64자까지입니다. 한 번 정한 이름은 바꾸지 않습니다(답이 이 이름에 달립니다).");
+        else if (seen.has(id)) bad(`${where}.id`, `「${id}」가 두 번 나옵니다. 항목의 이름은 판 전체에서 하나뿐이어야 합니다.`);
+        seen.add(id);
+      }
+      const title = str(raw, "title", where, 120);
+      const when = str(raw, "when", where, 40, key !== "ask") ?? "";
+      const item: BoardFileItem = { id: id ?? "", kind: key, title: title ?? "", when, order: 0, mediaIds: [] };
+
+      if (key === "ask") {
+        item.short = str(raw, "short", where, 60, false);
+        item.why = str(raw, "why", where, 400, false);
+        item.due = str(raw, "due", where, 40, false);
+        item.memoHint = str(raw, "memoHint", where, 100, false);
+        if (raw.closed !== undefined) {
+          if (typeof raw.closed !== "boolean") bad(`${where}.closed`, "true 또는 false 여야 합니다.");
+          else if (raw.closed) item.closed = true;
+        }
+        const options = raw.options ?? [];
+        if (!Array.isArray(options) || options.length > 6) {
+          bad(`${where}.options`, "선택지는 [ ] 로 감싼 목록이고 6개까지입니다.");
+        } else {
+          const labels = new Set<string>();
+          let recommended = 0;
+          item.options = [];
+          options.forEach((o: unknown, j: number) => {
+            const at = `${where}.options[${j}]`;
+            if (!isObject(o)) {
+              bad(at, "{ } 로 감싼 한 덩이여야 합니다.");
+              return;
+            }
+            onlyKeys(o, OPTION_KEYS, at);
+            const optLabel = str(o, "label", at, ANSWER_LIMITS.choice);
+            if (optLabel !== undefined) {
+              if (labels.has(optLabel)) bad(`${at}.label`, `「${optLabel}」가 두 번 나옵니다.`);
+              labels.add(optLabel);
+            }
+            if (o.recommended !== undefined && typeof o.recommended !== "boolean") {
+              bad(`${at}.recommended`, "true 또는 false 여야 합니다.");
+            }
+            if (o.recommended === true) recommended += 1;
+            const mediaId = o.media === undefined ? undefined : ref(o.media, `${at}.media`, true);
+            item.options!.push({
+              label: optLabel ?? "",
+              desc: str(o, "desc", at, 300, false) ?? "",
+              recommended: o.recommended === true,
+              ...(mediaId ? { mediaId } : {}),
+            });
+          });
+          if (recommended > 1) bad(`${where}.options`, "추천은 한 선택지에만 표시합니다.");
+        }
+      } else {
+        if (raw.media !== undefined) {
+          if (!Array.isArray(raw.media)) bad(`${where}.media`, "[ ] 로 감싼 그림 이름 목록이어야 합니다.");
+          else raw.media.forEach((m: unknown, j: number) => {
+            const id2 = ref(m, `${where}.media[${j}]`);
+            if (id2) item.mediaIds.push(id2);
+          });
+        }
+        const hasBefore = raw.before !== undefined;
+        const hasAfter = raw.after !== undefined;
+        if (hasBefore !== hasAfter) bad(where, "고치기 전(before)과 고친 뒤(after)는 둘 다 적거나 둘 다 적지 않습니다.");
+        else if (hasBefore) {
+          item.before = ref(raw.before, `${where}.before`, true);
+          item.after = ref(raw.after, `${where}.after`, true);
+        }
+      }
+      items.push(item);
+    });
+  }
+  items.forEach((it, i) => {
+    it.order = i + 1;
+  });
+
+  if (errors.length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    board: {
+      projectId: projectId!,
+      headline: headline!,
+      week: week!,
+      weeksTotal: weeksTotal!,
+      ...(nextUpdate ? { nextUpdate } : {}),
+      ...(deliveryDue ? { deliveryDue } : {}),
+      items,
+      media,
+    },
+  };
+}
+
+/** board.json 의 글자를 읽어 확인한다. JSON 문법이 틀린 것도 한국어로 알려 준다. */
+export function parseBoardFile(text: string): BoardFileResult {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (err) {
+    return {
+      ok: false,
+      errors: [`board.json: JSON 문법이 틀렸습니다(${err instanceof Error ? err.message : String(err)}). 쉼표 · 따옴표 · 괄호를 확인하세요.`],
+    };
+  }
+  return validateBoardFile(json);
+}
