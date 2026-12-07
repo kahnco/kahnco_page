@@ -1,22 +1,25 @@
-import {
-  confirmPasswordReset,
-  signInWithEmailAndPassword,
-  verifyPasswordResetCode,
-} from "firebase/auth";
+import { confirmPasswordReset, signOut, verifyPasswordResetCode } from "firebase/auth";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { isWeakPassword, MSG_LATER, resetCodeProblem } from "../authErrors";
-import { Header } from "../components/Header";
+import { actionCodeProblem, isWeakPassword, MSG_LATER, type ActionCodeProblem } from "../authErrors";
+import { AuthShell } from "../components/AuthShell";
+import { Field } from "../components/Field";
 import { auth } from "../firebase";
-import { PASSWORD_MIN, passwordProblem } from "../password";
-import { ResetRequestScreen } from "./ResetRequestScreen";
+import {
+  confirmProblem,
+  MSG_PASSWORD_MISMATCH,
+  MSG_PASSWORD_SHORT,
+  PASSWORD_HINT,
+  passwordProblem,
+} from "../password";
+import { useTitleFocus } from "../useTitleFocus";
+import { LinkProblemScreen } from "./LinkProblemScreen";
 
 type State =
   | { step: "checking" }
   | { step: "set"; email: string }
-  | { step: "expired" }
-  | { step: "used" }
-  | { step: "later" };
+  | { step: "done" }
+  | { step: "problem"; problem: ActionCodeProblem };
 
 // 화면이 두 번 그려져도(개발 모드) 같은 코드를 두 번 확인하지 않게 한다.
 const checks = new Map<string, Promise<string>>();
@@ -29,38 +32,38 @@ function checkCode(code: string): Promise<string> {
   return p;
 }
 
-/** 메일 속 링크(mode=resetPassword&oobCode=…)로 들어온 화면. 새 비밀번호를 정하고 바로 들어간다. */
+/** 메일 속 링크(mode=resetPassword&oobCode=…)로 들어온 화면. 새 비밀번호를 정한 뒤 로그인으로 보낸다. */
 export function ResetSetScreen({ code }: { code: string }) {
   const navigate = useNavigate();
   const [state, setState] = useState<State>({ step: "checking" });
   const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const [tried, setTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const titleRef = useTitleFocus<HTMLHeadingElement>(state.step, state.step === "done");
 
   useEffect(() => {
     let alive = true;
     checkCode(code).then(
       (email) => alive && setState({ step: "set", email }),
-      (err) => alive && setState({ step: resetCodeProblem(err) }),
+      (err) => alive && setState({ step: "problem", problem: actionCodeProblem(err) }),
     );
     return () => {
       alive = false;
     };
   }, [code]);
 
-  if (state.step === "expired" || state.step === "used") {
-    return <ResetRequestScreen variant={state.step} />;
-  }
+  if (state.step === "problem") return <LinkProblemScreen problem={state.problem} kind="reset" />;
+
+  const passwordError = password !== "" || tried ? passwordProblem(password) : null;
+  const confirmError = confirmProblem(password, confirm) ?? (tried && confirm === "" ? MSG_PASSWORD_MISMATCH : null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || state.step !== "set") return;
-    const problem = passwordProblem(password);
-    if (problem) {
-      setError(problem);
-      return;
-    }
+    setTried(true);
+    if (passwordProblem(password) || password !== confirm) return;
     setBusy(true);
     setError(null);
     try {
@@ -68,78 +71,78 @@ export function ResetSetScreen({ code }: { code: string }) {
     } catch (err) {
       setBusy(false);
       if (isWeakPassword(err)) {
-        setError(`${PASSWORD_MIN}자 이상으로 정해 주세요.`);
+        setError(MSG_PASSWORD_SHORT);
         return;
       }
-      const why = resetCodeProblem(err);
-      if (why === "later") setError(MSG_LATER);
-      else setState({ step: why });
+      const problem = actionCodeProblem(err);
+      if (problem === "later") setError(MSG_LATER);
+      else setState({ step: "problem", problem });
       return;
     }
-    try {
-      await signInWithEmailAndPassword(auth, state.email, password);
-    } catch {
-      // 비밀번호는 바뀌었다. 로그인 화면에서 직접 들어오면 된다.
-    }
-    navigate("/", { replace: true });
+    // 이 브라우저에 예전 비밀번호로 로그인한 상태가 남아 있으면 지운다. 새 비밀번호로 다시 로그인한다.
+    await signOut(auth).catch(() => undefined);
+    setState({ step: "done" });
+  }
+
+  if (state.step === "done") {
+    return (
+      <AuthShell>
+        <h1 tabIndex={-1} ref={titleRef}>
+          비밀번호가 변경되었습니다
+        </h1>
+        <p className="say">새 비밀번호로 로그인해 주세요.</p>
+        <button type="button" className="btn" onClick={() => navigate("/login", { replace: true })}>
+          로그인
+        </button>
+      </AuthShell>
+    );
   }
 
   return (
-    <>
-      <Header />
-      <main aria-busy={state.step === "checking"}>
-        <div className="page entry">
-          <div className="col">
-            {state.step === "later" && (
-              <section>
-                <h1>지금은 연결할 수 없습니다</h1>
-                <p className="say">잠시 뒤에 메일 속 링크를 다시 눌러 주세요.</p>
-              </section>
-            )}
-            {state.step === "set" && (
-              <section>
-                <h1>새 비밀번호를 정합니다</h1>
-                <p className="say">
-                  <b>{state.email}</b> 의 비밀번호입니다. {PASSWORD_MIN}자 이상으로 정해 주세요.
-                </p>
-                <form noValidate onSubmit={submit}>
-                  {/* 비밀번호 관리 프로그램이 어느 계정의 비밀번호인지 알게 한다. */}
-                  <input type="email" name="email" autoComplete="username" value={state.email} readOnly hidden />
-                  <label className="field">
-                    <span>새 비밀번호</span>
-                    <input
-                      type={show ? "text" : "password"}
-                      name="new-password"
-                      autoComplete="new-password"
-                      autoCapitalize="off"
-                      spellCheck={false}
-                      aria-describedby="set-err"
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        setError(null);
-                      }}
-                    />
-                  </label>
-                  <p className="err" id="set-err" role="alert" hidden={!error}>
-                    {error}
-                  </p>
-                  <p className="peek">
-                    <button type="button" className="tbtn" aria-pressed={show} onClick={() => setShow((v) => !v)}>
-                      {show ? "비밀번호 가리기" : "비밀번호 보기"}
-                    </button>
-                  </p>
-                  <div className="act">
-                    <button className="btn" type="submit" disabled={busy}>
-                      비밀번호 정하고 들어가기
-                    </button>
-                  </div>
-                </form>
-              </section>
-            )}
-          </div>
-        </div>
-      </main>
-    </>
+    <AuthShell busy={state.step === "checking"}>
+      {state.step === "set" && (
+        <>
+          <h1>비밀번호 재설정</h1>
+          <p className="say">
+            <b>{state.email}</b> 계정의 새 비밀번호를 입력해 주세요.
+          </p>
+          <form noValidate onSubmit={submit}>
+            {/* 비밀번호 관리 프로그램이 어느 계정의 비밀번호인지 알게 한다. */}
+            <input type="email" name="email" autoComplete="username" value={state.email} readOnly hidden />
+            <Field
+              id="new-password"
+              label="새 비밀번호"
+              type="password"
+              autoComplete="new-password"
+              hint={PASSWORD_HINT}
+              error={passwordError}
+              value={password}
+              onChange={(v) => {
+                setPassword(v);
+                setError(null);
+              }}
+            />
+            <Field
+              id="confirm-password"
+              label="새 비밀번호 확인"
+              type="password"
+              autoComplete="new-password"
+              error={confirmError}
+              value={confirm}
+              onChange={(v) => {
+                setConfirm(v);
+                setError(null);
+              }}
+            />
+            <p className="err form-err" role="alert" hidden={!error}>
+              {error}
+            </p>
+            <button className="btn" type="submit" disabled={busy}>
+              비밀번호 변경
+            </button>
+          </form>
+        </>
+      )}
+    </AuthShell>
   );
 }

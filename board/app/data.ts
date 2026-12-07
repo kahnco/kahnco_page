@@ -7,14 +7,14 @@ import {
   query,
   type DocumentData,
 } from "firebase/firestore/lite";
-import { COLLECTIONS, SUBCOLLECTIONS, type ItemKind, type ProjectState } from "../model";
+import { COLLECTIONS, emailKey, SUBCOLLECTIONS, type ItemKind, type ProjectState } from "../model";
 import { db } from "./firebase";
 import { projectListQuery } from "./queries";
 
 // 화면이 쓰는 모양. Firestore 의 값을 그대로 들고 다니지 않는다.
 
 export interface PersonView {
-  uid: string;
+  /** 등록된 이메일(소문자). 사람 문서의 번호이기도 하다. */
   email: string;
   name: string;
   clientId: string;
@@ -83,16 +83,17 @@ function toProject(id: string, d: DocumentData): ProjectView {
 
 /**
  * 로그인한 사람의 등록 문서. 등록되지 않았거나 꺼 둔 사람이면 null.
- * 규칙상 자기 문서 하나만 읽을 수 있다.
+ * 문서 번호는 이메일(소문자)이다. 규칙상 이메일 인증을 마친 본인만 자기 문서 하나를 읽을 수 있다.
  */
-export async function loadPerson(uid: string): Promise<PersonView | null> {
-  const snap = await getDoc(doc(db, COLLECTIONS.people, uid));
+export async function loadPerson(email: string): Promise<PersonView | null> {
+  const key = emailKey(email);
+  if (key === "") return null;
+  const snap = await getDoc(doc(db, COLLECTIONS.people, key));
   if (!snap.exists()) return null;
   const d = snap.data();
   if (d.active !== true || typeof d.clientId !== "string" || d.clientId === "") return null;
   return {
-    uid,
-    email: String(d.email ?? ""),
+    email: key,
     name: String(d.name ?? ""),
     clientId: d.clientId,
     clientName: typeof d.clientName === "string" && d.clientName ? d.clientName : undefined,
@@ -101,7 +102,7 @@ export async function loadPerson(uid: string): Promise<PersonView | null> {
 
 /** 내 프로젝트 목록. 조건 두 개를 단 질의로만 묻는다(queries.ts). */
 export async function loadProjects(person: PersonView): Promise<ProjectView[]> {
-  const snap = await getDocs(projectListQuery(db, person.uid, person.clientId));
+  const snap = await getDocs(projectListQuery(db, person.email, person.clientId));
   return snap.docs.map((d) => toProject(d.id, d.data()));
 }
 

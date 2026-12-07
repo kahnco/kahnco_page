@@ -2,7 +2,8 @@ import { signInWithEmailAndPassword } from "firebase/auth";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { signInMessage } from "../authErrors";
-import { Header } from "../components/Header";
+import { AuthShell } from "../components/AuthShell";
+import { Field } from "../components/Field";
 import { auth } from "../firebase";
 import { looksLikeEmail } from "../password";
 
@@ -11,6 +12,7 @@ interface LoginScreenProps {
   signedOut?: boolean;
 }
 
+/** 로그인. 흔히 보는 이메일 · 비밀번호 로그인 화면 그대로다. */
 export function LoginScreen({ signedOut }: LoginScreenProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,7 +23,7 @@ export function LoginScreen({ signedOut }: LoginScreenProps) {
     e.preventDefault();
     if (busy) return;
     if (!looksLikeEmail(email) || password === "") {
-      setError("이메일과 비밀번호를 적어 주세요.");
+      setError("이메일과 비밀번호를 입력해 주세요.");
       return;
     }
     setBusy(true);
@@ -37,64 +39,50 @@ export function LoginScreen({ signedOut }: LoginScreenProps) {
   }
 
   return (
-    <>
-      <Header />
-      <main>
-        <div className="page entry">
-          <div className="col">
-            {signedOut && <p className="was">로그아웃했습니다.</p>}
-            <h1>현황판에 로그인합니다</h1>
-            <p className="say">등록하신 이메일과 비밀번호를 적어 주세요.</p>
-            <form noValidate onSubmit={submit}>
-              <label className="field">
-                <span>이메일</span>
-                <input
-                  type="email"
-                  name="email"
-                  inputMode="email"
-                  autoComplete="username"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  placeholder="name@example.com"
-                  aria-describedby="login-err"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setError(null);
-                  }}
-                />
-              </label>
-              <label className="field">
-                <span>비밀번호</span>
-                <input
-                  type="password"
-                  name="password"
-                  autoComplete="current-password"
-                  aria-describedby="login-err"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError(null);
-                  }}
-                />
-              </label>
-              <p className="err" id="login-err" role="alert" hidden={!error}>
-                {error}
-              </p>
-              <div className="act">
-                <button className="btn" type="submit" disabled={busy}>
-                  로그인
-                </button>
-              </div>
-            </form>
-            <p className="aside">
-              <Link className="tbtn" to="/forgot">
-                비밀번호를 잊으셨나요
-              </Link>
-            </p>
-          </div>
-        </div>
-      </main>
-    </>
+    <AuthShell>
+      <h1>로그인</h1>
+      {signedOut && (
+        <p className="was" role="status">
+          로그아웃했습니다.
+        </p>
+      )}
+      <form noValidate onSubmit={submit}>
+        <Field
+          id="email"
+          label="이메일"
+          type="email"
+          autoComplete="username"
+          placeholder="name@example.com"
+          describedBy="login-err"
+          value={email}
+          onChange={(v) => {
+            setEmail(v);
+            setError(null);
+          }}
+        />
+        <Field
+          id="password"
+          label="비밀번호"
+          type="password"
+          autoComplete="current-password"
+          describedBy="login-err"
+          value={password}
+          onChange={(v) => {
+            setPassword(v);
+            setError(null);
+          }}
+        />
+        <p className="err form-err" id="login-err" role="alert" hidden={!error}>
+          {error}
+        </p>
+        <button className="btn" type="submit" disabled={busy}>
+          로그인
+        </button>
+      </form>
+      <p className="auth-links">
+        <Link to="/signup">회원가입</Link>
+        <Link to="/forgot">비밀번호 찾기</Link>
+      </p>
+    </AuthShell>
   );
 }

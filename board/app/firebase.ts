@@ -32,7 +32,7 @@ export const auth = initializeAuth(app, {
 });
 export const db = getFirestore(app);
 
-// 메일(비밀번호 설정)이 한국어로 나가게 한다.
+// 메일(이메일 인증 · 비밀번호 재설정)이 한국어로 나가게 한다.
 auth.languageCode = "ko";
 
 // 개발 서버(yarn dev:board)에서만. 빌드에서는 이 블록이 통째로 빠진다.

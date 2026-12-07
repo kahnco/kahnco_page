@@ -7,24 +7,44 @@ import { sortProjects } from "./format";
 export type Session =
   | { status: "loading" }
   | { status: "signedOut" }
-  /** 로그인은 됐지만 현황판에 등록되지 않았거나 꺼 둔 사람. 프로젝트 자료는 묻지도 않는다. */
-  | { status: "notRegistered"; email: string }
+  /** 가입은 했지만 이메일 인증을 마치지 않았다. 서버에는 아무것도 묻지 않는다(물어도 전부 거절된다). */
+  | { status: "unverified"; email: string }
+  /** 인증은 마쳤지만 등록되지 않았거나, 꺼 둔 사람이거나, 열린 프로젝트가 없다. */
+  | { status: "noProjects"; email: string }
   | { status: "failed" }
   | { status: "ready"; person: PersonView; email: string; projects: ProjectView[] };
+
+/**
+ * 이메일 인증을 마쳤는지. 규칙이 보는 것은 로그인 표(토큰)의 email_verified 이므로,
+ * 계정은 인증됐는데 표가 예전 것이면 표를 새로 받는다.
+ */
+async function verifiedToken(user: User): Promise<boolean> {
+  if (!user.emailVerified) {
+    // 다른 창이나 다른 기기에서 메일의 링크를 눌렀을 수 있다.
+    await user.reload().catch(() => undefined);
+    if (!user.emailVerified) return false;
+  }
+  const token = await user.getIdTokenResult();
+  if (token.claims.email_verified === true) return true;
+  const fresh = await user.getIdTokenResult(true);
+  return fresh.claims.email_verified === true;
+}
 
 async function resolve(user: User): Promise<Session> {
   const email = user.email ?? "";
   try {
-    const person = await loadPerson(user.uid);
-    if (!person) return { status: "notRegistered", email };
+    if (!(await verifiedToken(user))) return { status: "unverified", email };
+    const person = await loadPerson(email);
+    if (!person) return { status: "noProjects", email };
     const projects = sortProjects(await loadProjects(person));
+    if (projects.length === 0) return { status: "noProjects", email };
     return { status: "ready", person, email, projects };
   } catch {
     return { status: "failed" };
   }
 }
 
-/** 로그인 상태 → 내 사람 문서 → 내 프로젝트 목록. */
+/** 로그인 상태 → 이메일 인증 → 내 사람 문서 → 내 프로젝트 목록. */
 export function useSession(): { session: Session; retry: () => void } {
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);

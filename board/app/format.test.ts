@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectView } from "./data";
 import { listSummary, monthDay, sortProjects, weekLine } from "./format";
-import { looksLikeEmail, PASSWORD_MIN, passwordProblem } from "./password";
+import { emailKey, isUsableEmailKey } from "../model";
+import { confirmProblem, looksLikeEmail, PASSWORD_HINT, PASSWORD_MIN, passwordProblem } from "./password";
 
 const pj = (over: Partial<ProjectView>): ProjectView => ({
   id: "x",
@@ -45,15 +46,38 @@ describe("글자 만들기", () => {
 describe("비밀번호 최소 규칙", () => {
   it("10자 이상이면 통과, 글자 종류는 따지지 않는다", () => {
     expect(PASSWORD_MIN).toBe(10);
-    expect(passwordProblem("a".repeat(9))).toBe("10자 이상으로 정해 주세요.");
+    expect(PASSWORD_HINT).toBe("10자 이상");
+    expect(passwordProblem("a".repeat(9))).toBe("비밀번호는 10자 이상이어야 합니다.");
     expect(passwordProblem("a".repeat(10))).toBeNull();
     expect(passwordProblem("한글도 됩니다 열 글자")).toBeNull();
-    expect(passwordProblem("a".repeat(129))).toBe("128자 이하로 정해 주세요.");
+    expect(passwordProblem("a".repeat(129))).toBe("비밀번호는 128자 이하여야 합니다.");
+  });
+
+  it("비밀번호 확인: 아직 적지 않았으면 문제 삼지 않고, 다르면 알린다", () => {
+    expect(confirmProblem("long-enough-password", "")).toBeNull();
+    expect(confirmProblem("long-enough-password", "long-enough-password")).toBeNull();
+    expect(confirmProblem("long-enough-password", "long-enough-passw0rd")).toBe("비밀번호가 일치하지 않습니다.");
   });
 
   it("이메일 모양", () => {
     expect(looksLikeEmail(" a@b.co ")).toBe(true);
     expect(looksLikeEmail("a@b")).toBe(false);
     expect(looksLikeEmail("")).toBe(false);
+  });
+});
+
+describe("이메일을 문서 번호로", () => {
+  it("앞뒤 빈칸을 떼고 소문자로", () => {
+    expect(emailKey("  Mixed.Case@Example.COM ")).toBe("mixed.case@example.com");
+    expect(emailKey("plain@example.com")).toBe("plain@example.com");
+  });
+
+  it("문서 번호로 쓸 수 없는 값", () => {
+    expect(isUsableEmailKey("plain@example.com")).toBe(true);
+    expect(isUsableEmailKey("Mixed@example.com")).toBe(false);
+    expect(isUsableEmailKey(" plain@example.com")).toBe(false);
+    expect(isUsableEmailKey("a/b@example.com")).toBe(false);
+    expect(isUsableEmailKey("plain@example")).toBe(false);
+    expect(isUsableEmailKey("")).toBe(false);
   });
 });
