@@ -96,7 +96,7 @@ describe("6. 그림 · 영상은 그 프로젝트를 볼 수 있는 사람만 �
     await assertSucceeds(getBytes(ref(a2, file(PROJECT_A1))));
     await asAdmin(env, async (admin) => {
       await updateDoc(doc(admin, COLLECTIONS.projects, PROJECT_A1), {
-        memberUids: arrayRemove(PEOPLE.a2.uid),
+        memberEmails: arrayRemove(PEOPLE.a2.email),
       });
     });
     await assertFails(getBytes(ref(a2, file(PROJECT_A1))));
@@ -106,7 +106,7 @@ describe("6. 그림 · 영상은 그 프로젝트를 볼 수 있는 사람만 �
     const a1 = storageAs(env, PEOPLE.a1);
     await assertSucceeds(getBytes(ref(a1, file(PROJECT_A1))));
     await asAdmin(env, async (admin) => {
-      await updateDoc(doc(admin, COLLECTIONS.people, PEOPLE.a1.uid), { active: false });
+      await updateDoc(doc(admin, COLLECTIONS.people, PEOPLE.a1.email), { active: false });
     });
     await assertFails(getBytes(ref(a1, file(PROJECT_A1))));
   });
@@ -114,7 +114,7 @@ describe("6. 그림 · 영상은 그 프로젝트를 볼 수 있는 사람만 �
   it("실수로 다른 고객사 사람을 목록에 넣어도 고객사가 다르면 받지 못한다", async () => {
     await asAdmin(env, async (admin) => {
       await updateDoc(doc(admin, COLLECTIONS.projects, PROJECT_B1), {
-        memberUids: [PEOPLE.b1.uid, PEOPLE.a1.uid],
+        memberEmails: [PEOPLE.b1.email, PEOPLE.a1.email],
       });
     });
     await assertFails(getBytes(ref(storageAs(env, PEOPLE.a1), file(PROJECT_B1))));

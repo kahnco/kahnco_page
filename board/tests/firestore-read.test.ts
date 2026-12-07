@@ -51,10 +51,10 @@ const P = COLLECTIONS.projects;
 const SUBS = Object.values(SUBCOLLECTIONS);
 
 /** 화면이 쓰는 올바른 목록 질의: 내가 들어 있고, 내 고객사의 프로젝트. */
-function myProjects(db: Firestore, uid: string, clientId: string) {
+function myProjects(db: Firestore, email: string, clientId: string) {
   return query(
     collection(db, P),
-    where("memberUids", "array-contains", uid),
+    where("memberEmails", "array-contains", email),
     where("clientId", "==", clientId),
   );
 }
@@ -69,7 +69,7 @@ describe("1. 로그인하지 않은 사람은 아무것도 읽지 못한다", ()
     const db = dbAnon(env);
     await assertFails(getDocs(collection(db, P)));
     await assertFails(
-      getDocs(query(collection(db, P), where("memberUids", "array-contains", PEOPLE.a1.uid))),
+      getDocs(query(collection(db, P), where("memberEmails", "array-contains", PEOPLE.a1.email))),
     );
     for (const pid of ALL_PROJECTS) {
       await assertFails(getDoc(doc(db, P, pid)));
@@ -85,7 +85,7 @@ describe("1. 로그인하지 않은 사람은 아무것도 읽지 못한다", ()
 
   it("사람 · 고객사 문서", async () => {
     const db = dbAnon(env);
-    await assertFails(getDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.uid)));
+    await assertFails(getDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.email)));
     await assertFails(getDocs(collection(db, COLLECTIONS.people)));
     await assertFails(getDoc(doc(db, COLLECTIONS.clients, CLIENT_A)));
     await assertFails(getDocs(collection(db, COLLECTIONS.clients)));
@@ -127,7 +127,7 @@ describe("2. 고객 A 의 사람은 고객 B 의 프로젝트를 어떤 길로�
         getDocs(
           query(
             collectionGroup(db, P),
-            where("memberUids", "array-contains", who.uid),
+            where("memberEmails", "array-contains", who.email),
             where("clientId", "==", who.clientId),
           ),
         ),
@@ -146,15 +146,15 @@ describe("2. 고객 A 의 사람은 고객 B 의 프로젝트를 어떤 길로�
   it("실수로 다른 고객사 사람을 목록에 넣어도 고객사가 다르면 읽지 못한다", async () => {
     await asAdmin(env, async (admin) => {
       await updateDoc(doc(admin, P, PROJECT_B1), {
-        memberUids: [PEOPLE.b1.uid, PEOPLE.a1.uid],
+        memberEmails: [PEOPLE.b1.email, PEOPLE.a1.email],
       });
     });
     const db = dbAs(env, PEOPLE.a1);
     await assertFails(getDoc(doc(db, P, PROJECT_B1)));
     await assertFails(getDocs(collection(db, P, PROJECT_B1, "items")));
     await assertFails(getDocs(collection(db, P, PROJECT_B1, "answers")));
-    await assertFails(getDocs(myProjects(db, PEOPLE.a1.uid, CLIENT_B)));
-    expect(await ids(myProjects(db, PEOPLE.a1.uid, CLIENT_A))).toEqual([PROJECT_A1, PROJECT_A2]);
+    await assertFails(getDocs(myProjects(db, PEOPLE.a1.email, CLIENT_B)));
+    expect(await ids(myProjects(db, PEOPLE.a1.email, CLIENT_A))).toEqual([PROJECT_A1, PROJECT_A2]);
   });
 
   it("로그인은 했지만 등록되지 않은 사람은 아무 프로젝트도 읽지 못한다", async () => {
@@ -163,24 +163,24 @@ describe("2. 고객 A 의 사람은 고객 B 의 프로젝트를 어떤 길로�
       await assertFails(getDoc(doc(db, P, pid)));
       await assertFails(getDocs(collection(db, P, pid, "items")));
     }
-    await assertFails(getDocs(myProjects(db, STRANGER.uid, CLIENT_A)));
-    // 자기 번호의 사람 문서는 물어볼 수 있지만, 등록이 없으니 빈 결과다.
-    const own = await assertSucceeds(getDoc(doc(db, COLLECTIONS.people, STRANGER.uid)));
+    await assertFails(getDocs(myProjects(db, STRANGER.email, CLIENT_A)));
+    // 자기 이메일의 사람 문서는 물어볼 수 있지만, 등록이 없으니 빈 결과다.
+    const own = await assertSucceeds(getDoc(doc(db, COLLECTIONS.people, STRANGER.email)));
     expect(own.exists()).toBe(false);
-    await assertFails(getDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.uid)));
+    await assertFails(getDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.email)));
   });
 });
 
 describe("3. 자기 프로젝트만 정확히 보인다", () => {
   it("프로젝트가 둘인 사람은 둘 다, 하나인 사람은 하나만", async () => {
-    expect(await ids(myProjects(dbAs(env, PEOPLE.a1), PEOPLE.a1.uid, CLIENT_A))).toEqual([
+    expect(await ids(myProjects(dbAs(env, PEOPLE.a1), PEOPLE.a1.email, CLIENT_A))).toEqual([
       PROJECT_A1,
       PROJECT_A2,
     ]);
-    expect(await ids(myProjects(dbAs(env, PEOPLE.a2), PEOPLE.a2.uid, CLIENT_A))).toEqual([
+    expect(await ids(myProjects(dbAs(env, PEOPLE.a2), PEOPLE.a2.email, CLIENT_A))).toEqual([
       PROJECT_A1,
     ]);
-    expect(await ids(myProjects(dbAs(env, PEOPLE.b1), PEOPLE.b1.uid, CLIENT_B))).toEqual([
+    expect(await ids(myProjects(dbAs(env, PEOPLE.b1), PEOPLE.b1.email, CLIENT_B))).toEqual([
       PROJECT_B1,
     ]);
   });
@@ -199,10 +199,10 @@ describe("3. 자기 프로젝트만 정확히 보인다", () => {
 
   it("자기 사람 문서는 읽고, 남의 사람 문서와 사람 목록은 읽지 못한다", async () => {
     const db = dbAs(env, PEOPLE.a1);
-    const mine = await assertSucceeds(getDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.uid)));
+    const mine = await assertSucceeds(getDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.email)));
     expect(mine.data()?.clientId).toBe(CLIENT_A);
-    await assertFails(getDoc(doc(db, COLLECTIONS.people, PEOPLE.a2.uid)));
-    await assertFails(getDoc(doc(db, COLLECTIONS.people, PEOPLE.b1.uid)));
+    await assertFails(getDoc(doc(db, COLLECTIONS.people, PEOPLE.a2.email)));
+    await assertFails(getDoc(doc(db, COLLECTIONS.people, PEOPLE.b1.email)));
     await assertFails(getDocs(collection(db, COLLECTIONS.people)));
     await assertFails(
       getDocs(query(collection(db, COLLECTIONS.people), where("clientId", "==", CLIENT_A))),
@@ -215,14 +215,14 @@ describe("3. 자기 프로젝트만 정확히 보인다", () => {
     await assertSucceeds(getDocs(collection(db, P, PROJECT_A1, "items")));
 
     await asAdmin(env, async (admin) => {
-      await updateDoc(doc(admin, P, PROJECT_A1), { memberUids: arrayRemove(PEOPLE.a2.uid) });
+      await updateDoc(doc(admin, P, PROJECT_A1), { memberEmails: arrayRemove(PEOPLE.a2.email) });
     });
 
     await assertFails(getDoc(doc(db, P, PROJECT_A1)));
     await assertFails(getDocs(collection(db, P, PROJECT_A1, "items")));
     await assertFails(getDocs(collection(db, P, PROJECT_A1, "answers")));
     await assertFails(getDoc(doc(db, P, PROJECT_A1, "media", MEDIA_ID)));
-    expect(await ids(myProjects(db, PEOPLE.a2.uid, CLIENT_A))).toEqual([]);
+    expect(await ids(myProjects(db, PEOPLE.a2.email, CLIENT_A))).toEqual([]);
     // 남아 있는 사람은 그대로 본다.
     await assertSucceeds(getDoc(doc(dbAs(env, PEOPLE.a1), P, PROJECT_A1)));
   });
@@ -231,11 +231,11 @@ describe("3. 자기 프로젝트만 정확히 보인다", () => {
     const db = dbAs(env, PEOPLE.a1);
     await assertSucceeds(getDoc(doc(db, P, PROJECT_A1)));
     await asAdmin(env, async (admin) => {
-      await updateDoc(doc(admin, COLLECTIONS.people, PEOPLE.a1.uid), { active: false });
+      await updateDoc(doc(admin, COLLECTIONS.people, PEOPLE.a1.email), { active: false });
     });
     await assertFails(getDoc(doc(db, P, PROJECT_A1)));
     await assertFails(getDocs(collection(db, P, PROJECT_A2, "items")));
-    await assertFails(getDocs(myProjects(db, PEOPLE.a1.uid, CLIENT_A)));
+    await assertFails(getDocs(myProjects(db, PEOPLE.a1.email, CLIENT_A)));
   });
 });
 
@@ -284,22 +284,22 @@ describe("8. 목록 질의는 조건이 맞아야만 통과한다", () => {
   it("조건이 하나만 있으면 거절", async () => {
     const db = dbAs(env, PEOPLE.a1);
     await assertFails(
-      getDocs(query(collection(db, P), where("memberUids", "array-contains", PEOPLE.a1.uid))),
+      getDocs(query(collection(db, P), where("memberEmails", "array-contains", PEOPLE.a1.email))),
     );
     await assertFails(getDocs(query(collection(db, P), where("clientId", "==", CLIENT_A))));
   });
 
-  it("남의 번호나 남의 고객사로 묻는 목록은 거절", async () => {
+  it("남의 이메일이나 남의 고객사로 묻는 목록은 거절", async () => {
     const db = dbAs(env, PEOPLE.a1);
-    await assertFails(getDocs(myProjects(db, PEOPLE.b1.uid, CLIENT_B)));
-    await assertFails(getDocs(myProjects(db, PEOPLE.b1.uid, CLIENT_A)));
-    await assertFails(getDocs(myProjects(db, PEOPLE.a1.uid, CLIENT_B)));
-    await assertFails(getDocs(myProjects(db, PEOPLE.a2.uid, CLIENT_A)));
+    await assertFails(getDocs(myProjects(db, PEOPLE.b1.email, CLIENT_B)));
+    await assertFails(getDocs(myProjects(db, PEOPLE.b1.email, CLIENT_A)));
+    await assertFails(getDocs(myProjects(db, PEOPLE.a1.email, CLIENT_B)));
+    await assertFails(getDocs(myProjects(db, PEOPLE.a2.email, CLIENT_A)));
     await assertFails(
       getDocs(
         query(
           collection(db, P),
-          where("memberUids", "array-contains-any", [PEOPLE.a1.uid, PEOPLE.b1.uid]),
+          where("memberEmails", "array-contains-any", [PEOPLE.a1.email, PEOPLE.b1.email]),
           where("clientId", "==", CLIENT_A),
         ),
       ),
@@ -308,7 +308,7 @@ describe("8. 목록 질의는 조건이 맞아야만 통과한다", () => {
       getDocs(
         query(
           collection(db, P),
-          where("memberUids", "array-contains", PEOPLE.a1.uid),
+          where("memberEmails", "array-contains", PEOPLE.a1.email),
           where("clientId", "in", [CLIENT_A, CLIENT_B]),
         ),
       ),
@@ -317,6 +317,6 @@ describe("8. 목록 질의는 조건이 맞아야만 통과한다", () => {
 
   it("올바른 조건이면 통과", async () => {
     const db = dbAs(env, PEOPLE.a1);
-    await assertSucceeds(getDocs(myProjects(db, PEOPLE.a1.uid, CLIENT_A)));
+    await assertSucceeds(getDocs(myProjects(db, PEOPLE.a1.email, CLIENT_A)));
   });
 });

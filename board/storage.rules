@@ -7,18 +7,27 @@ service firebase.storage {
   match /b/{bucket}/o {
 
     // Storage 규칙은 한 번 판정에 Firestore 문서를 2개까지, 기본 DB 에서만 읽을 수 있다.
-    // 여기서 읽는 것은 프로젝트 문서 1개와 로그인한 사람의 문서 1개, 정확히 2개다.
+    // 여기서 읽는 것은 프로젝트 문서 1개와 로그인한 사람의 문서(번호 = 이메일) 1개, 정확히 2개다.
     // 문서를 더 읽는 조건을 덧붙이면 한도를 넘어 전부 거절되므로 덧붙이지 않는다.
+    // 이메일 인증을 마친 계정인가(firestore.rules 와 같은 뜻).
+    function verified() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0;
+    }
+
     function canSee(pid) {
+      let email = request.auth.token.email.lower();
       let project = firestore.get(/databases/(default)/documents/boardProjects/$(pid)).data;
-      let me = firestore.get(/databases/(default)/documents/boardPeople/$(request.auth.uid)).data;
-      return request.auth.uid in project.memberUids
+      let me = firestore.get(/databases/(default)/documents/boardPeople/$(email)).data;
+      return email in project.memberEmails
         && me.active == true
         && me.clientId == project.clientId;
     }
 
     match /boardProjects/{pid}/media/{fileName} {
-      allow get: if request.auth != null && canSee(pid);
+      allow get: if verified() && canSee(pid);
       allow list, write: if false;
     }
 

@@ -126,7 +126,7 @@ describe("4. 답은 자기 프로젝트의 질문에 만들기만 된다", () =>
       setDoc(doc(db, P, PROJECT_A1, "answers", "before"), goodAnswer(PEOPLE.a2)),
     );
     await asAdmin(env, async (admin) => {
-      await updateDoc(doc(admin, P, PROJECT_A1), { memberUids: [PEOPLE.a1.uid] });
+      await updateDoc(doc(admin, P, PROJECT_A1), { memberEmails: [PEOPLE.a1.email] });
     });
     await assertFails(setDoc(doc(db, P, PROJECT_A1, "answers", "after"), goodAnswer(PEOPLE.a2)));
   });
@@ -146,6 +146,12 @@ describe("4. 답은 자기 프로젝트의 질문에 만들기만 된다", () =>
     const col = collection(db, P, PROJECT_A1, "answers");
     await assertFails(addDoc(col, { ...goodAnswer(), byEmail: "changed@example.com" }));
     await assertFails(addDoc(col, goodAnswer()));
+  });
+
+  it("이메일 인증을 마치지 않은 계정은 답도 열람 기록도 쓸 수 없다", async () => {
+    const db = dbAs(env, { ...PEOPLE.a1, verified: false });
+    await assertFails(addDoc(collection(db, P, PROJECT_A1, "answers"), goodAnswer()));
+    await assertFails(addDoc(collection(db, P, PROJECT_A1, "events"), goodEvent()));
   });
 
   it("시각을 지어낼 수 없다", async () => {
@@ -182,14 +188,14 @@ describe("4. 답은 자기 프로젝트의 질문에 만들기만 된다", () =>
     const db = dbAs(env, PEOPLE.a1);
     // 프로젝트 문서.
     await assertFails(updateDoc(doc(db, P, PROJECT_A1), { headline: "바꿈" }));
-    await assertFails(updateDoc(doc(db, P, PROJECT_A1), { memberUids: arrayUnion("uid-friend") }));
-    await assertFails(updateDoc(doc(db, P, PROJECT_B1), { memberUids: arrayUnion(PEOPLE.a1.uid) }));
+    await assertFails(updateDoc(doc(db, P, PROJECT_A1), { memberEmails: arrayUnion("friend@example.com") }));
+    await assertFails(updateDoc(doc(db, P, PROJECT_B1), { memberEmails: arrayUnion(PEOPLE.a1.email) }));
     await assertFails(deleteDoc(doc(db, P, PROJECT_A1)));
     await assertFails(
       setDoc(doc(db, P, "projNEWxxxxxxxxxxxxx"), {
         clientId: PEOPLE.a1.clientId,
         title: "내가 만든 프로젝트",
-        memberUids: [PEOPLE.a1.uid],
+        memberEmails: [PEOPLE.a1.email],
       }),
     );
     // 항목.
@@ -206,9 +212,9 @@ describe("4. 답은 자기 프로젝트의 질문에 만들기만 된다", () =>
     );
     await assertFails(deleteDoc(doc(db, P, PROJECT_A1, "media", MEDIA_ID)));
     // 사람: 자기 문서도 고칠 수 없다(고객사 바꾸기, 다시 살리기).
-    await assertFails(updateDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.uid), { clientId: CLIENT_B }));
-    await assertFails(updateDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.uid), { name: "다른 이름" }));
-    await assertFails(deleteDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.uid)));
+    await assertFails(updateDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.email), { clientId: CLIENT_B }));
+    await assertFails(updateDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.email), { name: "다른 이름" }));
+    await assertFails(deleteDoc(doc(db, COLLECTIONS.people, PEOPLE.a1.email)));
     // 고객사.
     await assertFails(setDoc(doc(db, COLLECTIONS.clients, "client-new"), { name: "x", active: true }));
   });
@@ -216,7 +222,7 @@ describe("4. 답은 자기 프로젝트의 질문에 만들기만 된다", () =>
   it("등록되지 않은 사람이 스스로 사람 문서를 만들어 들어올 수 없다", async () => {
     const db = dbAs(env, STRANGER);
     await assertFails(
-      setDoc(doc(db, COLLECTIONS.people, STRANGER.uid), {
+      setDoc(doc(db, COLLECTIONS.people, STRANGER.email), {
         email: STRANGER.email,
         name: "낯선 사람",
         clientId: CLIENT_B,

@@ -27,6 +27,21 @@ export const LEGACY_COLLECTIONS = [
   "raw_posts",
 ] as const;
 
+/**
+ * 이메일을 문서 번호로 쓸 때의 모양: 앞뒤 빈칸을 떼고 소문자로.
+ * 사람 문서의 번호(boardPeople/{이 값})와 프로젝트의 memberEmails 에는 언제나 이 값을 넣는다.
+ * 규칙은 로그인 표의 이메일을 소문자로 바꿔(lower()) 이 값과 견준다.
+ * 대문자가 섞인 채로 넣으면 규칙과 맞지 않아 아무도 들어오지 못한다(열리는 쪽이 아니라 닫히는 쪽으로 틀린다).
+ */
+export function emailKey(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/** 문서 번호로 쓸 수 있는 이메일인가. 빗금(/)이 들어가면 경로가 달라지므로 받지 않는다. */
+export function isUsableEmailKey(key: string): boolean {
+  return /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(key) && key === emailKey(key);
+}
+
 /** 프로젝트 문서 경로. */
 export const projectPath = (projectId: string) =>
   `${COLLECTIONS.projects}/${projectId}`;
@@ -42,9 +57,13 @@ export interface BoardClient {
   createdAt: Timestamp;
 }
 
-/** boardPeople/{uid} — 문서 번호가 인증 계정의 고유 번호다. 자기 문서만 읽는다. */
+/**
+ * boardPeople/{emailKey} — 문서 번호가 그 사람의 이메일(emailKey 로 다듬은 것)이다.
+ * 사장님이 이메일만으로 미리 등록한다. 그 사람이 가입했는지, 계정의 고유 번호가 무엇인지는 몰라도 된다.
+ * 이메일 인증을 마친 본인만 자기 문서 하나를 읽는다.
+ */
 export interface BoardPerson {
-  /** 소문자. 로그인 표의 이메일과 같아야 답을 쓸 수 있다. */
+  /** 문서 번호와 같은 값(emailKey). 답의 byEmail 과 견준다. */
   email: string;
   name: string;
   /** 이 사람이 속한 고객사. 한 사람은 한 고객사에만 속한다. */
@@ -74,8 +93,8 @@ export interface BoardProject {
   askOpen: number;
   updatedAt: Timestamp;
   deliveredAt: Timestamp | null;
-  /** 볼 수 있는 사람의 고유 번호 목록. */
-  memberUids: string[];
+  /** 볼 수 있는 사람의 이메일 목록. 값은 언제나 emailKey 로 다듬은 것. */
+  memberEmails: string[];
 }
 
 export type ItemKind = "done" | "doing" | "ask" | "todo";
@@ -106,7 +125,8 @@ export interface BoardItem {
 /**
  * boardProjects/{projectId}/answers/{answerId}
  * 고객이 만든다. 한 번 만들면 고치거나 지울 수 없다.
- * 규칙이 확인하는 것: 필드는 이 7개뿐, byUid · byEmail · byName 은 본인 것,
+ * 규칙이 확인하는 것: 필드는 이 7개뿐, byUid 는 로그인한 계정의 번호, byEmail 은 로그인 표의 이메일(소문자),
+ * byName 은 사람 문서의 이름,
  * at 은 서버 시각, itemId 는 이 프로젝트의 "ask" 항목, choice 와 memo 가운데 하나는 채움.
  */
 export interface BoardAnswer {

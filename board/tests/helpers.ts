@@ -7,7 +7,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import { doc, setDoc, setLogLevel, Timestamp, type Firestore } from "firebase/firestore";
 import { ref, uploadBytes, type FirebaseStorage } from "firebase/storage";
-import { COLLECTIONS, mediaFilePath, SUBCOLLECTIONS } from "../model";
+import { COLLECTIONS, emailKey, mediaFilePath, SUBCOLLECTIONS } from "../model";
 
 // 거절될 때마다 SDK 가 찍는 경고는 시험 결과를 가리므로 끈다.
 setLogLevel("error");
@@ -53,8 +53,18 @@ export const PEOPLE = {
   b1: { uid: "uid-b1", email: "b1@neuru.example.com", name: "서마루", clientId: CLIENT_B },
 } as const;
 
-/** 로그인은 했지만 등록되지 않은 사람. boardPeople 문서가 없다. */
+/** 가입하고 이메일 인증까지 마쳤지만 등록되지 않은 사람. boardPeople 문서가 없다. */
 export const STRANGER = { uid: "uid-stranger", email: "stranger@nowhere.example.com" };
+
+/**
+ * 사장님이 이메일로 미리 등록해 두었고 아직 가입하지 않은 사람. 프로젝트 A1 의 멤버.
+ * 누가 이 이메일로 가입하든 계정의 고유 번호는 미리 알 수 없다.
+ */
+export const INVITED = {
+  email: "invited@saebyeok.example.com",
+  name: "민소라",
+  clientId: CLIENT_A,
+} as const;
 
 export const PROJECT_A1 = "projA1aaaaaaaaaaaaaa";
 export const PROJECT_A2 = "projA2aaaaaaaaaaaaaa";
@@ -69,32 +79,52 @@ export const SEEDED_EVENT = "event-seeded";
 
 export const ALL_PROJECTS = [PROJECT_A1, PROJECT_A2, PROJECT_B1] as const;
 
-const projectSeed: Record<string, { clientId: string; title: string; memberUids: string[] }> = {
+const projectSeed: Record<
+  string,
+  { clientId: string; title: string; memberEmails: string[]; firstUid: string }
+> = {
   [PROJECT_A1]: {
     clientId: CLIENT_A,
     title: "새벽꽃집 주문 앱",
-    memberUids: [PEOPLE.a1.uid, PEOPLE.a2.uid],
+    memberEmails: [PEOPLE.a1.email, PEOPLE.a2.email, INVITED.email],
+    firstUid: PEOPLE.a1.uid,
   },
   [PROJECT_A2]: {
     clientId: CLIENT_A,
     title: "새벽꽃집 소개 홈페이지",
-    memberUids: [PEOPLE.a1.uid],
+    memberEmails: [PEOPLE.a1.email],
+    firstUid: PEOPLE.a1.uid,
   },
   [PROJECT_B1]: {
     clientId: CLIENT_B,
     title: "느루서점 예약 앱",
-    memberUids: [PEOPLE.b1.uid],
+    memberEmails: [PEOPLE.b1.email],
+    firstUid: PEOPLE.b1.uid,
   },
 };
 
 // rules-unit-testing 은 옛 방식(compat) 형을 돌려주지만 실제 객체는 새 방식 함수에 그대로 쓸 수 있다.
 // 형만 맞춰 준다.
 
-/** 로그인한 사람의 화면 쪽 Firestore. 이메일은 로그인 표에 실린다. */
-export function dbAs(env: RulesTestEnvironment, who: { uid: string; email: string }) {
-  return env
-    .authenticatedContext(who.uid, { email: who.email, email_verified: true })
-    .firestore() as unknown as Firestore;
+export interface Who {
+  uid: string;
+  email: string;
+  /** 이메일 인증을 마쳤는가. 적지 않으면 마친 것으로 친다. */
+  verified?: boolean;
+}
+
+function tokenOf(who: Who) {
+  return { email: who.email, email_verified: who.verified ?? true };
+}
+
+/** 로그인한 사람의 화면 쪽 Firestore. 이메일과 인증 여부는 로그인 표에 실린다. */
+export function dbAs(env: RulesTestEnvironment, who: Who) {
+  return env.authenticatedContext(who.uid, tokenOf(who)).firestore() as unknown as Firestore;
+}
+
+/** 로그인 표에 이메일이 아예 없는 계정(익명 로그인 따위). */
+export function dbNoEmail(env: RulesTestEnvironment, uid: string) {
+  return env.authenticatedContext(uid, {}).firestore() as unknown as Firestore;
 }
 
 /** 로그인하지 않은 사람의 Firestore. */
@@ -102,10 +132,8 @@ export function dbAnon(env: RulesTestEnvironment) {
   return env.unauthenticatedContext().firestore() as unknown as Firestore;
 }
 
-export function storageAs(env: RulesTestEnvironment, who: { uid: string; email: string }) {
-  return env
-    .authenticatedContext(who.uid, { email: who.email, email_verified: true })
-    .storage() as unknown as FirebaseStorage;
+export function storageAs(env: RulesTestEnvironment, who: Who) {
+  return env.authenticatedContext(who.uid, tokenOf(who)).storage() as unknown as FirebaseStorage;
 }
 
 /** 로그인하지 않은 사람의 Storage. */
@@ -123,7 +151,7 @@ export async function asAdmin(
   });
 }
 
-/** Firestore 를 비우고 고객 2곳 · 사람 3명 · 프로젝트 3개를 넣는다. */
+/** Firestore 를 비우고 고객 2곳 · 사람 3명(+아직 가입하지 않은 등록자 1명) · 프로젝트 3개를 넣는다. */
 export async function seedFirestore(env: RulesTestEnvironment) {
   await env.clearFirestore();
   await asAdmin(env, async (db) => {
@@ -140,8 +168,9 @@ export async function seedFirestore(env: RulesTestEnvironment) {
       createdAt: now,
     });
 
-    for (const p of Object.values(PEOPLE)) {
-      await setDoc(doc(db, COLLECTIONS.people, p.uid), {
+    // 사람 문서의 번호는 이메일이다. 계정의 고유 번호는 어디에도 적지 않는다.
+    for (const p of [...Object.values(PEOPLE), INVITED]) {
+      await setDoc(doc(db, COLLECTIONS.people, emailKey(p.email)), {
         email: p.email,
         name: p.name,
         clientId: p.clientId,
@@ -150,7 +179,7 @@ export async function seedFirestore(env: RulesTestEnvironment) {
       });
     }
 
-    for (const [pid, seed] of Object.entries(projectSeed)) {
+    for (const [pid, { firstUid, ...seed }] of Object.entries(projectSeed)) {
       const base = `${COLLECTIONS.projects}/${pid}`;
       await setDoc(doc(db, base), {
         ...seed,
@@ -195,14 +224,14 @@ export async function seedFirestore(env: RulesTestEnvironment) {
         itemId: ASK_ITEM,
         choice: "30분 간격",
         memo: "",
-        byUid: seed.memberUids[0],
+        byUid: firstUid,
         byEmail: "seeded@example.com",
         byName: "미리 넣은 답",
         at: now,
       });
       await setDoc(doc(db, base, SUBCOLLECTIONS.events, SEEDED_EVENT), {
         type: "view",
-        byUid: seed.memberUids[0],
+        byUid: firstUid,
         at: now,
       });
     }
