@@ -1,0 +1,143 @@
+// 고객 현황판 자료 구조.
+// 규칙 파일(firestore.rules, storage.rules)과 시험이 같은 이름을 쓴다.
+// 이름을 바꾸면 규칙 · 시험 · 이 파일을 함께 바꾼다.
+
+import type { Timestamp } from "firebase/firestore";
+
+/** 최상위 컬렉션 이름. 예전 수집기 자료와 섞이지 않게 모두 board 로 시작한다. */
+export const COLLECTIONS = {
+  clients: "boardClients",
+  people: "boardPeople",
+  projects: "boardProjects",
+} as const;
+
+/** 프로젝트 문서 아래 컬렉션 이름. */
+export const SUBCOLLECTIONS = {
+  items: "items",
+  answers: "answers",
+  media: "media",
+  events: "events",
+} as const;
+
+/** 화면 쪽에서 아무도 읽고 쓰지 못하게 막아 둔 예전 컬렉션. */
+export const LEGACY_COLLECTIONS = [
+  "community_keywords",
+  "news_keywords",
+  "raw_news",
+  "raw_posts",
+] as const;
+
+/** 프로젝트 문서 경로. */
+export const projectPath = (projectId: string) =>
+  `${COLLECTIONS.projects}/${projectId}`;
+
+/** Storage 에서 그림 · 영상 파일이 놓이는 경로. */
+export const mediaFilePath = (projectId: string, fileName: string) =>
+  `${COLLECTIONS.projects}/${projectId}/media/${fileName}`;
+
+/** boardClients/{clientId} — 고객사. 화면 쪽에서는 읽지 못한다. */
+export interface BoardClient {
+  name: string;
+  active: boolean;
+  createdAt: Timestamp;
+}
+
+/** boardPeople/{uid} — 문서 번호가 인증 계정의 고유 번호다. 자기 문서만 읽는다. */
+export interface BoardPerson {
+  /** 소문자. 로그인 표의 이메일과 같아야 답을 쓸 수 있다. */
+  email: string;
+  name: string;
+  /** 이 사람이 속한 고객사. 한 사람은 한 고객사에만 속한다. */
+  clientId: string;
+  /** false 로 바꾸면 그 사람의 모든 접근이 바로 끊긴다. */
+  active: boolean;
+  createdAt: Timestamp;
+}
+
+export type ProjectState = "진행 중" | "끝남";
+
+/** boardProjects/{projectId} — 문서 번호는 추측할 수 없는 무작위 20자. */
+export interface BoardProject {
+  clientId: string;
+  title: string;
+  state: ProjectState;
+  /** 「지금은 … 만들고 있습니다」 한 문장. */
+  headline: string;
+  week: number;
+  weeksTotal: number;
+  /** 확인해 주실 것 건수. */
+  askOpen: number;
+  updatedAt: Timestamp;
+  deliveredAt: Timestamp | null;
+  /** 볼 수 있는 사람의 고유 번호 목록. */
+  memberUids: string[];
+}
+
+export type ItemKind = "done" | "doing" | "ask" | "todo";
+
+export interface AskOption {
+  label: string;
+  desc: string;
+  recommended: boolean;
+}
+
+/** boardProjects/{projectId}/items/{itemId} */
+export interface BoardItem {
+  kind: ItemKind;
+  title: string;
+  body: string;
+  when: string;
+  order: number;
+  mediaIds: string[];
+  /** 고친 전 · 후 그림의 mediaId. */
+  before?: string;
+  after?: string;
+  /** 아래 셋은 kind 가 "ask" 일 때만 쓴다. */
+  why?: string;
+  options?: AskOption[];
+  due?: string;
+}
+
+/**
+ * boardProjects/{projectId}/answers/{answerId}
+ * 고객이 만든다. 한 번 만들면 고치거나 지울 수 없다.
+ * 규칙이 확인하는 것: 필드는 이 7개뿐, byUid · byEmail · byName 은 본인 것,
+ * at 은 서버 시각, itemId 는 이 프로젝트의 "ask" 항목, choice 와 memo 가운데 하나는 채움.
+ */
+export interface BoardAnswer {
+  itemId: string;
+  /** 고른 선택지의 label. 고르지 않았으면 빈 글자. 200자까지. */
+  choice: string;
+  /** 메모. 없으면 빈 글자. 2000자까지. */
+  memo: string;
+  byUid: string;
+  byEmail: string;
+  byName: string;
+  at: Timestamp;
+}
+
+export type MediaType = "image" | "video";
+
+/** boardProjects/{projectId}/media/{mediaId} — 파일 자체는 Storage 에 있다. */
+export interface BoardMedia {
+  /** Storage 경로. mediaFilePath() 로 만든다. */
+  path: string;
+  type: MediaType;
+  w: number;
+  h: number;
+  caption: string;
+  /** 영상일 때 길이(초). */
+  seconds?: number;
+}
+
+export type EventType = "view" | "media";
+
+/**
+ * boardProjects/{projectId}/events/{eventId} — 열람 기록.
+ * 고객이 만들기만 한다. 고객은 읽지 못한다. 필드는 이 3개뿐이다.
+ */
+export interface BoardEvent {
+  type: EventType;
+  byUid: string;
+  at: Timestamp;
+}
