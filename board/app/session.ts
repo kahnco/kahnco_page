@@ -50,7 +50,12 @@ async function resolve(user: User): Promise<Session> {
 }
 
 /** 로그인 상태 → 이메일 인증 → 관리자인가 → 내 사람 문서 → 내 프로젝트 목록. */
-export function useSession(): { session: Session; retry: () => void } {
+export function useSession(): {
+  session: Session;
+  retry: () => void;
+  /** 목록에 든 프로젝트의 「확인해 주실 것 N건」을 고친다(현황판이 방금 센 값으로). 서버에는 아무것도 묻지 않는다. */
+  setAskOpen: (projectId: string, askOpen: number) => void;
+} {
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -74,5 +79,13 @@ export function useSession(): { session: Session; retry: () => void } {
   }, [attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  return { session, retry };
+  const setAskOpen = useCallback((projectId: string, askOpen: number) => {
+    setSession((now) => {
+      if (now.status !== "ready") return now;
+      const hit = now.projects.find((p) => p.id === projectId);
+      if (!hit || hit.askOpen === askOpen) return now;
+      return { ...now, projects: now.projects.map((p) => (p.id === projectId ? { ...p, askOpen } : p)) };
+    });
+  }, []);
+  return { session, retry, setAskOpen };
 }

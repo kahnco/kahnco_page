@@ -4,6 +4,7 @@ import {
   currentAnswers,
   draftProblem,
   freshAt,
+  needsRecount,
   openQuestions,
   recordLines,
   unansweredCount,
@@ -143,5 +144,19 @@ describe("보내기 전에 보는 것", () => {
     expect(draftProblem("", "가".repeat(2000))).toBeNull();
     expect(draftProblem("", "가".repeat(2001))).toBe("long");
     expect(draftProblem("가".repeat(201), "")).toBe("long");
+  });
+});
+
+describe("목록의 건수를 다시 셀 프로젝트", () => {
+  it("진행 중이고 올릴 때 센 건수가 남아 있으면 다시 센다", () => {
+    expect(needsRecount({ state: "진행 중", askOpen: 2 })).toBe(true);
+  });
+
+  it("올릴 때 0건이었으면 다시 세지 않는다(답이 와도 늘지 않으므로 읽을 것이 없다)", () => {
+    expect(needsRecount({ state: "진행 중", askOpen: 0 })).toBe(false);
+  });
+
+  it("끝난 프로젝트는 건수를 보이지 않으므로 다시 세지 않는다", () => {
+    expect(needsRecount({ state: "끝남", askOpen: 3 })).toBe(false);
   });
 });
