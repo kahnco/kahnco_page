@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test.ts";
 import { latestResetCode, readTarget } from "../scripts/emulator.ts";
 import { NOBODY_EMAIL, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";

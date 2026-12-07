@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test.ts";
 import { ADMIN, CLIENT_A, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { signIn } from "./helpers.ts";

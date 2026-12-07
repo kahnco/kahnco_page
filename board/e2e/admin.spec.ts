@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test.ts";
 import { addAdmin, removeAdmin } from "../scripts/admin.ts";
 import { createAccount, getDocumentFields, readTarget } from "../scripts/emulator.ts";
 import {

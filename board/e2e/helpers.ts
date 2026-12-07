@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page, type Request } from "@playwright/test";
 import { APP_ORIGIN } from "../playwright.config.ts";
 import {
   baseUrl,
@@ -10,8 +10,71 @@ import {
 } from "../scripts/emulator.ts";
 import { PROJECTS } from "../scripts/fixtures.ts";
 
+// ---- 보내 놓고 아직 답을 받지 못한 요청 ----
+// page.waitForLoadState("networkidle") 은 그 화면에서 처음 한 번만 기다린다. 한 번 조용해진 뒤에 나간 요청
+// (내려가서 받기 시작한 그림, 눌러서 받는 영상, 답 보내기)은 기다려 주지 않는다. 그래서 요청을 직접 센다.
+
+/** 요청 → 그 요청을 보낸 화면과, 보낼 때 그 화면이 몇 번째 문서였는지. */
+const flying = new WeakMap<BrowserContext, Map<Request, { page: Page; doc: number }>>();
+const docOf = new WeakMap<Page, number>();
+
+const target = readTarget();
+/** 에뮬레이터(Auth · Firestore · Storage)로 가는 요청인가. 글꼴처럼 바깥에서 받는 것은 세지 않는다(끝났다는 알림이 오지 않는 것이 있다). */
+const EMULATOR_ORIGINS = [target.auth, target.firestore, ...(target.storage ? [target.storage] : [])].map((hp) => `${baseUrl(hp)}/`);
+const toEmulator = (r: Request) => EMULATOR_ORIGINS.some((origin) => r.url().startsWith(origin));
+
+/** 이 브라우저 맥락의 화면들이 에뮬레이터로 보낸 요청을 세기 시작한다. 여러 번 불러도 된다. */
+export function trackRequests(context: BrowserContext): void {
+  if (flying.has(context)) return;
+  const map = new Map<Request, { page: Page; doc: number }>();
+  flying.set(context, map);
+  const forget = (page: Page, before: number) => {
+    for (const [r, at] of map) if (at.page === page && at.doc < before) map.delete(r);
+  };
+  const attach = (page: Page) => {
+    // 새 문서로 넘어가면(새로 고침 · 주소 직접 열기) 예전 문서가 보낸 요청은 브라우저가 버린다. 끝났다는 알림이 오지 않으므로 여기서 지운다.
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) forget(page, docOf.get(page) ?? 0);
+    });
+    page.on("close", () => forget(page, Infinity));
+  };
+  context.pages().forEach(attach);
+  context.on("page", attach);
+  context.on("request", (r) => {
+    let page: Page;
+    try {
+      page = r.frame().page();
+    } catch {
+      return;
+    }
+    // 문서를 새로 받는 요청이면 그 화면의 문서 번호를 올린다. 화면 안에서 주소만 바뀌는 이동은 문서가 그대로다.
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) docOf.set(page, (docOf.get(page) ?? 0) + 1);
+    if (toEmulator(r)) map.set(r, { page, doc: docOf.get(page) ?? 0 });
+  });
+  context.on("requestfinished", (r) => map.delete(r));
+  context.on("requestfailed", (r) => map.delete(r));
+}
+
+/**
+ * 에뮬레이터의 답을 기다리는 요청이 하나도 없는 상태가 calm 밀리초 이어질 때까지 기다린다. 그렇게 됐으면 true.
+ * timeout 안에 조용해지지 않으면 false(예외를 던지지 않는다. 붙들어 둔 요청이 있는 시험도 있다).
+ */
+export async function waitForQuiet(context: BrowserContext, timeout = 10_000, calm = 250): Promise<boolean> {
+  const map = flying.get(context);
+  if (!map) return true;
+  const end = Date.now() + timeout;
+  let since = Date.now();
+  while (Date.now() < end) {
+    if (map.size > 0) since = Date.now();
+    else if (Date.now() - since >= calm) return true;
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+  return false;
+}
+
 /** 화면이 주고받은 것을 전부 모은다. 응답 본문 · 요청 주소와 본문 · 콘솔 오류. */
 export function watch(page: Page) {
+  trackRequests(page.context());
   const responses: string[] = [];
   const requests: string[] = [];
   const errors: string[] = [];
@@ -45,6 +108,8 @@ export function watch(page: Page) {
     /** 받고 있는 응답이 다 끝날 때까지 기다린다. */
     async settle() {
       await page.waitForLoadState("networkidle");
+      // 처음 조용해진 뒤에 나간 요청(나중에 받는 그림 등)까지 끝나기를 기다린다.
+      await waitForQuiet(page.context());
       await Promise.all(pending);
     },
     /** 화면 글자 · 주소 · 모든 응답 · 모든 요청 어디에도 그 글자들이 없어야 한다. */
@@ -88,8 +153,6 @@ export async function signUp(page: Page, who: { email: string; password: string 
   await page.getByRole("button", { name: "회원가입" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("이메일 인증");
 }
-
-const target = readTarget();
 
 /** 그 이메일 앞으로 간 인증 메일 속 링크의 주소. 메일이 만들어질 때까지 기다린다. */
 export async function verifyLinkFor(email: string): Promise<string> {

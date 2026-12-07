@@ -1,0 +1,11 @@
+{
+  "targets": {
+    "yourthoughts-5138d": {
+      "hosting": {
+        "board": [
+          "kahnco-board"
+        ]
+      }
+    }
+  }
+}

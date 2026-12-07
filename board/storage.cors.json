@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://board.kahnco.me", "https://kahnco-board.web.app"],
+    "method": ["GET", "HEAD"],
+    "responseHeader": ["Authorization", "Content-Type", "Content-Length", "Content-Range"],
+    "maxAgeSeconds": 3600
+  }
+]

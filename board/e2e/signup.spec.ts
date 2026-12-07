@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test.ts";
 import { latestResetCode, latestVerifyCode, mailCount, readTarget } from "../scripts/emulator.ts";
 import {
   CLIENT_A,
@@ -81,7 +81,8 @@ test("(자) 미리 등록된 이메일로 가입 → 인증 → 로그인하면 
   expect(net.responses.some((r) => r.includes(PROJECT_A1))).toBe(true);
 
   // 목록 질의는 조건 두 개(내 이메일, 내 고객사)를 달고 나갔다.
-  const listQueries = net.requests.filter((r) => r.includes(":runQuery") && r.includes("boardProjects"));
+  // (건수를 다시 세는 질의 둘은 프로젝트 아래의 items · answers 를 묻는다. 목록 질의는 boardProjects 컬렉션을 묻는 것 하나다.)
+  const listQueries = net.requests.filter((r) => r.includes(":runQuery") && r.includes('"collectionId":"boardProjects"'));
   expect(listQueries).toHaveLength(1);
   const body = JSON.parse(listQueries[0].split("\n")[1]);
   const filters = body.structuredQuery.where.compositeFilter.filters.map(

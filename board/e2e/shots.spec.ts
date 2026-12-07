@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "./test.ts";
 import { INVITED, NEW_PASSWORD, PEOPLE, STRANGER } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { APP_ORIGIN } from "../playwright.config.ts";

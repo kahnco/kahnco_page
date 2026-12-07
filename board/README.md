@@ -13,8 +13,11 @@
 - **관리 화면(12-08)** — 관리자 명단(`boardAdmins`)에 있는 이메일로 가입 · 인증한 계정이 화면에서 고객사 · 사람 · 프로젝트를 만들고,
   프로젝트에 사람을 배정 · 해제합니다. 아래 「관리자」 장을 보세요.
 
-**실제 Firebase 프로젝트에는 아무것도 올리지 않았습니다.** 배포 · 설정 변경 · 가입 · 결제 없음.
-화면도 시험도 전부 내 컴퓨터의 에뮬레이터에서만 돕니다.
+- **배포 준비(12-08)** — 실제 프로젝트(`yourthoughts-5138d`)에 올릴 준비: 호스팅 대상 잇기, 응답 머리(CSP 등), 실제 프로젝트용 스크립트
+  (관리자 명단 · 판 올리기 · 배포 직후 확인), 빌드와 묶음 확인, 올리는 순서. 아래 「실제로 올리기」 장을 보세요.
+
+**실제 Firebase 프로젝트에는 아직 아무것도 올리지 않았습니다.** 배포 · 설정 변경 · 가입 · 결제 없음.
+화면도 시험도 전부 내 컴퓨터의 에뮬레이터에서만 돌았습니다. 실제 프로젝트용 스크립트도 에뮬레이터에 대고만 시험했습니다.
 
 ## 잠금 규칙 한 문장
 
@@ -70,12 +73,16 @@ yarn board:publish board/examples/motungi-order-app
 
 ```bash
 yarn test:rules        # 규칙 시험 103개 (에뮬레이터를 스스로 띄우고 끕니다)
-yarn test:board        # 화면 코드 · 스크립트 단위 시험 176개 (에뮬레이터 필요 없음)
-yarn test:board:e2e    # 화면 시험 58개 (에뮬레이터 셋(Auth · Firestore · Storage)과 개발 서버를 스스로 띄우고 끕니다)
+yarn test:board        # 화면 코드 · 스크립트 단위 시험 252개 (에뮬레이터 필요 없음)
+yarn test:board:e2e    # 화면 시험 59개 (에뮬레이터 셋(Auth · Firestore · Storage)과 개발 서버를 스스로 띄우고 끕니다)
+yarn test:board:prod   # 실제 프로젝트용 스크립트를 에뮬레이터에 대고 돌리는 시험 24개 (실제 프로젝트에는 닿지 않습니다)
+yarn test:board:csp    # 빌드한 묶음을 올라갈 응답 머리(CSP) 아래에서 돌려 보는 시험 5개 (지어낸 설정값으로 빌드 → board/dist-smoke)
 yarn typecheck:board   # 화면 · 스크립트 · 시험의 형 검사
 ```
 
-`yarn test:board:e2e` 는 `yarn board:emulators` 가 떠 있으면 포트가 겹쳐 실패합니다. 먼저 끄세요.
+에뮬레이터를 쓰는 넷(`test:rules`, `test:board:e2e`, `test:board:prod`, `test:board:csp`)은 같은 포트를 쓰므로 **한 번에 하나씩** 돌립니다.
+`yarn board:emulators` 가 떠 있어도 포트가 겹쳐 실패합니다. 먼저 끄세요.
+에뮬레이터는 모두 `board/scripts/emulators.ts` 한 곳에서 띄웁니다(아래 「Storage 에뮬레이터가 멈추던 일」).
 돌아가는 화면을 그림으로 남기려면 `BOARD_SHOTS_DIR=/어딘가 yarn test:board:e2e`(고객 화면),
 `BOARD_ADMIN_SHOTS_DIR=/어딘가 yarn test:board:e2e`(관리 화면),
 `BOARD_CONTENT_SHOTS_DIR=/어딘가 yarn test:board:e2e`(현황판. `BOARD_MOCK_FILE=/…/progress-e.html` 을 함께 주면 시안과 나란히 놓은 그림도 만듭니다).
@@ -84,15 +91,27 @@ yarn typecheck:board   # 화면 · 스크립트 · 시험의 형 검사
 ### 빌드
 
 ```bash
-VITE_BOARD_FIREBASE_API_KEY=… VITE_BOARD_FIREBASE_AUTH_DOMAIN=… VITE_BOARD_FIREBASE_PROJECT_ID=… \
-VITE_BOARD_FIREBASE_STORAGE_BUCKET=… \
-  yarn build:board     # board/app → board/dist
+cp board/.env.production.example board/.env.production.local   # 한 번만. 네 값을 채웁니다(커밋되지 않습니다)
+yarn build:board                                               # board/app → board/dist, 끝에 묶음 확인
 ```
 
-- 네 값이 없으면 빌드가 멈춥니다(3단계부터 저장소 이름 `STORAGE_BUCKET` 도 필요합니다. 없으면 그림이 전부 비어 보입니다). 실제 프로젝트의 웹 설정값은 아직 받지 않았고, 이 리포에 없습니다
-  (`board/app/.env.production.local` 에 두면 됩니다. `.env*.local` 은 커밋되지 않습니다).
+| `board/.env.production.local` 의 이름 | 콘솔의 `firebaseConfig` | 값의 모양 |
+| --- | --- | --- |
+| `VITE_BOARD_FIREBASE_API_KEY` | `apiKey` | `AIza…` |
+| `VITE_BOARD_FIREBASE_AUTH_DOMAIN` | `authDomain` | `yourthoughts-5138d.firebaseapp.com` (기본값 그대로. 아래 「authDomain」) |
+| `VITE_BOARD_FIREBASE_PROJECT_ID` | `projectId` | `yourthoughts-5138d` |
+| `VITE_BOARD_FIREBASE_STORAGE_BUCKET` | `storageBucket` | `yourthoughts-5138d.firebasestorage.app` (예전 꼴이면 `….appspot.com`) |
+| `VITE_BOARD_FIREBASE_APP_ID` (없어도 됨) | `appId` | `1:…:web:…` |
+
+- 네 값이 없으면 빌드가 멈춥니다(저장소 이름이 없으면 그림이 전부 비어 보입니다). 실제 프로젝트의 웹 설정값은 아직 받지 않았고, 이 리포에 없습니다.
+  값은 브라우저에 그대로 실리는 공개 식별자이지만 커밋하지 않습니다. `.env*.local` 은 `.gitignore` 에 있습니다.
+  파일 대신 셸의 환경 변수로 줘도 됩니다(환경 변수가 파일보다 먼저입니다).
 - 에뮬레이터 모드(`--mode emulator`)나 `demo-` 프로젝트 이름으로는 빌드가 멈춥니다.
   에뮬레이터에 붙는 묶음은 만들어지지 않습니다.
+- **묶음 확인**(`board/scripts/check-bundle.ts`) — 빌드 끝에 스스로 돕니다. 묶음에 에뮬레이터 주소(`127.0.0.1`) · 포트 · `demo-kahnco-board` ·
+  `connectAuthEmulator` · `oobCodes` · 개발용 도우미의 이름 · 지어낸 이메일의 도메인 · `firebase-admin` · 실제용 스크립트의 글자가 하나라도 있으면 실패합니다.
+  호스팅을 올리기 직전에도 한 번 더 돕니다(`board/firebase.json` 의 `predeploy`, `--deploy`): 그때는 **실제 프로젝트의 설정으로 빌드한 묶음인지**도 봅니다
+  (시험용 설정값으로 만든 묶음이나 빌드하지 않은 폴더는 올라가지 않습니다).
 - 사이트 빌드(`yarn build`)와 따로 돕니다. 사이트의 `dist` 는 현황판 때문에 달라지지 않습니다.
 - `firebase` 패키지는 개발용 의존성에 그대로 두었습니다. Vite 가 묶음 안에 넣어 주므로
   실행용으로 옮길 필요가 없습니다.
@@ -118,15 +137,21 @@ yarn board:admin-remove <이메일>    # 관리자 명단에서 빼기 (에뮬�
 
 이메일은 실행할 때 인자로만 받습니다. 두 스크립트는 다른 스크립트와 같은 잠금 장치를 거칩니다
 (`demo-` 프로젝트가 아니거나, 내 컴퓨터 주소가 아니거나, 실제 서버 자격이 걸려 있으면 요청을 보내지 않고 멈춥니다).
-**실제 프로젝트용 관리자 명단 스크립트는 아직 없습니다.**
+
+실제 프로젝트에는 따로 만든 스크립트를 씁니다(아래 「실제 프로젝트용 스크립트」). 이메일은 화면에 가려서 찍습니다(`s******@…`).
+
+```bash
+yarn board:prod:admin-add <이메일> --project yourthoughts-5138d --i-understand-this-writes-to-production
+yarn board:prod:admin-remove <이메일> --project yourthoughts-5138d --i-understand-this-writes-to-production
+```
 
 ### 실제 프로젝트에서 사장님이 관리자가 되는 순서 (나중에, 배포한 뒤)
 
 1. 현황판 주소에서 **사장님의 이메일로 회원가입**합니다(고객과 같은 「회원가입」 화면).
 2. 메일의 링크로 **이메일 인증**을 마칩니다.
 3. 관리자 권한으로 **한 번만** `boardAdmins/{그 이메일을 소문자로}` 문서를 만듭니다. 필드는 `email`(문서 번호와 같은 값), `createdAt`.
-   - 방법 ①: 실제 프로젝트용 스크립트(Admin SDK)를 만들어 `<이메일>` 을 인자로 받아 넣습니다. **이 스크립트는 아직 없습니다.**
-   - 방법 ②: 그때까지는 Firebase 콘솔의 Firestore 에서 손으로 만듭니다. 문서 번호는 반드시 **소문자**여야 합니다
+   - 방법 ①: `yarn board:prod:admin-add <이메일> --project yourthoughts-5138d --i-understand-this-writes-to-production` (소문자로 다듬어 넣습니다).
+   - 방법 ②: Firebase 콘솔의 Firestore 에서 손으로 만듭니다. 문서 번호는 반드시 **소문자**여야 합니다
      (대문자가 섞이면 규칙과 맞지 않아 관리자가 되지 못합니다. 열리는 쪽이 아니라 닫히는 쪽으로 틀립니다).
 4. 다시 로그인하면(또는 새로 고치면) 「고객사」 화면이 나옵니다.
 
@@ -219,8 +244,8 @@ yarn board:admin-remove <이메일>    # 관리자 명단에서 빼기 (에뮬�
 3. 고객에게 현황판 주소를 알려 드리고 「**알려 주신 그 이메일로 회원가입해 주세요**」라고 말씀드립니다.
 4. 고객이 회원가입 → 메일의 링크로 이메일 인증 → 로그인하면 프로젝트가 보입니다. 사장님이 더 할 일은 없습니다.
 
-**지금 이 스크립트는 에뮬레이터 전용입니다.** 실제 프로젝트에 쓰는 관리 스크립트(관리자 권한)는 아직 없습니다.
-그때까지 실제 프로젝트에서 등록하려면 Firebase 콘솔에서 위 두 가지(사람 문서, `memberEmails`)를 손으로 넣어야 하는데,
+**이 등록 스크립트(`board:register`)는 에뮬레이터 전용입니다.** 실제 프로젝트에서는 관리 화면으로 등록합니다(위의 첫 줄).
+실제 프로젝트용 등록 스크립트는 만들지 않았습니다. 관리 화면 없이 등록하려면 Firebase 콘솔에서 위 두 가지(사람 문서, `memberEmails`)를 손으로 넣어야 하는데,
 이메일은 반드시 **소문자**로 넣어야 합니다. 대문자가 섞이면 규칙과 맞지 않아 그 사람이 들어오지 못합니다(열리는 쪽이 아니라 닫히는 쪽으로 틀립니다).
 
 고객사와 프로젝트를 새로 만드는 스크립트는 없습니다. 관리 화면에서 만듭니다.
@@ -232,7 +257,10 @@ yarn board:admin-remove <이메일>    # 관리자 명단에서 빼기 (에뮬�
 | `firestore.rules` | 글과 기록의 규칙. 기본 DB 전체를 다스립니다 |
 | `storage.rules` | 그림 · 영상 파일의 규칙 |
 | `model.ts` | 자료 구조의 TypeScript 형, 컬렉션 이름, 이메일을 문서 번호로 다듬는 함수(`emailKey`) |
-| `firebase.json` | 현황판 전용 Firebase 설정(규칙 위치, 에뮬레이터 포트, 나중에 쓸 호스팅 대상 `board`) |
+| `firebase.json` | 현황판 전용 Firebase 설정(규칙 위치, 에뮬레이터 포트, 호스팅 대상 `board` 와 응답 머리) |
+| `.firebaserc` | 호스팅 대상 `board` → 사이트 `kahnco-board`. 기본 프로젝트는 적지 않았습니다(`--project` 를 적어야만 닿습니다) |
+| `storage.cors.json` | 저장소(버킷)의 CORS 설정. 현황판 주소 둘에서 오는 `GET` 만 받습니다 |
+| `.env.production.example` | 빌드가 읽는 웹 설정값의 빈 틀. `.env.production.local` 로 베껴 채웁니다 |
 | `tests/` | 규칙 시험 103개 (`admin.test.ts` 가 관리자 쪽 36개) |
 | `app/` | 화면(React + TypeScript). 사이트와 같은 토큰(`shared/design/tokens.css`)을 씁니다 |
 | `app/screens/` | 로그인, 회원가입, 이메일 인증 안내, 인증 메일의 링크, 비밀번호 찾기, 비밀번호 재설정, 통하지 않는 링크, 내 프로젝트, 현황판, 연결된 프로젝트 없음, 불러오기 실패 |
@@ -247,16 +275,26 @@ yarn board:admin-remove <이메일>    # 관리자 명단에서 빼기 (에뮬�
 | `app/password.ts` | 비밀번호 최소 규칙과 그 문구 |
 | `scripts/emulator.ts` | 에뮬레이터 전용 잠금 장치와 에뮬레이터 REST 도우미 |
 | `scripts/seed.ts`, `scripts/fixtures.ts` | 지어낸 자료 넣기. 예시 프로젝트는 판 올리기로 넣음 |
-| `scripts/publish.ts` | 판 올리기(지금은 에뮬레이터 전용). 프로젝트 폴더 → 항목 · 그림 정보 · 파일 |
+| `scripts/publish.ts` | 판 올리기(에뮬레이터용). 프로젝트 폴더 → 항목 · 그림 정보 · 파일. 확인 · 계획 · 쓰는 순서는 실제용도 이 코드를 씁니다 |
 | `scripts/board-file.ts` | 판 파일(`board.json`)의 모양과 확인. 틀린 곳을 한국어로 알려 줌 |
 | `scripts/media-file.ts` | 올릴 파일 확인: 종류, 크기 한도, 이름과 내용이 맞는지, 그림의 부가 정보 지우기, 가로 · 세로 읽기 |
 | `scripts/png.ts` | 한 색으로 채운 PNG 만들기(씨앗의 그림 자리) |
 | `examples/motungi-order-app/` | 예시 프로젝트 폴더(지어낸 가게): `board.json`, `media/`(올리는 파일), `drawings/`(그림의 원본 SVG) |
 | `examples/make-media.ts` | 예시의 그림 · 영상을 다시 만드는 스크립트(평소에는 돌리지 않음) |
 | `scripts/register.ts` | 이메일 등록 · 끄기(지금은 에뮬레이터 전용) |
-| `scripts/admin.ts` | 관리자 명단에 넣기 · 빼기(지금은 에뮬레이터 전용). 이메일은 인자로만 받습니다 |
+| `scripts/admin.ts` | 관리자 명단에 넣기 · 빼기(에뮬레이터용). 이메일은 인자로만 받습니다 |
 | `scripts/mail-link.ts` | 개발용. 에뮬레이터가 보낸 것으로 친 메일(이메일 인증 · 비밀번호 재설정)의 링크를 찍음 |
-| `e2e/` | 화면 시험(Playwright) |
+| `scripts/prod/guard.ts` | **실제 프로젝트용 스크립트가 함께 쓰는 잠금 장치**(`--project` · 허용 목록 · 쓰기 옵션 · 에뮬레이터 환경 변수 거절), 이메일 가리기 |
+| `scripts/prod/connect.ts` | Admin SDK 로 붙기(Application Default Credentials), 웹 설정값 읽기 |
+| `scripts/prod/admin.ts` | 실제용 관리자 명단 넣기 · 빼기 |
+| `scripts/prod/publish.ts` | 실제용 판 올리기. 에뮬레이터용과 같은 확인 · 같은 계획에 저장소 구현만 다름 |
+| `scripts/prod/verify.ts` | 배포 직후 확인. 확인용 자료(`zz-verify-`)를 만들어 서로의 것이 보이지 않는지 묻고 전부 지움 |
+| `scripts/check-bundle.ts` | 묶음 확인. 빌드 끝과 호스팅 올리기 직전에 돕니다 |
+| `scripts/emulators.ts`, `scripts/storage-rules-lines.cjs` | 에뮬레이터를 띄우는 한 곳과, Storage 에뮬레이터가 멈추던 일을 고치는 끼움 코드 |
+| `scripts/serve-dist.ts`, `scripts/csp-smoke.ts` | 빌드한 묶음을 `firebase.json` 의 호스팅 설정대로 내어 주는 시험용 서버, CSP 시험을 돌리는 스크립트 |
+| `e2e/` | 화면 시험(Playwright). `e2e/test.ts` 가 글꼴 서버를 대신 받아 줍니다 |
+| `e2e-csp/` | 빌드한 묶음 + 올라갈 응답 머리 아래에서 도는 화면 시험 |
+| `tests-prod/` | 실제 프로젝트용 스크립트를 에뮬레이터에 대고 돌리는 시험 |
 | `vite.config.ts` | 현황판 전용 빌드 설정. 소스 `app/` → 결과 `dist/` |
 | `vitest.config.ts`, `vitest.unit.config.ts`, `playwright.config.ts`, `tsconfig*.json` | 시험 · 형 검사 설정 |
 
@@ -264,8 +302,8 @@ yarn board:admin-remove <이메일>    # 관리자 명단에서 빼기 (에뮬�
 
 리포 루트의 `firebase.json` 은 **한 글자도 바꾸지 않았습니다.** 루트 설정에 규칙을 넣으면,
 사이트를 배포하려고 루트에서 `firebase deploy` 를 치는 순간 규칙까지 실제 프로젝트에 올라갈 수 있습니다.
-현황판 설정을 `board/firebase.json` 에 따로 두면 사이트 배포와 현황판 배포가 서로 닿지 않습니다.
-이 폴더에는 `.firebaserc` 를 일부러 두지 않았습니다. 그래서 여기서 치는 명령은 `--project` 를 적지 않으면 어느 프로젝트에도 닿지 않습니다.
+현황판 설정을 `board/firebase.json` 에 따로 두면 사이트 배포와 현황판 배포가 서로 닿지 않습니다(아래 「실제로 올리기」의 「서로 닿지 않는 까닭」).
+이 폴더의 `.firebaserc` 에는 호스팅 대상(`board` → `kahnco-board`)만 있고 **기본 프로젝트는 적지 않았습니다.** 그래서 여기서 치는 명령은 `--project` 를 적지 않으면 어느 프로젝트에도 닿지 않습니다.
 
 ## 자료 구조
 
@@ -475,8 +513,27 @@ Firebase 는 메일 종류와 상관없이 「작업 URL」 하나로 보내므�
   실제 서버 자격(`GOOGLE_APPLICATION_CREDENTIALS`)이 걸려 있거나, 그 포트에서 에뮬레이터가 답하지 않으면 요청을 보내지 않습니다. 단위 시험 22개가 이것을 봅니다.
   판 올리기도 같은 잠금 장치를 거치고(Storage 주소 포함), 따로 단위 시험이 봅니다.
 - 예시 폴더(`board/examples/`)와 그 그림은 스크립트만 읽습니다. 화면 코드는 그 폴더를 가져오지 않으므로 묶음에 들어가지 않습니다.
-- **Storage 에뮬레이터의 버릇(15.5.1)** — 화면이 받고 있는 파일을 그 사이에 지우거나 바꾸면 에뮬레이터가 통째로 멈춥니다(실제 서버의 일이 아닙니다).
-  그래서 씨앗은 저장소의 파일을 지우지 않고, 내용이 같은 파일은 다시 올리지 않습니다. 화면 시험은 받는 것이 끝난 뒤에 다음 씨앗을 넣습니다.
+- **Storage 에뮬레이터가 멈추던 일(firebase-tools 15.5.1)** — 화면 시험이 가끔 15개씩 실패하던 까닭입니다(컴퓨터가 바쁠 때 8분 넘게 걸리며 실패).
+  예전에는 「받고 있는 파일을 지우거나 바꾸면 멈춘다」고 적었는데, 원인은 그것이 아니었습니다.
+  - **원인** — Storage 에뮬레이터는 규칙 판정을 따로 뜬 Java 프로세스에 맡기고 그 답을 표준 출력으로 한 줄에 하나씩 받습니다.
+    그런데 CLI 는 「읽을 때마다 답이 하나」라고 믿고 읽은 덩이를 통째로 JSON 으로 풉니다(`lib/emulator/storage/rules/runtime.js`).
+    그림 여러 장을 한꺼번에 받을 때 답 두 개가 한 덩이로 붙어 오면 풀지 못하고, 그 두 요청은 영영 답을 받지 못합니다.
+    그 가운데 하나가 「Firestore 문서를 달라」는 요청이면 Java 쪽이 그 문서를 끝없이 기다려 **그 뒤의 모든 파일 요청이 멈춥니다.**
+    컴퓨터가 바쁠수록 잘 일어납니다. 멈추는 순간 에뮬레이터 출력에 `{"result":{"permit":true},"id":…}` 와 `{"context":…,"action":"fetch_firestore_document",…}` 두 줄이 날것으로 찍힙니다.
+  - **다시 일으키기** — CPU 를 모두 태우면서 그림 6장을 한꺼번에 받기를 되풀이하면, 고치기 전에는 8번째쯤에서 멈췄고(48건 가운데 2건이 8초 넘게 답 없음),
+    고친 뒤에는 60번(360건) 모두 받았습니다.
+  - **고침** — `board/scripts/storage-rules-lines.cjs` 가 그 출력을 줄 단위로 다시 나눠 CLI 에 넘깁니다. `board/scripts/emulators.ts` 가 에뮬레이터를 띄울 때 CLI 프로세스에만 싣습니다
+    (`yarn board:emulators`, `test:rules`, `test:board:e2e`, `test:board:prod`, `test:board:csp` 모두). 띄울 때 `board: Storage 규칙 실행기의 출력을 줄 단위로 나눠 읽습니다` 한 줄이 찍힙니다.
+    CLI 가 이 버릇을 고치면 끼움 코드는 아무 일도 하지 않습니다(이미 한 줄씩 오면 그대로 넘깁니다). 실제 서버의 일이 아닙니다.
+  - `firebase emulators:start …` 를 손으로 직접 치면 끼움 코드가 실리지 않습니다. `yarn board:emulators` 를 쓰세요.
+- **`storage.rules line [25] … Null value error` · `line [36] …` 경고** — 규칙의 잘못이 아니라 **거절되는 길**입니다. Storage 규칙이 Firestore 문서를 읽는데 그 문서가 없을 때 찍힙니다:
+  36번째 줄(21번째 칸)은 **프로젝트 문서가 없을 때**, 25번째 줄(16번째 칸)은 프로젝트의 명단에는 있는데 **그 이메일의 사람 문서가 없을 때**입니다. 둘 다 응답은 403 입니다(직접 물어 확인).
+  화면 시험에서는 앞 시험의 화면이 받던 그림 요청이 다음 시험의 씨앗(Firestore 를 비우고 다시 채움)과 겹칠 때 찍혔습니다.
+  `page.waitForLoadState("networkidle")` 은 화면마다 처음 한 번만 기다리기 때문에, 내려가서 받기 시작한 그림을 기다려 주지 않았습니다.
+  이제 시험이 에뮬레이터로 간 요청을 직접 세어 다 끝난 뒤에 씨앗을 넣습니다(`e2e/helpers.ts` 의 `waitForQuiet`). 실제 서버에서도 문서가 없으면 같은 까닭으로 거절됩니다(바라는 동작).
+  Storage 규칙은 문서 읽기 한도(2개)를 다 쓰고 있어, 「있는지 먼저 보기」를 덧붙여 경고를 없앨 수는 없습니다.
+- **글꼴 서버** — 화면은 글꼴을 jsdelivr 에서 받습니다. 그 요청 하나가 답 없이 매달리면 「요청이 끝날 때까지」 기다리는 시험이 30초를 다 쓰고 실패했습니다(직접 겪음).
+  화면 시험은 글꼴 요청을 한 번만 받아(5초 안에) 그 뒤로는 받아 둔 것을 내어 줍니다(`e2e/test.ts`). 받지 못하면 기기의 글꼴로 그려집니다.
 
 ## 현황판 화면 (3단계)
 
@@ -525,8 +582,13 @@ Firebase 는 메일 종류와 상관없이 「작업 URL」 하나로 보내므�
 - **건수** — 남색 줄의 N 은 프로젝트 문서의 `askOpen` 이 아니라, 화면이 항목과 답으로 셉니다: 「답을 받는 질문(`ask` 이고 `closed` 가 아님) 가운데 답이 하나도 없는 것」.
   그래서 답을 보내면 바로 줄어듭니다. **읽는 양**: 현황판을 한 번 열 때 프로젝트 문서 1 + 항목 전부 + 그림 정보 전부 + 답 전부(예시 판은 1 + 17 + 13 + 답의 수).
   2단계보다 늘어난 것은 답의 수만큼입니다. 여러 프로젝트를 한 번에 읽는 질의(컬렉션 그룹)는 쓰지 않습니다.
-- **목록 화면의 「확인해 주실 것 N건」은 여전히 `askOpen` 입니다**(목록에서 프로젝트마다 항목과 답을 읽지 않으려고). 판을 올릴 때 답을 세어 `askOpen` 을 맞춥니다.
-  그래서 답한 직후의 목록은 다음에 판을 올릴 때까지 예전 건수를 보여 줍니다.
+- **목록 화면의 「확인해 주실 것 N건」도 답을 보고 셉니다(12-08).** 답하면 판을 다시 올리지 않아도 목록의 건수가 바로 줍니다.
+  - 현황판에서 답하고 「내 프로젝트」로 돌아올 때: 현황판이 방금 센 값을 목록에 알려 줍니다. **더 읽는 문서 0건.**
+  - 로그인하거나 새로 고칠 때: 프로젝트 문서의 `askOpen`(판을 올릴 때 센 값)이 **1 이상인 진행 중 프로젝트만** 다시 셉니다. 그 프로젝트의 질문 항목(`kind == "ask"`)과 답 전부를 읽습니다.
+    `askOpen` 이 0 이거나 끝난 프로젝트는 읽지 않습니다(답은 지워지지 않고 질문은 판을 올릴 때만 늘어나므로, 올린 뒤의 건수는 줄기만 합니다).
+  - **읽는 양** — 다시 세는 프로젝트 하나에 「질문 수 + 답 수」건(질의 둘. 결과가 비어도 질의마다 1건으로 잡힙니다). 규칙이 멤버인지 볼 때 읽는 문서(프로젝트 + 사람)가 질의마다 더 잡힐 수 있어, 넉넉히 +4건.
+    예시 판(질문 5개, 답 3개)을 가진 사람이 목록을 한 번 열면 8건(+4건)이 더 듭니다. 답이 쌓일수록 늡니다. 다시 세지 못하면(연결 문제) `askOpen` 을 그대로 보입니다.
+  - 같은 고객사의 다른 사람이 그 사이에 답한 것은, 목록을 새로 고쳐야 보입니다(목록의 다른 글자와 같습니다).
 - 아무것도 고르지 않고(메모가 빈칸뿐이어도) 보내면 버튼 옆에 「선택지를 하나 고르거나 메모를 적어 주세요.」. 서버에는 아무것도 가지 않습니다.
 - 「보내기」를 잇달아 눌러도 답은 하나만 갑니다(보내는 동안 버튼이 꺼집니다).
 - 연결이 끊겼거나 서버가 거절하면 「보내지 못했습니다. 잠시 후 다시 보내 주세요. 적으신 내용은 그대로 있습니다.」. 고른 것과 메모는 그대로 남고, 다시 누르면 같은 내용으로 갑니다.
@@ -574,7 +636,7 @@ yarn board:publish <프로젝트 폴더>
   건드리지 않은 것: 답, 열람 기록, 볼 수 있는 사람
 ```
 
-**지금 이 스크립트는 에뮬레이터 전용입니다.** 다른 스크립트와 같은 잠금 장치를 거칩니다: 프로젝트 이름이 `demo-` 로 시작하지 않거나,
+**`yarn board:publish` 는 에뮬레이터 전용입니다**(실제 프로젝트에는 `yarn board:prod:publish`. 아래 「실제 프로젝트용 스크립트」). 다른 스크립트와 같은 잠금 장치를 거칩니다: 프로젝트 이름이 `demo-` 로 시작하지 않거나,
 주소(Auth · Firestore · Storage)가 내 컴퓨터가 아니거나, 기본 포트(80 · 443)이거나, 에뮬레이터 주소 환경 변수가 바깥을 가리키거나,
 실제 서버 자격(`GOOGLE_APPLICATION_CREDENTIALS`)이 걸려 있거나, 그 포트에서 에뮬레이터가 답하지 않으면 **요청을 하나도 보내지 않고 멈춥니다**(단위 시험이 봅니다).
 
@@ -678,17 +740,402 @@ JPEG 의 EXIF 를 지우면 「돌려서 보여 주라」는 표시도 사라집
 - 내용이 같은 파일은 다시 올리지 않습니다(저장된 파일의 해시와 견줍니다). 항목 · 그림 정보 문서는 매번 전부 다시 씁니다.
 - 아직 없는 것: 올리기 전에 문서가 무엇에서 무엇으로 바뀌는지 보여 주기, 미리보기 상태(사장님이 먼저 보고 공개), 프로젝트를 「끝남」으로 바꾸기.
 
-### 실제 프로젝트용은 어떻게 다른가 (아직 만들지 않았습니다)
+### 실제 프로젝트용은 어떻게 다른가
 
-| | 지금(에뮬레이터) | 실제 프로젝트용 |
+| | 에뮬레이터용 (`board:publish`) | 실제 프로젝트용 (`board:prod:publish`) |
 | --- | --- | --- |
-| 쓰는 길 | 에뮬레이터 REST + `Bearer owner`(에뮬레이터에서만 통하는 관리자 표시) | Admin SDK(`firebase-admin`) + 서비스 계정. 규칙을 거치지 않음 |
-| 자격 | 없음 | 서비스 계정 키 파일 또는 `gcloud auth application-default login`. 키는 리포 밖에 두고 커밋하지 않음 |
-| 대상 | `demo-kahnco-board` 로 고정, 아니면 거절 | 프로젝트 이름을 **인자로 반드시 적게** 하고, 올리기 전에 「어느 프로젝트의 무엇이 바뀌는지」를 보여 주고 확인받음 |
-| 파일 올리기 | Storage 에뮬레이터 | `bucket.upload`. **내려받기 토큰을 붙이지 않고** 올림(`firebaseStorageDownloadTokens` 메타데이터 없이) |
-| 같은 것 | `board-file.ts` · `media-file.ts` 의 확인, `planPublish` 의 계획(무엇을 쓰고 지울지), 건드리지 않는 것의 목록 | 같은 코드를 그대로 씀. 바뀌는 것은 저장소(`PublishStore`) 구현 하나 |
+| 쓰는 길 | 에뮬레이터 REST + `Bearer owner`(에뮬레이터에서만 통하는 관리자 표시) | Admin SDK(`firebase-admin`). 규칙을 거치지 않음 |
+| 자격 | 없음 | Application Default Credentials(아래 「자격」). 키는 리포 밖에 둠 |
+| 대상 | `demo-kahnco-board` 로 고정, 아니면 거절 | `--project` 를 **반드시 적고**, 허용 목록(`yourthoughts-5138d`)에 있어야 함. 올리려면 `--i-understand-this-writes-to-production` |
+| 미리 보기 | `--dry-run` | `--dry-run` (읽기만 하므로 쓰기 옵션 없이 됨) |
+| 파일 올리기 | Storage 에뮬레이터 | `file.save`. **내려받기 토큰을 붙이지 않음**(메타데이터는 파일 종류 하나뿐. 단위 시험이 봅니다) |
+| 같은 것 | `board-file.ts` · `media-file.ts` 의 확인, `planPublish` 의 계획, `applyPlan` 의 쓰는 순서, 건드리지 않는 것의 목록 | 같은 코드를 그대로 씀. 다른 것은 저장소(`PublishStore`) 구현 하나(`adminStore`) |
 
-새 의존성(`firebase-admin`)이 필요하므로 배포를 정할 때 함께 넣습니다. 관리자 명단에 넣는 스크립트(`admin.ts`)도 같은 방식으로 실제용이 필요합니다.
+같은 폴더를 두 길로 올려 에뮬레이터에 남은 문서 · 파일을 글자 하나까지 견주는 시험이 있습니다(`tests-prod/publish.test.ts`. 항목 17 · 그림 정보 13 · 파일 14 · 프로젝트 문서).
+
+## 실제 프로젝트용 스크립트 (`board/scripts/prod/`)
+
+```bash
+# 관리자 명단
+yarn board:prod:admin-add <이메일> --project yourthoughts-5138d --i-understand-this-writes-to-production
+yarn board:prod:admin-remove <이메일> --project yourthoughts-5138d --i-understand-this-writes-to-production
+
+# 판 올리기
+yarn board:prod:publish <프로젝트 폴더> --dry-run --project yourthoughts-5138d
+yarn board:prod:publish <프로젝트 폴더> --project yourthoughts-5138d --i-understand-this-writes-to-production
+
+# 배포 직후 확인 (확인용 자료를 만들었다가 전부 지웁니다)
+yarn board:prod:verify --project yourthoughts-5138d --i-understand-this-writes-to-production
+```
+
+**이 스크립트들은 실제 프로젝트에 대고 돌려 본 적이 없습니다.** 에뮬레이터에 대고만 시험했습니다(`yarn test:board:prod`). 아래 「아직 실제 프로젝트에서 확인하지 못한 것」을 보세요.
+
+### 잠금 장치 (`guard.ts`) — 셋이 함께 씁니다
+
+요청을 하나라도 보내기 전에 거칩니다. 하나라도 맞지 않으면 아무 데도 붙지 않고 멈춥니다. **아무것도 묻지 않습니다**(확인 창 없음. 옵션으로만 정합니다).
+
+| 조건 | 맞지 않으면 |
+| --- | --- |
+| `--project` 를 명령에 직접 적었다 | 멈춤. 환경 변수(`GCLOUD_PROJECT` 등)나 `.firebaserc` 의 값은 쓰지 않습니다 |
+| 그 이름이 `demo-` 로 시작하지 않는다 | 멈춤(에뮬레이터용 스크립트를 쓰라고 알려 줍니다) |
+| 그 이름이 허용 목록(`ALLOWED_PROJECTS` = `yourthoughts-5138d`)에 있다 | 멈춤. 비슷한 이름 · 대문자도 거절 |
+| 에뮬레이터 주소 환경 변수가 없다(`FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`, `FIREBASE_STORAGE_EMULATOR_HOST`, `STORAGE_EMULATOR_HOST`, `FIREBASE_EMULATOR_HUB`) | 멈춤. 걸려 있으면 Admin SDK 가 에뮬레이터로 가서, 어디에 쓰는지 흐려집니다 |
+| 쓰는 명령이면 `--i-understand-this-writes-to-production` 이 있다 | 멈춤. `--dry-run` 판 올리기만 이 옵션 없이 됩니다 |
+| 모르는 옵션이 없다 | 멈춤. `--dry-run` 을 `--dryrun` 으로 잘못 적어 실제로 쓰게 되는 일을 막습니다 |
+| (파일을 다루는 명령) 저장소 이름이 `{프로젝트}.firebasestorage.app` 또는 `{프로젝트}.appspot.com` 이다 | 멈춤. 다른 프로젝트의 저장소에는 쓰지 않습니다 |
+
+- 실행하면 맨 먼저 **프로젝트 이름을 찍습니다**(`프로젝트 yourthoughts-5138d 의 …`).
+- **이메일은 가려서 찍습니다**(`s******@example.com`. @ 앞은 첫 글자만). 오류 문장에도 받은 이메일을 그대로 싣지 않고, 어느 파일에도 적지 않습니다.
+- 비밀번호 · 로그인 표 · 웹 API 키 · 키 파일의 내용은 찍지 않습니다.
+- **시험 전용 문** — 같은 코드를 에뮬레이터에 대고 시험할 수 있게, `emulatorTestTarget` 이 에뮬레이터 대상을 만들어 줍니다. 조건은 실제 쪽의 반대입니다:
+  **시험 실행기(vitest) 안**이어야 하고(환경 변수 `VITEST` 와 실행기가 심어 둔 전역 값을 둘 다 봅니다), 이름이 `demo-` 로 시작해야 하며, 에뮬레이터 주소 셋이 모두 내 컴퓨터를 가리켜야 하고,
+  `GOOGLE_APPLICATION_CREDENTIALS` 가 걸려 있으면 안 됩니다. 명령 줄에서는 이 문에 닿는 길이 없습니다(명령 줄의 `main` 은 언제나 실제 쪽 확인만 거칩니다).
+
+### 자격 — 둘 가운데 하나
+
+스크립트는 Application Default Credentials 로만 자격을 얻습니다. 키 파일을 직접 열거나 내용을 찍지 않습니다(경로를 Google 인증 라이브러리에 넘길 뿐입니다).
+
+```bash
+# ① 서비스 계정 키 (권장. 콘솔 → 프로젝트 설정 → 서비스 계정 → 「새 비공개 키 생성」. 파일은 리포 밖에, chmod 600)
+export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/kahnco/board-admin.json"
+
+# ② 사용자 자격 (키 파일을 만들지 않는 길)
+gcloud auth application-default login --launch-browser
+gcloud auth application-default set-quota-project yourthoughts-5138d
+```
+
+①의 키는 Firebase 가 만들어 둔 Admin SDK 서비스 계정(`firebase-adminsdk-…`)의 것입니다. 프로젝트 전체에 닿는 열쇠이므로 리포 · 보고판 · 이슈에 올리지 않고, 쓰지 않을 때는 콘솔에서 지웁니다.
+②는 계정의 역할(소유자 · 편집자)로 닿습니다. 사용자 자격으로 Auth 관리 API 를 부를 때는 할당량 프로젝트가 필요한 것으로 알고 있어 둘째 줄을 함께 적었습니다(**실제로 돌려 보지 않았습니다**).
+에뮬레이터용 스크립트는 `GOOGLE_APPLICATION_CREDENTIALS` 가 걸린 셸에서는 멈추므로, 실제용을 쓴 뒤에는 `unset GOOGLE_APPLICATION_CREDENTIALS` 하거나 다른 셸을 씁니다.
+
+### 왜 `firebase-admin` 을 들였나
+
+실제 프로젝트의 항목 · 그림 정보 · 관리자 명단은 **규칙이 화면 쪽의 쓰기를 전부 막아 둔 곳**입니다. 규칙을 거치지 않고 쓰는 공식적인 길이 Admin SDK 입니다
+(REST 를 손으로 짜면 토큰 발급 · 다시 시도 · 큰 파일 올리기를 직접 만들어야 합니다). 판을 **`14.5.1` 로 고정**했고(`package.json` 에 `^` 없이), 개발용 의존성입니다.
+화면 묶음에는 들어가지 않습니다: 화면 코드(`board/app`)는 이것을 가져오지 않고, 묶음 확인이 `firebase-admin` 이라는 글자가 있으면 빌드를 실패시킵니다.
+
+### 배포 직후 확인 (`board:prod:verify`)이 하는 일
+
+1. 관리자 권한으로 확인용 자료를 만듭니다. 이름은 전부 `zz-verify-` 로 시작합니다: 고객사 2곳, 프로젝트 2개(항목 2 · 답 1 · 그림 정보 1 · 8×8 그림 파일 1씩), 사람 2명,
+   확인용 계정 3개(고객 A · 고객 B · 관리자. 이메일은 `zz-verify-…@zz-verify.example.com`, 비밀번호는 그때 만든 무작위 값이고 찍지 않습니다), 관리자 명단의 확인용 한 줄.
+2. **규칙을 거치는 길**(클라이언트 REST + 로그인 표)로 묻습니다. 표의 한 줄이 질문 하나입니다(에뮬레이터에서 93줄: 통과 88 · 알림 5).
+   - 로그인 없이: 프로젝트 문서 · 그림 파일 · 목록 · 저장소 폴더 목록 · 예전 컬렉션 → 전부 403
+   - 고객 A, 고객 B 각각: 자기 것은 200(사람 문서, 프로젝트, 항목, 답, **그림 파일의 바이트 수까지**). 남의 프로젝트 · 항목 · 답 · 그림 정보 · 그림 파일 · 사람 문서는 403.
+     목록 통째로 · 조건이 하나뿐인 질의 · 남의 고객사를 적은 질의 · 컬렉션 그룹 질의는 거절. 고객사 목록 · 사람 목록 · 관리자 명단은 403. 올리기 · 지우기 · 폴더 목록은 403.
+     자기 프로젝트의 질문에 답 만들기는 200, 남의 프로젝트에는 403.
+   - **Storage 규칙이 Firestore 문서를 읽는 두 갈래**(문서 읽기 한도 2개): 멤버가 자기 그림을 받음(프로젝트 + 사람), 확인용 관리자가 명단에 없는 프로젝트의 그림을 받음(프로젝트 + 관리자 명단).
+   - 접근 끊기: 사람을 끄면 같은 로그인 표로 다음 요청부터 403, 관리자 명단에서 빼면 403.
+   - **CORS**: 현황판 주소 둘(`https://board.kahnco.me`, `https://kahnco-board.web.app`)에서 `Authorization` 머리를 실은 사전 요청과 `GET` 이 허용되는가.
+3. **알리기만 하는 것**(통과 · 실패로 치지 않습니다. 표에 「알림」으로 나옵니다)
+   - 멤버가 클라이언트 SDK 의 `getDownloadURL` 로 내려받기 주소를 만들 수 있는가 → 만들 수 있으면 그 주소가 로그인 없이 열리는가 → 사람을 꺼 둔 뒤에도 열리는가
+   - 틀린 비밀번호와 없는 이메일의 로그인 응답이 같은가(이메일 열거 방지가 켜졌는가)
+   - 6자 비밀번호로 가입이 되는가(비밀번호 정책 10자가 서버에 걸렸는가. 가입되면 그 계정도 지웁니다)
+4. 어떤 경우에도(중간에 멈춰도) 만든 것을 전부 지우고 — 문서, 파일, 계정 — **남은 것을 다시 세어** 표의 마지막 줄에 적습니다. 지난번에 멈춰 남은 것이 있으면 시작할 때 먼저 지웁니다.
+5. 실패가 하나라도 있거나 남은 것이 있으면 종료 코드 1.
+
+실제 고객의 자료는 읽지도 쓰지도 않습니다. 다만 **관리자 명단에 확인용 이메일이 몇 초 동안 올라갑니다**(Storage 규칙의 관리자 갈래를 보려면 필요합니다). 그 계정의 비밀번호는 무작위 36자이고 어디에도 남지 않으며, 끝나면 계정과 명단의 줄을 지웁니다.
+웹 API 키와 저장소 이름은 빌드가 읽는 파일(`board/.env.production.local`)에서 읽습니다.
+
+### 아직 실제 프로젝트에서 확인하지 못한 것 (스크립트)
+
+에뮬레이터는 아래를 흉내 내지 않거나 다르게 합니다. **첫 실행이 곧 첫 확인입니다.**
+
+- **자격** — ADC(서비스 계정 키 / 사용자 자격)로 Firestore · Auth · Storage 관리 API 에 실제로 닿는지. 사용자 자격에서 할당량 프로젝트가 필요한지.
+- **저장소 이름** — 새 프로젝트의 기본 저장소가 `yourthoughts-5138d.firebasestorage.app` 인지(잠금 장치는 `.appspot.com` 꼴도 받습니다).
+- **확인용 계정** — `…@zz-verify.example.com` 이메일로 Admin SDK 가 계정을 만들 수 있는지, 그 계정으로 `signInWithPassword` 가 되는지(이메일 열거 방지 · 비밀번호 정책이 켜진 상태에서).
+- **REST 의 응답 상태** — 실제 서버가 거절을 403 으로, 없는 문서를 404 로 답하는지(에뮬레이터 기준으로 기대값을 적었습니다). 다르면 표에 실패로 나오므로 그때 기대값을 고칩니다.
+- **CORS 확인** — `firebasestorage.googleapis.com` 이 저장소의 CORS 설정을 그대로 따르는지, 사전 요청에 무엇을 답하는지. 에뮬레이터는 무엇이든 허용합니다.
+- **내려받기 주소** — 에뮬레이터는 올릴 때마다 토큰을 스스로 붙여서 「만들 수 있음 · 열림」으로 나옵니다. 실제 서버의 답은 다를 수 있고, 그래서 알리기만 합니다.
+- **문서 읽기 한도** — 에뮬레이터는 Storage 규칙의 한도(2개)를 세지 않습니다. 실제 서버에서 멤버 · 관리자 두 갈래가 200 으로 나오는지가 이 확인의 핵심입니다.
+- **규칙이 퍼지는 시간** — 규칙을 올린 직후 1~2분은 예전 규칙으로 판정될 수 있습니다. 그 사이에 돌리면 실패가 섞입니다.
+- **Admin SDK 의 파일 올리기** — `file.save` 가 실제 저장소에서 토큰 없는 파일을 만드는지(메타데이터를 주지 않는 것은 단위 시험으로 봤습니다).
+
+## 실제로 올리기
+
+**아직 아무것도 올리지 않았습니다.** 아래는 올리는 순서입니다. 사장님만 할 수 있는 것(콘솔 · DNS)과 CTO 가 치는 명령을 나눠 적었습니다.
+콘솔의 메뉴 이름은 콘솔 판에 따라 조금 다를 수 있습니다(이 글은 콘솔을 열어 보지 않고 적었습니다). 다르면 멈추고 알려 주세요.
+
+프로젝트 `yourthoughts-5138d` · 호스팅 사이트 `kahnco-board`(https://kahnco-board.web.app) · 맞춤 도메인 `board.kahnco.me`
+
+### 순서 한눈에
+
+| 순서 | 할 일 | 누가 |
+| --- | --- | --- |
+| 1 | 로그인 켜기(이메일/비밀번호만), 이메일 열거 방지, 비밀번호 정책 10자 | 사장님 ①②③ |
+| 2 | 기본 저장소 만들기 | 사장님 ④ |
+| 3 | 웹 앱 등록 → 값 4개 전달 | 사장님 ⑤ |
+| 4 | 자격 준비(서비스 계정 키 또는 로그인) | 사장님 ⑥ |
+| 5 | 지금 규칙 받아 두기 → 규칙 올리기 → Storage 가 Firestore 를 읽는 권한 | CTO 0 · 1 · 2 |
+| 6 | 저장소 CORS | CTO 3 |
+| 7 | 빌드 → 호스팅 올리기(먼저 `kahnco-board.web.app` 으로) | CTO 4 · 5 |
+| 8 | 승인된 도메인, 메일 템플릿(작업 URL · 한국어 문장 · 보내는 이름) | 사장님 ⑦⑧ |
+| 9 | 맞춤 도메인 `board.kahnco.me` 연결(DNS) | 사장님 ⑨ |
+| 10 | 배포 직후 확인 | CTO 6 |
+| 11 | 사장님 이메일로 회원가입 · 이메일 인증 → 관리자 명단에 넣기 | 사장님 ⑩ → CTO 7 |
+| 12 | 관리 화면에서 고객사 · 프로젝트 · 사람 만들기 → 첫 판 올리기 | 사장님 → CTO 8 |
+| 13 | 손으로 볼 것(메일함 · 아이폰 · 갤럭시 · 비밀번호 재설정 뒤 로그인 끊김) | 사장님 + CTO. 아래 「실제 프로젝트에서 확인할 것」 |
+
+### 사장님이 콘솔에서 하실 것
+
+콘솔 주소는 `https://console.firebase.google.com/project/yourthoughts-5138d` 로 시작합니다.
+
+**① 로그인 켜기 — 이메일/비밀번호만**
+- 왼쪽 메뉴 「빌드」 → 「Authentication」 → (처음이면) 「시작하기」 → 「로그인 방법」 탭 (`…/authentication/providers`)
+- 「기본 제공업체」의 「이메일/비밀번호」를 누름 → 첫째 스위치 「이메일/비밀번호」 **켬**, 둘째 스위치 「이메일 링크(비밀번호가 없는 로그인)」 **끔** → 「저장」
+- 다른 제공업체(Google, 익명 등)는 **켜지 않습니다.** 다른 방식을 켜면 `email_verified` 가 채워지는 방식이 달라져 규칙을 다시 봐야 합니다.
+
+**② 이메일 열거 방지**
+- 「Authentication」 → 「설정」 탭 → 「사용자 작업」 (`…/authentication/settings`)
+- 「이메일 열거 보호(권장)」에 **체크** → 「저장」. (이미 체크되어 있으면 그대로 둡니다.)
+- 같은 칸의 「만들기(가입) 사용 설정」은 **체크된 채로** 둡니다(고객이 스스로 가입합니다).
+
+**③ 비밀번호 정책 — 최소 10자**
+- 「Authentication」 → 「설정」 탭 → 「비밀번호 정책」
+- 「시행 모드」 **필수(Require)**, 「최소 비밀번호 길이」 **10**, 「대문자 · 소문자 · 숫자 · 특수문자 필요」는 **전부 끔** → 「저장」
+- 이 칸이 「Identity Platform 으로 업그레이드」를 요구하면 **누르지 말고 알려 주세요**(요금 체계가 달라질 수 있어 따로 정해야 합니다). 그 경우 10자 규칙은 화면에만 남습니다.
+
+**④ 기본 저장소 만들기**
+- 「빌드」 → 「Storage」 → 「시작하기」 (`…/storage`)
+- 「프로덕션 모드에서 시작」 → 위치 **`asia-northeast3`(서울)** → 「완료」. Firestore 와 같은 곳입니다.
+- **위치는 한 번 정하면 바꿀 수 없습니다.** 무료 한도가 있는 위치는 미국 세 곳(`us-central1` · `us-east1` · `us-west1`)뿐이고, 서울은 쓴 만큼 요금이 붙습니다(그림 몇십 MB 수준이면 월 몇 원~몇십 원으로 봅니다. 실제 청구 내역으로 확인).
+- 만들어진 저장소 이름(「gs://」 뒤. 보통 `yourthoughts-5138d.firebasestorage.app`)을 알려 주세요.
+- 「규칙」 탭은 손대지 않습니다. 규칙은 CTO 가 올립니다.
+
+**⑤ 웹 앱 등록 → 값 4개**
+- 왼쪽 위 톱니바퀴 → 「프로젝트 설정」 → 「일반」 탭 → 아래 「내 앱」 → 「앱 추가」 → 웹(`</>`) (`…/settings/general`)
+- 앱 닉네임 `칸코테크 현황판` → 「이 앱의 Firebase 호스팅도 설정」은 **체크하지 않음** → 「앱 등록」
+- 화면에 나오는 `firebaseConfig` 에서 **`apiKey`, `authDomain`, `projectId`, `storageBucket`**(있으면 `appId` 도)를 보고판에 붙여 주세요. 브라우저에 그대로 실리는 공개 식별자입니다. 리포에는 적지 않습니다.
+- 같은 「일반」 탭 위쪽의 「공개용 이름」을 `칸코테크 현황판` 으로 바꿉니다(메일의 `%APP_NAME%` 자리에 들어갑니다).
+
+**⑥ 자격 — 둘 가운데 하나**
+- 서비스 계정 키: 「프로젝트 설정」 → 「서비스 계정」 탭 → 「Firebase Admin SDK」 → 「새 비공개 키 생성」 → 내려받은 JSON 을 **리포 밖**(예: `~/.config/kahnco/board-admin.json`)에 두고 `chmod 600`. 파일의 **경로만** 알려 주세요. 내용은 어디에도 붙이지 않습니다.
+- 또는 터미널에서 `gcloud auth application-default login --launch-browser` 로 로그인만 해 두셔도 됩니다(키 파일이 생기지 않습니다).
+- 배포 명령(`firebase deploy`)은 firebase CLI 의 로그인을 씁니다. `firebase projects:list` 에 `yourthoughts-5138d` 가 보이면 됩니다.
+
+**⑦ 승인된 도메인** (호스팅을 올린 뒤)
+- 「Authentication」 → 「설정」 탭 → 「승인된 도메인」 → 「도메인 추가」 → `board.kahnco.me` → 「추가」. 한 번 더 눌러 `kahnco-board.web.app`.
+- 이메일 · 비밀번호 로그인만 쓰는 지금은 이 목록이 로그인을 막지 않는 것으로 알고 있지만(팝업 · 리다이렉트 로그인과 메일 링크의 돌아올 주소에 쓰입니다), 넣어 둡니다.
+
+**⑧ 메일 템플릿** (호스팅을 올린 뒤)
+- 「Authentication」 → 「템플릿」 탭 (`…/authentication/emails`)
+- 「이메일 주소 인증」을 고르고 연필(수정)을 눌러:
+  - 「보낸 사람 이름」 `칸코테크 현황판`
+  - 「제목」 `[칸코테크 현황판] 이메일 인증을 완료해 주세요`
+  - 「메시지」는 고칠 수 없게 잠겨 있을 수 있습니다(스팸 방지). 고칠 수 있으면 아래 글을 붙입니다.
+  - 아래쪽 **「작업 URL 맞춤설정」** → `https://board.kahnco.me/reset` → 「저장」. 이 주소는 모든 템플릿에 함께 적용됩니다.
+- 「비밀번호 재설정」을 고르고 같은 방법으로 보낸 사람 이름 · 제목 · 메시지를 넣습니다. 작업 URL 이 `https://board.kahnco.me/reset` 로 되어 있는지 봅니다.
+- 템플릿 목록 아래의 「템플릿 언어」를 **한국어**로.
+- 「보낸 사람」 주소는 기본값(`noreply@yourthoughts-5138d.firebaseapp.com`) 그대로 둡니다. `kahnco.me` 주소로 보내려면 DNS 레코드가 더 필요하므로 나중에 정합니다.
+- **맞춤 도메인(⑨)이 아직 붙지 않았을 때**는 작업 URL 을 잠시 `https://kahnco-board.web.app/reset` 으로 두고, 붙은 뒤에 `board.kahnco.me` 로 바꿉니다. 작업 URL 을 기본값으로 두면 안 됩니다(아래 「메일의 링크」).
+
+이메일 주소 인증 — 제목과 메시지
+
+```
+[칸코테크 현황판] 이메일 인증을 완료해 주세요
+```
+
+```html
+<p>안녕하세요.</p>
+<p>칸코테크 현황판에 가입해 주셔서 감사합니다. 아래 링크를 눌러 이메일 인증을 완료해 주세요.</p>
+<p><a href='%LINK%'>이메일 인증하기</a></p>
+<p>링크가 눌리지 않으면 아래 주소를 브라우저에 붙여 넣어 주세요.<br>%LINK%</p>
+<p>직접 가입하지 않으셨다면 이 메일을 무시해 주세요. 아무 일도 일어나지 않습니다.</p>
+<p>칸코테크 드림</p>
+```
+
+비밀번호 재설정 — 제목과 메시지
+
+```
+[칸코테크 현황판] 비밀번호 재설정 안내
+```
+
+```html
+<p>안녕하세요.</p>
+<p>%EMAIL% 계정의 비밀번호 재설정을 요청하셨습니다. 아래 링크를 눌러 새 비밀번호를 정해 주세요.</p>
+<p><a href='%LINK%'>비밀번호 재설정하기</a></p>
+<p>링크가 눌리지 않으면 아래 주소를 브라우저에 붙여 넣어 주세요.<br>%LINK%</p>
+<p>요청하지 않으셨다면 이 메일을 무시해 주세요. 비밀번호는 바뀌지 않습니다.</p>
+<p>칸코테크 드림</p>
+```
+
+`%LINK%` · `%EMAIL%` 은 Firebase 가 채우는 자리입니다. 그대로 둡니다.
+
+**⑨ 맞춤 도메인 `board.kahnco.me`** (호스팅을 올린 뒤)
+- 「빌드」 → 「Hosting」 → 사이트 목록에서 **`kahnco-board`** 를 고릅니다(`yourthoughts-5138d` · `kahnco-blog` 가 아닙니다) → 「맞춤 도메인 추가」 → `board.kahnco.me` → 「계속」
+- 콘솔이 넣을 레코드를 보여 줍니다. **콘솔이 보여 주는 값 그대로** 가비아에 넣습니다. 하위 도메인이라 보통 이 둘입니다:
+  - **CNAME** — 호스트 `board`, 값 `kahnco-board.web.app.`(끝에 점) (콘솔이 A 레코드 `199.36.158.100` 을 보여 주면 그것을 넣습니다)
+  - **TXT** — 호스트 `board`, 값 `hosting-site=kahnco-board` (소유 확인용. 콘솔이 보여 줄 때만)
+- 가비아: My가비아 → 도메인 → `kahnco.me` 의 「DNS 관리」 → 「레코드 추가」. TTL 은 600.
+- 인증서가 나오기까지 최대 24시간입니다. 그동안 콘솔이 「설정 필요」와 「인증서 발급 중」을 오갈 수 있습니다. **레코드가 맞으면 지우고 다시 넣지 말고 기다립니다.**
+
+**⑩ 사장님 계정** (호스팅을 올린 뒤)
+- `https://kahnco-board.web.app`(또는 `https://board.kahnco.me`)에서 「회원가입」 → 사장님 이메일 · 비밀번호(길게) → 메일의 링크를 눌러 인증.
+- 「가입하고 인증했다」고 알려 주시면 CTO 가 관리자 명단에 넣습니다(아래 7). 다시 로그인하면 「고객사」 화면이 나옵니다.
+
+### CTO 가 실행할 명령
+
+리포 루트에서 칩니다. `<계정>` 은 이 프로젝트의 소유 계정입니다(여러 계정으로 로그인되어 있으면 `--account` 를 꼭 적습니다).
+
+**0. 준비와 지금 규칙 받아 두기 (읽기만)**
+
+```bash
+firebase projects:list | grep yourthoughts-5138d          # firebase CLI 로그인이 살아 있는가 (login:list 는 만료를 보여 주지 않습니다)
+firebase target --config board/firebase.json --project yourthoughts-5138d   # → board (kahnco-board) 한 줄만
+cp board/.env.production.example board/.env.production.local               # 사장님이 준 값 4개를 채움
+yarn test:rules && yarn test:board && yarn typecheck:board                  # 올릴 규칙이 시험을 통과하는가
+
+# 지금 올라가 있는 규칙을 리포 밖에 받아 둔다(되돌릴 때 쓴다). 토큰은 찍지 않는다.
+mkdir -p ~/board-rules-backup && cd ~/board-rules-backup
+TOKEN=$(gcloud auth print-access-token --account <계정>)
+api() { curl -s -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: yourthoughts-5138d" "https://firebaserules.googleapis.com/v1/$1"; }
+api "projects/yourthoughts-5138d/releases" > releases.json            # cloud.firestore, firebase.storage/… 가 가리키는 rulesetName 을 본다
+api "<releases.json 의 cloud.firestore 의 rulesetName>" > firestore-ruleset.json
+api "<releases.json 의 firebase.storage/… 의 rulesetName>" > storage-ruleset.json    # 저장소를 방금 만들었으면 기본 규칙이다
+cd -
+```
+
+- 확인: `firestore-ruleset.json` 의 `source.files[0].content` 에 지금 규칙이 들어 있다. 예전 컬렉션을 화면에서 직접 읽던 것이 있는지 사장님과 함께 본다(이 규칙을 올리면 막힌다).
+- 되돌릴 것 없음(읽기만).
+
+**1. 규칙 올리기 (Firestore · Storage)**
+
+```bash
+firebase deploy --config board/firebase.json --project yourthoughts-5138d --only firestore:rules,storage
+```
+
+- 지금 규칙을 **통째로 바꿉니다.** 사장님이 ④(저장소)를 마친 뒤에 칩니다(저장소가 없으면 Storage 쪽이 실패합니다).
+- 확인: 출력에 `released rules firestore.rules to cloud.firestore` 와 `released rules storage.rules to firebase.storage` 가 있다. 콘솔의 Firestore · Storage 「규칙」 탭에 이 리포의 규칙이 보인다. 1~2분 뒤부터 새 규칙으로 판정된다.
+- 되돌리기: 콘솔 → Firestore Database → 「규칙」 탭 → 왼쪽의 기록에서 이전 판을 고르고 「게시」(Storage 도 같은 자리). 또는 0 에서 받아 둔 `content` 를 규칙 파일로 저장해 같은 명령으로 올린다.
+
+**2. Storage 규칙이 Firestore 를 읽는 권한**
+
+```bash
+NUM=$(gcloud projects describe yourthoughts-5138d --format='value(projectNumber)' --account <계정>)
+gcloud projects add-iam-policy-binding yourthoughts-5138d --account <계정> --condition=None \
+  --member="serviceAccount:service-${NUM}@gcp-sa-firebasestorage.iam.gserviceaccount.com" \
+  --role="roles/firebaserules.firestoreServiceAgent"
+```
+
+- **왜 따로 하나** — Storage 규칙이 `firestore.get` 을 쓰면 이 역할이 있어야 합니다. `firebase deploy` 는 터미널에 사람이 있을 때만 「Grant the new role?」을 묻고 줍니다.
+  사람이 없는 실행(비대화형)에서는 **묻지도 주지도 않고 지나갑니다**(firebase-tools 15.5.1 의 `lib/rulesDeploy.js` 를 읽어 확인). 그러면 규칙은 올라가지만 그림이 전부 거절됩니다.
+- IAM 을 바꾸는 명령이므로 **사장님 승인 뒤에** 칩니다. 사장님이 터미널에서 1번 명령을 직접 치고 물음에 `Y` 하셔도 같은 결과입니다.
+- 확인: 6번 확인의 「자기 그림 파일」 줄이 200. 되돌리기: 같은 명령의 `add-iam-policy-binding` 을 `remove-iam-policy-binding` 으로.
+
+**3. 저장소 CORS**
+
+```bash
+gcloud storage buckets update gs://yourthoughts-5138d.firebasestorage.app --cors-file=board/storage.cors.json --project yourthoughts-5138d --account <계정>
+gcloud storage buckets describe gs://yourthoughts-5138d.firebasestorage.app --format="default(cors_config)" --project yourthoughts-5138d --account <계정>
+```
+
+- 저장소 이름은 사장님이 ④에서 알려 준 것으로 바꿉니다. `board/storage.cors.json` 은 현황판 주소 둘(`https://board.kahnco.me`, `https://kahnco-board.web.app`)에서 오는 `GET` · `HEAD` 와 `Authorization` 머리만 받습니다.
+- 확인: 둘째 명령에 주소 둘이 보인다. 6번 확인의 CORS 네 줄이 통과. 넣지 않으면 화면의 그림이 전부 「불러오지 못했습니다」가 된다.
+- 되돌리기: `gcloud storage buckets update gs://… --clear-cors --project yourthoughts-5138d --account <계정>`
+
+**4. 빌드**
+
+```bash
+yarn build:board        # board/.env.production.local 의 값으로 → board/dist. 끝에 묶음 확인
+```
+
+- 확인: 마지막 줄 `현황판 묶음 확인: 통과 (board/dist)`. `node board/scripts/check-bundle.ts --deploy` 도 통과(실제 프로젝트의 설정으로 빌드했는가).
+- 사이트의 `dist` · `public/sitemap.xml` 은 이 빌드로 달라지지 않습니다. 되돌릴 것 없음(`board/dist` 는 커밋되지 않습니다).
+
+**5. 호스팅 올리기**
+
+```bash
+firebase deploy --config board/firebase.json --project yourthoughts-5138d --only hosting:board
+curl -sI https://kahnco-board.web.app/ | grep -i -E "^(content-security-policy|x-robots-tag|x-frame-options|x-content-type-options|referrer-policy|cache-control)"
+curl -s -o /dev/null -w "%{http_code}\n" https://kahnco-board.web.app/login      # 200 (모든 주소가 index.html 로)
+curl -s -o /dev/null -w "%{http_code}\n" https://kahnco.me/                       # 200 (사이트는 그대로)
+```
+
+- 올리기 직전에 묶음 확인이 한 번 더 돕니다(`predeploy`). 실패하면 올라가지 않습니다.
+- 확인: 출력의 `Deploy complete!` 와 `Hosting URL: https://kahnco-board.web.app`. 머리 여섯 줄이 보인다. 브라우저로 열면 「로그인」 화면. 콘솔의 Hosting 에서 `yourthoughts-5138d`(사이트)와 `kahnco-blog` 의 출시 시각이 바뀌지 않았다.
+- 되돌리기: 콘솔 → Hosting → `kahnco-board` → 「출시 기록」에서 이전 판의 「롤백」. 첫 배포라 이전 판이 없으면 `firebase hosting:disable --config board/firebase.json --project yourthoughts-5138d --site kahnco-board` 로 내립니다.
+
+**6. 배포 직후 확인**
+
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS="<사장님이 알려 준 키 파일 경로>"     # 또는 gcloud auth application-default login --launch-browser
+yarn board:prod:verify --project yourthoughts-5138d --i-understand-this-writes-to-production
+```
+
+- 규칙을 올린 지 2분쯤 지난 뒤에 돌립니다. `zz-verify-` 로 시작하는 확인용 자료를 만들었다가 전부 지웁니다. 1분쯤 걸립니다.
+- 확인: 표의 마지막 줄이 `실패 0 … 남은 확인용 자료 0개` 이고 종료 코드가 0. 「알림」 줄(내려받기 주소가 열리는가, 이메일 열거 방지, 비밀번호 정책)을 읽고 사장님께 전합니다.
+- 실패가 있으면: 그 줄의 「결과」를 봅니다. 자기 그림이 403 이면 2번(권한)이나 규칙이 아직 퍼지지 않은 것, CORS 줄이면 3번, 로그인 줄이면 ①.
+  기대값이 실제 서버의 답과 다른 것으로 보이면(에뮬레이터 기준으로 적은 것) 고치지 말고 표를 그대로 보고합니다.
+- 되돌리기: 스스로 지웁니다. 「남은 확인용 자료」가 0 이 아니면 같은 명령을 한 번 더 돌립니다(시작할 때 지난 것을 먼저 지웁니다).
+
+**7. 관리자 명단에 넣기** (사장님이 ⑩을 마친 뒤)
+
+```bash
+yarn board:prod:admin-add <사장님 이메일> --project yourthoughts-5138d --i-understand-this-writes-to-production
+```
+
+- 이메일은 명령에만 적습니다. 화면에는 가려서 찍힙니다. 보고 · 커밋 · 이슈에 적지 않습니다.
+- 확인: `…를 관리자 명단에 넣었습니다`. 사장님이 다시 로그인하면 「고객사」 화면.
+- 되돌리기: `yarn board:prod:admin-remove <이메일> --project yourthoughts-5138d --i-understand-this-writes-to-production` (다음 요청부터 관리자가 아닙니다).
+
+**8. 첫 판 올리기** (사장님이 관리 화면에서 고객사 · 프로젝트 · 사람을 만든 뒤)
+
+```bash
+# board.json 의 projectId 에 관리 화면의 프로젝트 번호(/admin/p/ 뒤의 20자)를 적는다
+yarn board:prod:publish <프로젝트 폴더> --dry-run --project yourthoughts-5138d
+yarn board:prod:publish <프로젝트 폴더> --project yourthoughts-5138d --i-understand-this-writes-to-production
+```
+
+- 확인: 첫 명령이 「올리면 이렇게 됩니다」와 항목 · 그림 수를 보여 준다. 둘째 명령 뒤 관리 화면의 「고객 화면 보기」에 판과 그림이 보인다.
+- 되돌리기: 폴더를 예전 상태로 되돌려 다시 올립니다(이름이 같으면 덮어쓰고, 빠진 것은 지웁니다). 답 · 열람 기록 · 명단은 어느 쪽으로도 건드리지 않습니다.
+
+### 서로 닿지 않는 까닭 (사이트 배포 ↔ 현황판 배포)
+
+| 치는 명령 | 닿는 것 | 닿지 않는 것 |
+| --- | --- | --- |
+| 루트에서 `firebase deploy` (사이트 배포. `--config` 없음) | 호스팅 `main`(`yourthoughts-5138d`) · `blog`(`kahnco-blog`) | **규칙**(루트 `firebase.json` 에 `firestore` · `storage` 가 없음), 현황판 사이트(루트 설정에 `board` 대상이 없음) |
+| `firebase deploy --config board/firebase.json … --only hosting:board` | 호스팅 `kahnco-board` 하나 | 사이트 · 블로그(현황판 설정에 그 대상이 없음), 규칙(`--only`) |
+| `firebase deploy --config board/firebase.json … --only firestore:rules,storage` | Firestore · Storage 규칙 | 어느 호스팅도 |
+
+- **firebase CLI 는 `--config` 로 준 설정 파일 옆의 `.firebaserc` 를 읽습니다**(firebase-tools 15.5.1 의 `detectProjectRoot` · `loadRC` 를 읽어 확인하고, `firebase target` 으로도 확인:
+  `--config board/firebase.json` 이면 `board (kahnco-board)` 한 줄, 루트에서는 `main` · `blog` 두 줄). 그래서 호스팅 대상 `board` 는 **`board/.firebaserc`** 에 적었습니다.
+  루트의 `.firebaserc` 에 적으면 현황판 배포가 그것을 읽지 않아 `board` 대상을 찾지 못합니다. 루트의 `.firebaserc` 와 `firebase.json` 은 한 글자도 바꾸지 않았습니다.
+- `board/.firebaserc` 에는 기본 프로젝트가 없습니다. `--project` 를 빼면 CLI 가 프로젝트를 몰라 멈춥니다.
+- 이 표의 모양은 단위 시험이 지킵니다(`scripts/deploy-config.test.ts`): 루트 설정에 규칙 키가 생기거나, 루트에 `board` 대상이 생기거나, 현황판 설정에 대상이 둘이 되거나, `board/.firebaserc` 에 기본 프로젝트가 생기면 실패합니다.
+- **남는 것** — `--config board/firebase.json` 에 `--only` 를 빼면 현황판의 규칙과 호스팅이 한꺼번에 올라갑니다(사이트에는 닿지 않습니다). 위의 명령을 그대로 씁니다.
+  루트에서 `--only` 없이 `firebase deploy` 를 치면 사이트와 블로그가 함께 올라가는 것은 예전부터 그랬습니다.
+
+### 응답 머리 (`board/firebase.json`)
+
+| 머리 | 값 | 까닭 |
+| --- | --- | --- |
+| `Content-Security-Policy` | `default-src 'self'` · `script-src 'self'` · `style-src 'self' https://cdn.jsdelivr.net` · `font-src https://cdn.jsdelivr.net` · `img-src 'self' blob:` · `media-src blob:` · `connect-src 'self'` + Firebase 네 곳 · `frame-src 'none'` · `object-src 'none'` · `base-uri 'self'` · `form-action 'self'` · `frame-ancestors 'none'` | 스크립트는 자기 것만(`unsafe-inline` · `unsafe-eval` 없음). 그림 · 영상은 이 탭 안의 주소(`blob:`)로만 그립니다. 연결은 `identitytoolkit` · `securetoken`(로그인), `firestore`, `firebasestorage` 만 |
+| `X-Frame-Options` · `frame-ancestors` | `DENY` · `'none'` | 다른 사이트가 현황판을 틀 안에 넣지 못함 |
+| `X-Content-Type-Options` | `nosniff` | 파일 종류를 추측하지 않음 |
+| `Referrer-Policy` | `no-referrer` | 메일의 링크(`oobCode`)가 다른 곳으로 새지 않음. `index.html` 의 `<meta>` 와 같은 값 |
+| `X-Robots-Tag` | `noindex, nofollow` | 검색에 나오지 않음(그대로) |
+| `Cross-Origin-Opener-Policy` · `Permissions-Policy` | `same-origin` · 카메라 · 마이크 · 위치 · 결제 · USB 끔 | 쓰지 않는 것은 닫음 |
+| `Cache-Control` | 문서 `no-cache`, `/assets/**` 는 `public, max-age=31536000, immutable` | 새로 올리면 바로 새 판이 보이고, 이름에 해시가 든 파일만 오래 붙듦 |
+
+- `ignore` 는 그대로입니다(`**/.*`). `board/dist` 에는 점으로 시작하는 파일이 없고, 올릴 것도 없습니다.
+- `cleanUrls` + 모든 주소를 `index.html` 로 보내는 `rewrites`: `/login` · `/p/…` · `/reset?…` 은 200 으로 `index.html`, `/index.html` 은 `/` 로 301.
+- HSTS 는 Firebase Hosting 이 스스로 붙이는 것으로 알고 있어 적지 않았습니다(올린 뒤 `curl -sI` 로 `strict-transport-security` 를 봅니다).
+- **나중에 CSP 를 넓혀야 하는 경우** — App Check(reCAPTCHA) · 로그인의 reCAPTCHA 보호 · 팝업 로그인 · 글꼴을 다른 곳에서 받기를 켜면 그 주소를 CSP 에 더해야 합니다. 더하지 않으면 그 기능만 조용히 막힙니다.
+  바꾼 뒤에는 `yarn test:board:csp` 를 돌립니다.
+- 이 머리 아래에서 화면이 도는지는 `yarn test:board:csp` 가 봅니다(위 「시험 묶음」). 실제 Hosting 이 머리를 이 파일대로 붙이는지는 5번의 `curl` 로 봅니다.
+
+### authDomain
+
+**기본값 그대로 `yourthoughts-5138d.firebaseapp.com` 을 씁니다.** `board.kahnco.me` 로 바꾸지 않습니다.
+`authDomain` 은 팝업 · 리다이렉트 로그인이 인증 창을 띄울 때 쓰는 주소입니다. 현황판은 이메일 · 비밀번호만 쓰고 그 코드를 묶음에 넣지도 않았으므로(`initializeAuth` 에 팝업 처리기를 주지 않음), 실행 중에 이 주소로 가는 요청이 없습니다(CSP 의 `frame-src 'none'` 아래에서 로그인이 되는 것으로 확인).
+맞춤 주소로 바꾸면 그 주소에서 `/__/auth/…` 를 내어 줘야 하고 얻는 것이 없습니다. 나중에 Google 로그인 같은 것을 붙일 때 다시 정합니다.
+
+### 메일의 링크
+
+- 메일의 링크는 템플릿의 「작업 URL」로 갑니다. `https://board.kahnco.me/reset` 으로 바꾸면 링크가 `https://board.kahnco.me/reset?mode=verifyEmail&oobCode=…&apiKey=…&lang=ko` 꼴로 옵니다.
+  화면은 `mode` 와 `oobCode` 만 읽습니다(`app/App.tsx`): `verifyEmail` → 인증, `resetPassword` → 새 비밀번호, 그 밖의 `mode`(`recoverEmail` 등) → 「사용할 수 없는 링크입니다」. `apiKey` · `lang` 이 붙은 꼴로 화면 시험이 봅니다.
+- **작업 URL 을 기본값으로 두면 안 됩니다.** 기본값은 Firebase 의 기본 화면(`…firebaseapp.com/__/auth/action`)으로 가고, 그 화면은 비밀번호를 묻지 않고 바로 인증합니다.
+  그러면 「남의 이메일로 먼저 가입」한 사람의 계정을 이메일의 주인이 링크 한 번으로 인증해 주게 됩니다. 재설정에서도 10자 규칙이 적용되지 않습니다.
+- 화면은 메일을 한국어로 요청합니다(`auth.languageCode = "ko"`). 템플릿 언어도 한국어로 맞춥니다.
 
 ## 시험 묶음
 
@@ -758,7 +1205,7 @@ JPEG 의 EXIF 를 지우면 「돌려서 보여 주라」는 표시도 사라집
 | Storage: 관리자 확인을 언제나 참으로 | 12 |
 | Storage: `email_verified` 확인 제거 | 6 |
 
-### 화면 시험 `yarn test:board:e2e` — 58개
+### 화면 시험 `yarn test:board:e2e` — 59개
 
 | 시험 | 무엇을 증명하나 |
 | --- | --- |
@@ -801,13 +1248,40 @@ JPEG 의 EXIF 를 지우면 「돌려서 보여 주라」는 표시도 사라집
 | (포) | **다른 고객의 사람은 그림 한 바이트도, 항목 · 답 한 줄도 받지 못한다**: 화면의 모든 요청 · 응답에 A 의 것이 없음. B 의 로그인 표로 A 의 그림 · 영상 · 멈춘 그림 · 항목 · 답 · 그림 정보를 서버에 직접 달라고 해도 403(같은 요청을 A 의 멤버가 하면 200). **로그인 없이 그림을 달라고 하면 403.** 꺼 둔 사람도 403 |
 | (호) | **관리자의 「고객 화면 보기」는 읽기만**: 같은 내용, 답하는 칸 대신 「관리자는 답을 보낼 수 없습니다」, 쓰기 요청 0건(답 · 열람 기록 없음). 관리자의 로그인 표로 답을 만들려 해도 규칙이 거절 |
 | (교) | 판을 다시 올려도 답 · 열람 기록 · 볼 수 있는 사람이 글자 하나 다르지 않음. 바뀌지 않은 파일은 다시 올리지 않음. 목록의 건수는 올릴 때 답을 세어 맞춤 |
+| (규) | **답하면 목록의 건수도 바로 준다**: 처음 2건 → 하나 답하고 「내 프로젝트」로 돌아오면 1건(돌아올 때 서버에 더 묻지 않음) → 판을 다시 올리지 않았어도(프로젝트 문서의 값은 아직 2) 새로 고치면 1건 → 나머지도 답하면 건수가 사라짐. 다시 세려고 읽는 것은 건수가 남은 진행 중 프로젝트의 질문과 답뿐(끝난 프로젝트는 읽지 않음) |
 | (구) | 정할 것이 없는 판: 남색 줄 · 질문 칸 · 기록 칸 없음, 일정에는 막대만. 끝난 프로젝트에는 일정도 없음 |
 | (누) 4개 | 320 · 390 · 768 · 1280 에서 현황판 전체(질문을 다 펼친 채, 긴 메모를 보낸 뒤, 안내가 뜬 채, 크게 보기)가 가로로 넘치지 않고, 크게 보기 창이 화면 안에 들어옴. 콘솔 오류 없음 |
 | (서) 4개 | 320 · 390 · 768 · 1280 에서 관리 화면(양식 · 확인을 펼친 상태 포함)이 가로로 넘치지 않고, 채운 버튼은 화면에 하나까지. 콘솔 오류 없음 |
 | 접근성 3개 | 칸마다 이름표, 자동 완성 값, 탭 순서(이메일 → 비밀번호 → 보기 → 로그인 → 회원가입 → 비밀번호 찾기), 엔터로 보내기, 오류가 읽히는 자리에 나옴, 채운 버튼은 화면에 하나이고 칸과 같은 폭, 키보드만으로 현황판까지 |
 | 폭 4개 | 320 · 390 · 768 · 1280 에서 모든 화면이 가로로 넘치지 않음. 로그인 쪽 칸은 가운데 400px 이하. 콘솔 오류 없음(거절된 요청에 브라우저가 찍는 줄 제외) |
 
-### 단위 시험 `yarn test:board` — 176개
+### 실제용 스크립트 시험 `yarn test:board:prod` — 24개 (에뮬레이터)
+
+| 묶음 | 무엇을 증명하나 |
+| --- | --- |
+| 관리자 명단 7개 | 넣으면 소문자 이메일이 문서 번호인 문서가 생기고 그 계정이 다음 요청부터 관리자(규칙으로 확인). 문서의 모양이 에뮬레이터용과 같음. 이미 있으면 그대로. 빼면 다음 요청부터 관리자가 아님. 없는 이메일 · 이메일 모양이 아닌 것은 멈추고 받은 글자를 오류에 싣지 않음 |
+| 판 올리기 7개 | **같은 폴더를 에뮬레이터용과 실제용 두 길로 올리면 프로젝트 문서 · 항목 17 · 그림 정보 13 · 파일 14가 글자 하나 다르지 않음.** 답 · 열람 기록 · 명단 · 고객사 · 이름 · 상태는 그대로. 두 번 올려도 같고 파일은 다시 올리지 않음. `--dry-run` 은 아무것도 쓰지 않음. 판에서 뺀 항목 · 그림 · 파일 지우기도 두 길이 같음. 다른 프로젝트는 그대로, 없는 프로젝트에는 올리지 않음. 답이 달린 질문을 지우려 하면 멈춤 |
+| 배포 확인 10개 | 표 전체가 통과. **끝난 뒤 문서 · 파일 · 계정이 돌리기 전과 글자 하나 다르지 않음.** 양쪽에서 물은 줄이 모두 있음. 로그인 없이 7줄이 403. Storage 의 두 갈래 · 접근 끊기 · CORS 4줄. 알림은 통과 · 실패로 치지 않음. 표에 비밀번호 · 로그인 표 · API 키 · 내려받기 주소가 없음. 지난번에 남은 것이 있어도 먼저 지우고 돎. **일부러 풀어 보기: Firestore 규칙을 「로그인만 하면 읽기」로 바꾸면 20줄 넘게 실패로 잡아내고, 그래도 만든 것은 전부 지움.** 되돌리면 다시 전부 통과 |
+
+### 묶음 + 응답 머리 시험 `yarn test:board:csp` — 5개
+
+지어낸 설정값으로 **실제와 같은 방법으로 빌드한 묶음**(에뮬레이터 연결 코드가 빠진 것)을, `board/firebase.json` 의 호스팅 설정 그대로 내어 주며 돌립니다.
+묶음은 진짜 주소(`https://…googleapis.com`)로 요청하고, 시험이 그 요청을 받아 에뮬레이터로 넘깁니다. 브라우저의 CSP 판정은 요청이 나가기 전에 끝나므로, 판정은 실제와 같습니다.
+
+| 시험 | 무엇을 증명하나 |
+| --- | --- |
+| 응답 머리 | 문서 · 깊은 주소(`/login`, `/p/…`, `/reset?…`) 에 CSP · `X-Frame-Options` · `X-Content-Type-Options` · `Referrer-Policy` · `X-Robots-Tag` · `Cache-Control: no-cache` 가 붙음. 묶음 파일은 `immutable`. `/index.html` 은 `/` 로 301 |
+| 고객 | 로그인 → 목록 → 현황판: 그림 6장이 실제로 그려짐(`blob:`), 영상이 그 자리에서 재생됨, 크게 보기, 답 보내기, 글꼴. **CSP 위반 0건, 콘솔 오류 0건.** 묶음은 진짜 주소 세 곳 이상으로 요청했고 `127.0.0.1` 로는 하나도 보내지 않음 |
+| 메일의 링크 | 회원가입 → `/reset?mode=verifyEmail&oobCode=…&apiKey=…&lang=ko`(실제 메일처럼 `apiKey` · `lang` 이 붙은 꼴) → 「이메일 인증이 완료되었습니다」 → 로그인. 비밀번호 찾기 → `/reset?mode=resetPassword…` → 새 비밀번호 → 로그인. 위반 0건 |
+| 관리자 | 로그인 → 고객사 → 프로젝트 → 고객 화면 보기의 그림 6장. 위반 0건 |
+| 일부러 풀어 보기 | 같은 묶음을 `connect-src` 에서 저장소 주소만 뺀 CSP 로 내어 주면 그림이 한 장도 오지 않고, 시험이 `connect-src https://firebasestorage.googleapis.com` 위반을 잡음 |
+
+### 단위 시험 `yarn test:board` — 252개
+
+배포 준비에서 더한 것: 실제용 잠금 장치와 명령(`scripts/prod/guard.test.ts`. `--project` 없음 · `demo-` · 허용 목록 밖 · 에뮬레이터 환경 변수 다섯 · 쓰기 옵션 없음 · 모르는 옵션 → 멈춤,
+시험 전용 문은 시험 실행기 안 · `demo-` · 내 컴퓨터 주소일 때만, 저장소 이름, 이메일 가리기, 세 명령이 잠금 장치를 통과하기 전에는 붙지 않음, 토큰 없이 올리기),
+배포 설정(`scripts/deploy-config.test.ts`. 루트 설정에 규칙이 없음 · 루트의 대상은 `main` · `blog` 뿐 · 현황판 설정의 대상은 `board` 하나 · 기본 프로젝트 없음, 응답 머리와 CSP 의 항목,
+묶음 확인이 막는 글자 하나하나, CORS 파일, 에뮬레이터 띄우기, Storage 규칙 실행기 출력의 줄 나눔), 목록의 건수를 다시 셀 프로젝트 3개.
 
 3단계에서 더한 것 87개: 답 계산 20개(질문마다 가장 나중 답, 다른 사람의 나중 답, 아직 답이 없는 질문 수, 끝낸 질문 · 사라진 질문은 세지 않음, 기록의 순서와 글, 보내기 전 확인),
 판 파일 확인 32개(바른 파일, 틀린 파일 25가지의 한국어 문장, 예시 폴더가 통과하고 씨앗 자료와 어긋나지 않음),
@@ -823,6 +1297,10 @@ JPEG 의 EXIF 를 지우면 「돌려서 보여 주라」는 표시도 사라집
 ## 실제 프로젝트에서 확인할 것 (배포 전)
 
 아래는 **아무것도 하지 않았고 확인하지도 않았습니다.** 실제 프로젝트의 콘솔과 API 는 건드리지 않았습니다.
+이 가운데 배포 직후 확인 스크립트(`yarn board:prod:verify`)가 대신 물어 주는 것: 서로의 프로젝트 · 그림이 보이지 않는가, Storage 규칙의 문서 읽기 한도(멤버 · 관리자 두 갈래), 저장소의 CORS,
+목록 질의가 색인 없이 도는가(「내 프로젝트 목록 질의」 줄), 접근 끊기, 그리고 알림으로 내려받기 주소 · 이메일 열거 방지 · 비밀번호 정책.
+**스크립트가 보지 못하는 것**(손으로 봐야 합니다): 비밀번호를 재설정하면 다른 로그인이 끊기는가, 이메일을 바꾸면 인증이 풀리는가, 메일이 한국어로 오는가 · 스팸함으로 가는가 · 링크가 `/reset` 으로 오는가,
+「새 이메일로 추가」의 한 묶음 쓰기(`getAfter`), 아이폰 · 갤럭시에서의 영상 재생, 읽기 건수와 요금.
 
 **접근 규칙이 기대는 것 (가장 먼저)**
 
@@ -924,48 +1402,33 @@ yarn typecheck:rules   # model.ts · 스크립트 · 시험의 형 검사
 ## 한 것과 아직 하지 않은 것
 
 **한 것(에뮬레이터에서)**: 잠금 규칙과 규칙 시험, 로그인 · 회원가입 · 이메일 인증 · 비밀번호 찾기, 내 프로젝트, 관리 화면(고객사 · 사람 · 프로젝트 · 배정),
-현황판 화면 전체(그림 · 영상 · 크게 보기 · 답 보내기 · 목록 · 일정 · 정한 것 기록 · 열람 기록 · 관리자의 읽기 전용 화면), 판 올리기(에뮬레이터 전용)와 예시 폴더.
+현황판 화면 전체(그림 · 영상 · 크게 보기 · 답 보내기 · 목록 · 일정 · 정한 것 기록 · 열람 기록 · 관리자의 읽기 전용 화면), 판 올리기와 예시 폴더,
+배포 준비(호스팅 대상과 응답 머리, 실제 프로젝트용 스크립트와 잠금 장치, 빌드와 묶음 확인, 올리는 순서), 목록의 건수를 답한 직후에 맞추기.
 
 **아직 하지 않은 것**
 
-- **실제 프로젝트용 스크립트**: 판 올리기(Admin SDK + 서비스 계정), 관리자 명단에 넣기, 답 읽기(새 답을 모아 보기), 명단 점검, 접근을 끊을 때 토큰 지우기(필요하다고 확인되면)
-- **배포 일체**: 규칙 올리기, 저장소 만들기와 CORS 설정, 호스팅 사이트 만들기, 하위 도메인 연결, 로그인 기능 켜기, 결제 계정 연결
-- **메일 템플릿**: 작업 URL 을 `/reset` 으로, 한국어 문장, 보내는 이름 · 주소(위 「실제 프로젝트에서 확인할 것」)
+- **배포 자체**: 준비(설정 · 스크립트 · 순서)는 끝났고, 실제로 올린 것은 없습니다. 규칙 올리기, 저장소 만들기와 CORS, 호스팅 올리기, 하위 도메인 연결, 로그인 기능 켜기, 메일 템플릿 — 위 「실제로 올리기」의 순서대로 합니다
+- **실제 프로젝트용 스크립트 가운데 아직 없는 것**: 사람 등록(관리 화면으로 합니다), 답 읽기(새 답을 모아 보기), 명단 점검, 접근을 끊을 때 토큰 지우기(확인 스크립트의 「알림」에서 필요하다고 나오면)
+- 실제용 스크립트(관리자 명단 · 판 올리기 · 배포 확인)를 **실제 프로젝트에 대고 돌려 보는 일**
 - 실제 서버에서의 시험. 지금 통과한 것은 에뮬레이터뿐입니다
 - 판 올리기에 없는 것: 그림 크기 줄이기, 영상의 부가 정보 지우기, 문서가 무엇에서 무엇으로 바뀌는지 미리 보여 주기, 프로젝트를 「끝남」으로 바꾸기
 - 미리보기 상태(사장님이 먼저 보고 공개)를 규칙에 반영하는 일. 설계 8장 질문 5가 정해지면 넣습니다
 - 답이 오면 바로 알리기(지금은 누군가 읽어 봐야 압니다)
 - 관리 화면에서 지우기(고객사 · 프로젝트 · 사람), 이름 고치기, 판의 내용 올리기, 답 읽기 화면
-- 목록 화면의 건수를 답한 직후에 맞추기(지금은 다음에 판을 올릴 때 맞춰집니다)
 - 계정의 이메일 바꾸기 · 탈퇴 화면(없습니다. 이메일이 바뀌면 사장님이 새 이메일을 등록합니다)
 - 개인정보처리방침에 현황판 항목 추가
 
 ### 실제로 여는 순서
 
-**사장님만 할 수 있는 것**(콘솔 · 결제 · DNS)과 **스크립트로 할 수 있는 것**을 나눠 적습니다. 위에서 아래로 합니다.
-
-| 순서 | 할 일 | 누가 |
-| --- | --- | --- |
-| 1 | 결제 계정 연결(종량제). 저장소를 만들려면 필요합니다. 예산 알림 | 사장님 (콘솔) |
-| 2 | 지금 올라가 있는 Firestore · Storage 규칙을 받아 저장해 두고 이 규칙과 비교 | 스크립트 (읽기만) → 사장님이 보고 정함 |
-| 3 | 로그인 기능 켜기: 「이메일/비밀번호」만. 이메일 열거 방지 켜기, 비밀번호 최소 10자 | 사장님 (콘솔) |
-| 4 | 기본 저장소 만들기(지역 정하기), Storage 규칙이 Firestore 를 읽는 권한 부여 | 사장님 (콘솔) |
-| 5 | 웹 앱 등록 → 웹 설정값 4개를 `board/app/.env.production.local` 에 | 사장님 (콘솔)이 값을 주면 나머지는 스크립트 |
-| 6 | 호스팅 사이트 만들기, `firebase target:apply hosting board <사이트 이름>` | 스크립트 (사장님 승인 뒤) |
-| 7 | 규칙 올리기(Firestore · Storage), 저장소 CORS 설정 | 스크립트 (사장님 승인 뒤. 지금 규칙을 통째로 바꿉니다) |
-| 8 | 현황판 빌드와 호스팅 올리기. 먼저 임시 주소(`…web.app`)로 | 스크립트 (사장님 승인 뒤) |
-| 9 | `board.kahnco.me` 연결: DNS 레코드 넣기, 인증의 승인된 도메인에 추가 | 사장님 (DNS · 콘솔) |
-| 10 | 메일 템플릿: 작업 URL `https://board.kahnco.me/reset`, 한국어, 보내는 이름 | 사장님 (콘솔) |
-| 11 | 실제 프로젝트용 스크립트 만들기(판 올리기, 관리자 명단) + 서비스 계정 키 발급 | 스크립트는 만들 수 있음. 키 발급은 사장님 (콘솔) |
-| 12 | 사장님 이메일로 가입 · 인증 → 관리자 명단에 넣기 | 가입 · 인증은 사장님, 명단은 스크립트(또는 콘솔에서 손으로) |
-| 13 | 가짜 고객 두 곳으로 「실제 프로젝트에서 확인할 것」 전부: 서로의 그림이 안 보이는지, 토큰 주소, CORS, 비밀번호 재설정 뒤 로그인 끊김, 메일 받아 보기, 아이폰 · 갤럭시 | 스크립트 + 사장님 (실제 기기 · 메일함) |
-| 14 | 개인정보처리방침 고치기, 첫 고객 | 사장님 |
+위 「실제로 올리기」 장으로 옮겼습니다(사장님이 콘솔에서 하실 것 ①~⑩, CTO 가 실행할 명령 0~8).
 
 ## 배포할 때 사장님이 정하실 것
 
 - **지금 실제 프로젝트에 어떤 Firestore · Storage 규칙이 올라가 있는지는 확인하지 않았습니다.** 이 규칙을 올리면 지금 규칙을 통째로 바꿉니다. 올리기 전에 지금 규칙을 받아 저장해 두고 비교해야 합니다.
 - 예전 컬렉션을 화면(웹 · 앱)에서 직접 읽던 것이 남아 있다면 이 규칙을 올린 뒤 읽지 못하게 됩니다. 서버 함수는 영향이 없습니다.
 - 기본 Storage 저장소가 아직 없는 것으로 보입니다. 저장소를 만들려면 결제 계정 연결이 필요하고, 어느 지역에 둘지 정해야 합니다(설계 6장).
-- 호스팅 대상 `board` 는 설정에 이름만 있습니다. 사이트를 만든 뒤 `firebase target:apply hosting board <사이트 이름>` 으로 이어야 하고, 그때 이 폴더에 `.firebaserc` 가 생깁니다.
+- 호스팅 대상 `board` 는 사이트 `kahnco-board` 에 이어 두었습니다(`board/.firebaserc`). 아직 아무것도 올리지 않았습니다.
+- Storage 규칙이 Firestore 를 읽는 권한(`roles/firebaserules.firestoreServiceAgent`)은 사람이 없는 실행에서는 `firebase deploy` 가 주지 않습니다. IAM 을 바꾸는 일이라 사장님 승인이 필요합니다(「실제로 올리기」의 2번).
+- 비밀번호 정책 칸이 Identity Platform 업그레이드를 요구하는지는 콘솔을 열어 봐야 압니다. 요구하면 10자 규칙을 화면에만 둘지 정해야 합니다.
 - 규칙만으로 막지 못하는 것: 멤버가 자기 프로젝트의 그림에 대해 공개 내려받기 주소(토큰이 붙은 주소)를 만들 수 있는지, 그 주소가 접근을 끊은 뒤에도 열리는지는 **에뮬레이터로 확인하지 못했습니다**(화면은 그런 주소를 쓰지 않습니다). 실제 서버에서 시험해 보고, 열린다면 접근을 끊을 때 토큰도 함께 지우는 것을 관리 스크립트에 넣어야 합니다.
 - 영상을 `mp4` 로만 받을지(아이폰), 그림 크기를 줄이는 도구를 들일지.

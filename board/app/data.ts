@@ -7,10 +7,11 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  where,
   type DocumentData,
 } from "firebase/firestore/lite";
 import { COLLECTIONS, emailKey, mediaFilePath, SUBCOLLECTIONS, type ItemKind, type ProjectState } from "../model";
-import { freshAt, type AnswerView } from "./answers";
+import { freshAt, needsRecount, unansweredCount, type AnswerView } from "./answers";
 import { db } from "./firebase";
 import { projectListQuery } from "./queries";
 
@@ -141,10 +142,35 @@ export async function loadPerson(email: string): Promise<PersonView | null> {
   };
 }
 
-/** 내 프로젝트 목록. 조건 두 개를 단 질의로만 묻는다(queries.ts). */
+/**
+ * 내 프로젝트 목록. 조건 두 개를 단 질의로만 묻는다(queries.ts).
+ * 「확인해 주실 것 N건」은 답을 보고 다시 센다(프로젝트 문서의 askOpen 은 판을 올릴 때의 값이라, 그 뒤에 온 답이 빠져 있다).
+ */
 export async function loadProjects(person: PersonView): Promise<ProjectView[]> {
   const snap = await getDocs(projectListQuery(db, person.email, person.clientId));
-  return snap.docs.map((d) => toProject(d.id, d.data()));
+  const projects = snap.docs.map((d) => toProject(d.id, d.data()));
+  return Promise.all(projects.map(async (p) => (needsRecount(p) ? { ...p, askOpen: await loadOpenCount(p.id, p.askOpen) } : p)));
+}
+
+/**
+ * 아직 아무도 답하지 않은 질문의 수를 서버의 자료로 센다. 현황판의 남색 줄과 같은 셈이다(answers.ts 의 unansweredCount).
+ * 읽는 것: 그 프로젝트의 질문(ask) 항목 + 답 전부. 질의는 둘이고 둘 다 이 프로젝트 아래다.
+ * 읽지 못하면 프로젝트 문서의 값(fallback)을 그대로 쓴다. 목록이 이것 때문에 막히지 않게 한다.
+ */
+async function loadOpenCount(projectId: string, fallback: number): Promise<number> {
+  const ref = doc(db, COLLECTIONS.projects, projectId);
+  try {
+    const [asks, answers] = await Promise.all([
+      getDocs(query(collection(ref, SUBCOLLECTIONS.items), where("kind", "==", "ask"))),
+      getDocs(collection(ref, SUBCOLLECTIONS.answers)),
+    ]);
+    return unansweredCount(
+      asks.docs.map((d) => ({ id: d.id, kind: "ask" as const, title: "", closed: d.data().closed === true })),
+      answers.docs.map((d) => ({ id: d.id, itemId: String(d.data().itemId ?? ""), choice: "", memo: "", byName: "", byEmail: "", at: 0 })),
+    );
+  } catch {
+    return fallback;
+  }
 }
 
 /** 「없음」과 「볼 수 없음」은 서버가 똑같이 거절한다. 화면도 구분하지 않는다. */

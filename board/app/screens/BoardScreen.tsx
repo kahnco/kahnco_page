@@ -33,6 +33,8 @@ interface BoardScreenProps {
   single: boolean;
   /** 관리자가 「고객 화면 보기」로 들어온 경우. 화면은 고객이 보는 것과 같고, 답은 보낼 수 없다. */
   admin?: boolean;
+  /** 이 현황판이 센 「확인해 주실 것 N건」을 알린다. 목록 화면이 같은 숫자를 보이게 한다(더 읽는 문서 없음). */
+  onWaiting?: (projectId: string, waiting: number) => void;
 }
 
 type State = { step: "loading" } | { step: "none" } | { step: "failed" } | { step: "ready"; board: BoardView };
@@ -55,7 +57,7 @@ function firstViewThisSession(uid: string, projectId: string): boolean {
  * → 「정해 주실 것」 → 만드는 중 · 끝난 일 · 남은 일 → 일정 → 정한 것 기록.
  * 관리자가 「고객 화면 보기」로 들어오면 같은 화면을 읽기만 한다(답 보내기 · 열람 기록 없음).
  */
-export function BoardScreen({ who, email, single, admin }: BoardScreenProps) {
+export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScreenProps) {
   const { projectId = "" } = useParams();
   const backTo = admin ? { to: `/admin/p/${projectId}`, label: "관리", aria: "관리 화면으로" } : undefined;
   const signOut = useSignOut();
@@ -87,6 +89,14 @@ export function BoardScreen({ who, email, single, admin }: BoardScreenProps) {
       releaseMedia();
     };
   }, [projectId, admin]);
+
+  // 지금 센 건수를 목록 쪽에 알린다. 답을 보내면 「내 프로젝트」로 돌아갔을 때 바로 줄어 있다.
+  useEffect(() => {
+    if (admin || !onWaiting || state.step !== "ready") return;
+    const { project, items, answers } = state.board;
+    if (project.id !== projectId || project.state === "끝남") return;
+    onWaiting(projectId, unansweredCount(items, [...answers, ...sent]));
+  }, [state, sent, admin, projectId, onWaiting]);
 
   if (state.step !== "ready") {
     return (

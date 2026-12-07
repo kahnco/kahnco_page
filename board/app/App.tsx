@@ -45,7 +45,7 @@ async function resendVerification(): Promise<boolean> {
  */
 export function App() {
   const location = useLocation();
-  const { session, retry } = useSession();
+  const { session, retry, setAskOpen } = useSession();
   const toLogin = useSignOut(false);
 
   // 메일 속 링크는 로그인 상태와 상관없이 먼저 처리한다.
@@ -99,7 +99,7 @@ export function App() {
           />
           <Route
             path="/p/:projectId"
-            element={<BoardScreen who={person.name} email={email} single={projects.length === 1} />}
+            element={<BoardScreen who={person.name} email={email} single={projects.length === 1} onWaiting={setAskOpen} />}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

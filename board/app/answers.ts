@@ -48,6 +48,15 @@ export function unansweredCount(items: readonly AskLike[], answers: readonly Ans
   return openQuestions(items).filter((q) => !answered.has(q.id)).length;
 }
 
+/**
+ * 목록의 건수를 다시 세어야 하는 프로젝트인가.
+ * 프로젝트 문서의 askOpen 은 판을 올릴 때 센 값이다. 그 뒤로 답이 오면 줄기만 한다(답은 지워지지 않고, 질문은 판을 올릴 때만 늘어난다).
+ * 그래서 askOpen 이 0 이거나 끝난 프로젝트는 다시 셀 것이 없다. 읽는 문서를 그만큼 아낀다.
+ */
+export function needsRecount(project: { state: string; askOpen: number }): boolean {
+  return project.state !== "끝남" && project.askOpen > 0;
+}
+
 /** 선택지 없이 메모만 보낸 답을 기록 · 확인 화면에 적는 글자. */
 export const MEMO_ONLY = "선택지 대신 메모로 답함";
 

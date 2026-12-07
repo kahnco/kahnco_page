@@ -51,5 +51,6 @@ next-env.d.ts
 
 # 현황판 빌드 결과와 화면 시험 산출물
 /board/dist
+/board/dist-smoke
 /board/test-results
 /board/playwright-report
