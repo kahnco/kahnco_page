@@ -16,6 +16,8 @@ const REQUIRED = [
   "VITE_BOARD_FIREBASE_API_KEY",
   "VITE_BOARD_FIREBASE_AUTH_DOMAIN",
   "VITE_BOARD_FIREBASE_PROJECT_ID",
+  // 그림 · 영상을 받아 오는 저장소 이름. 없으면 현황판의 그림이 전부 비어 보인다.
+  "VITE_BOARD_FIREBASE_STORAGE_BUCKET",
 ] as const;
 
 export default defineConfig(({ mode, command }) => {
@@ -26,8 +28,14 @@ export default defineConfig(({ mode, command }) => {
     throw new Error("현황판: 에뮬레이터 모드로는 빌드하지 않습니다. yarn build:board 를 쓰세요.");
   }
 
-  let emulatorConfig: false | { projectId: string; auth: string; firestore: { host: string; port: number } } =
-    false;
+  let emulatorConfig:
+    | false
+    | {
+        projectId: string;
+        auth: string;
+        firestore: { host: string; port: number };
+        storage: { host: string; port: number };
+      } = false;
 
   if (emulator) {
     const ports = JSON.parse(readFileSync(resolve(boardDir, "firebase.json"), "utf8")).emulators;
@@ -35,6 +43,7 @@ export default defineConfig(({ mode, command }) => {
       projectId: "demo-kahnco-board",
       auth: `http://${ports.auth.host}:${ports.auth.port}`,
       firestore: { host: ports.firestore.host, port: ports.firestore.port },
+      storage: { host: ports.storage.host, port: ports.storage.port },
     };
   } else {
     const env = loadEnv(mode, appDir, "VITE_BOARD_");

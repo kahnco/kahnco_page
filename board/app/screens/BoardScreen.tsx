@@ -1,81 +1,92 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { emailKey } from "../../model";
+import { currentAnswers, openQuestions, recordLines, unansweredCount, type AnswerView } from "../answers";
+import { AskBand } from "../board/AskBand";
+import { Past } from "../board/Past";
+import { Records } from "../board/Records";
+import { Reel } from "../board/Reel";
+import { Rows } from "../board/Rows";
+import { Schedule } from "../board/Schedule";
+import type { Zoomed } from "../board/Shot";
+import { Viewer } from "../board/Viewer";
 import { Header } from "../components/Header";
-import { loadBoard, reelCells, type BoardView, type ItemView } from "../data";
-import { monthDay, weekLine } from "../format";
+import {
+  loadBoard,
+  pastCells,
+  recordView,
+  reelCells,
+  sendAnswer,
+  type AnswerDraft,
+  type BoardView,
+} from "../data";
+import { auth } from "../firebase";
+import { monthDay, monthDayWeek, weekLine } from "../format";
+import { releaseMedia } from "../media";
 import { useSignOut } from "../useSignOut";
 
 interface BoardScreenProps {
-  /** 머리 줄 오른쪽에 보일 이름. */
+  /** 머리 줄 오른쪽에 보일 이름. 답에 적히는 이름이기도 하다(사람 문서의 이름). */
   who: string;
   email: string;
   /** 프로젝트가 하나뿐이면 「내 프로젝트」로 돌아가는 글자를 붙이지 않는다. */
   single: boolean;
-  /** 관리자가 「고객 화면 보기」로 들어온 경우. 화면은 고객이 보는 것과 같고, 돌아갈 곳만 관리 화면이다. */
+  /** 관리자가 「고객 화면 보기」로 들어온 경우. 화면은 고객이 보는 것과 같고, 답은 보낼 수 없다. */
   admin?: boolean;
 }
 
 type State = { step: "loading" } | { step: "none" } | { step: "failed" } | { step: "ready"; board: BoardView };
 
-function Rows({ title, items, todo }: { title: string; items: ItemView[]; todo?: boolean }) {
-  if (items.length === 0) return null;
-  return (
-    <section className={todo ? "grp rows todo" : "grp rows"}>
-      <h2>{title}</h2>
-      <ol>
-        {items.map((it) => (
-          <li className="it" key={it.id}>
-            <span className="when tnum">{it.when}</span>
-            <h3>{it.title}</h3>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-function Phone({ label, video, seconds }: { label: string; video?: boolean; seconds?: number }) {
-  return (
-    <span className="ph" role="img" aria-label={`${label} 화면 자리`}>
-      <span className="blank" />
-      {video && (
-        <span className="play" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <path d="M9 6.5v11l9-5.5z" fill="#fff" />
-          </svg>
-        </span>
-      )}
-      {video && seconds !== undefined && (
-        <span className="dur tnum" aria-hidden="true">
-          0:{String(seconds).padStart(2, "0")}
-        </span>
-      )}
-    </span>
-  );
+/** 이 탭에서 이 프로젝트를 이미 한 번 열었다는 표시. 열람 기록은 탭(세션)마다 프로젝트당 한 번만 남긴다. */
+function firstViewThisSession(uid: string, projectId: string): boolean {
+  const key = `board.viewed.${uid}.${projectId}`;
+  try {
+    if (sessionStorage.getItem(key)) return false;
+    sessionStorage.setItem(key, "1");
+    return true;
+  } catch {
+    // 저장소를 쓸 수 없는 브라우저에서는 기록을 남기지 않는다.
+    return false;
+  }
 }
 
 /**
- * 현황판. 2단계에서는 첫 화면의 뼈대만 실제 자료로 그린다.
- * 아직 없는 것(3 · 4단계): 실제 그림 · 영상, 크게 보기, 답 고르기와 보내기,
- * 일정, 정한 것 기록, 열람 기록.
+ * 현황판(시안 E). 한 문장과 주차 → 정할 것이 있으면 남색 한 줄 → 「이번에 만든 화면」
+ * → 「정해 주실 것」 → 만드는 중 · 끝난 일 · 남은 일 → 일정 → 정한 것 기록.
+ * 관리자가 「고객 화면 보기」로 들어오면 같은 화면을 읽기만 한다(답 보내기 · 열람 기록 없음).
  */
 export function BoardScreen({ who, email, single, admin }: BoardScreenProps) {
   const { projectId = "" } = useParams();
   const backTo = admin ? { to: `/admin/p/${projectId}`, label: "관리", aria: "관리 화면으로" } : undefined;
   const signOut = useSignOut();
   const [state, setState] = useState<State>({ step: "loading" });
+  // 이 화면에서 방금 보낸 답. 서버에서 읽은 답 뒤에 붙는다.
+  const [sent, setSent] = useState<AnswerView[]>([]);
+  const [zoomed, setZoomed] = useState<Zoomed | null>(null);
 
   useEffect(() => {
     let alive = true;
     setState({ step: "loading" });
+    setSent([]);
+    setZoomed(null);
     loadBoard(projectId).then(
-      (board) => alive && setState(board ? { step: "ready", board } : { step: "none" }),
+      (board) => {
+        if (!alive) return;
+        setState(board ? { step: "ready", board } : { step: "none" });
+        // 열람 기록. 고객만, 탭마다 프로젝트당 한 번. 실패해도 화면은 달라지지 않는다.
+        const uid = auth.currentUser?.uid;
+        if (board && !admin && uid && firstViewThisSession(uid, projectId)) {
+          recordView(projectId, uid).catch(() => undefined);
+        }
+      },
       () => alive && setState({ step: "failed" }),
     );
     return () => {
       alive = false;
+      // 받아 둔 그림을 놓는다(다른 프로젝트로 가거나 로그아웃할 때).
+      releaseMedia();
     };
-  }, [projectId]);
+  }, [projectId, admin]);
 
   if (state.step !== "ready") {
     return (
@@ -108,94 +119,77 @@ export function BoardScreen({ who, email, single, admin }: BoardScreenProps) {
   }
 
   const { board } = state;
-  const { project, items } = board;
+  const { project, items, media } = board;
   const done = project.state === "끝남";
-  const asks = items.filter((it) => it.kind === "ask");
-  const askOpen = done ? 0 : project.askOpen;
+  const answers = [...board.answers, ...sent];
+  const questions = done ? [] : openQuestions(items);
+  const current = currentAnswers(answers);
+  // 남색 줄의 건수: 아직 아무도 답하지 않은 질문. 프로젝트 문서의 askOpen 이 아니라 항목과 답으로 센다.
+  const waiting = done ? 0 : unansweredCount(items, answers);
   const cells = reelCells(board);
+  const myEmail = emailKey(email);
+
+  const send = async (draft: AnswerDraft) => {
+    const uid = auth.currentUser?.uid;
+    if (admin || !uid) throw new Error("답을 보낼 수 없는 계정입니다.");
+    const answer = await sendAnswer(projectId, { uid, email: myEmail, name: who }, draft, answers);
+    setSent((prev) => [...prev, answer]);
+  };
 
   return (
     <>
       <Header brand={project.title} back={!single} backTo={backTo} who={who} onSignOut={signOut} onBoard />
       <main>
-        <section className={askOpen > 0 ? "hero" : "hero quiet"}>
+        <section className={waiting > 0 ? "hero" : questions.length > 0 ? "hero answered" : "hero quiet"}>
           <h1>{done ? "끝난 프로젝트입니다" : project.headline}</h1>
           <p className="say tnum">
             {done
               ? project.deliveredAt && `${monthDay(project.deliveredAt)}에 넘겨 드렸습니다`
               : project.weeksTotal > 0 && weekLine(project.week, project.weeksTotal)}
           </p>
-          {askOpen > 0 && (
+          {waiting > 0 && (
             <a className="cta tnum" href="#ask">
-              <span>확인해 주실 것이 {askOpen}건 있습니다</span>
+              <span>확인해 주실 것이 {waiting}건 있습니다</span>
               <span className="btn">보러 가기</span>
             </a>
           )}
-          {cells.length > 0 && (
-            <>
-              <div className="reel-h">
-                <h2 id="reel-h">이번에 만든 화면</h2>
-              </div>
-              <div className="reel" role="group" aria-labelledby="reel-h">
-                <ol className="strip">
-                  {cells.map((c) => (
-                    <li className={c.pair ? "cell wide" : "cell"} key={c.id}>
-                      {c.pair ? (
-                        <figure className="pair">
-                          <div className="pair-in">
-                            <Phone label={`${c.label} 고치기 전`} />
-                            <i aria-hidden="true" />
-                            <Phone label={`${c.label} 고친 뒤`} />
-                          </div>
-                        </figure>
-                      ) : (
-                        <figure className="shot">
-                          <Phone label={c.label} video={c.video} seconds={c.seconds} />
-                        </figure>
-                      )}
-                      <h3>
-                        {c.label}
-                        {c.pair && <span className="ba">고치기 전 · 후</span>}
-                      </h3>
-                      {c.doing && <p className="st">만드는 중</p>}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </>
-          )}
+          {cells.length > 0 && <Reel cells={cells} onZoom={setZoomed} />}
         </section>
 
-        {askOpen > 0 && asks.length > 0 && (
-          <section className="askband" id="ask" aria-labelledby="ask-h">
-            <div className="askband-in">
-              <div className="left">
-                <h2 id="ask-h">정해 주실 것</h2>
-              </div>
-              <ol className="qs">
-                {asks.map((q) => (
-                  <li key={q.id}>
-                    <div className="qh">
-                      <h3>{q.title}</h3>
-                      <span className="st">답 기다리는 중</span>
-                    </div>
-                    {q.why && <p className="why">{q.why}</p>}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </section>
+        {questions.length > 0 && (
+          <AskBand
+            questions={questions}
+            media={media}
+            current={current}
+            waiting={waiting}
+            canAnswer={!admin}
+            myEmail={myEmail}
+            onSend={send}
+          />
         )}
 
         <Rows title="만드는 중" items={items.filter((it) => it.kind === "doing")} />
-        <Rows title="끝난 일" items={items.filter((it) => it.kind === "done").reverse()} />
+        <Rows title="끝난 일" items={items.filter((it) => it.kind === "done").reverse()}>
+          <Past cells={pastCells(board)} onZoom={setZoomed} />
+        </Rows>
         <Rows title="남은 일" items={items.filter((it) => it.kind === "todo")} todo />
+        {!done && <Schedule project={project} />}
+        <Records lines={recordLines(items, answers)} nothingToAsk={questions.length === 0} />
       </main>
-      <footer className="foot on-board">
-        {admin
-          ? "관리자로 보고 있습니다. 고객에게 보이는 화면과 같습니다."
-          : `${email} 로 로그인했습니다. 이 현황판은 등록된 분만 볼 수 있습니다.`}
+      <footer className="foot on-board tnum">
+        {project.updatedAt > 0 && (
+          <p>
+            마지막 갱신은 {monthDayWeek(new Date(project.updatedAt))}입니다.
+            {Object.keys(media).length > 0 && " 화면 그림을 누르면 크게 볼 수 있습니다."}
+          </p>
+        )}
+        <p>
+          {admin
+            ? "관리자로 보고 있습니다. 고객에게 보이는 화면과 같습니다."
+            : `${email} 로 로그인했습니다. 이 현황판은 등록된 분만 볼 수 있습니다.`}
+        </p>
       </footer>
+      <Viewer zoomed={zoomed} onClose={() => setZoomed(null)} />
     </>
   );
 }

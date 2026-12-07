@@ -119,6 +119,10 @@ export interface BoardProject {
   deliveredAt: Timestamp | null;
   /** 볼 수 있는 사람의 이메일 목록. 값은 언제나 emailKey 로 다듬은 것. */
   memberEmails: string[];
+  /** 「일정」의 다음 갱신 날짜 글자(「11월 24일(화)」). 없으면 그 줄을 그리지 않는다. 판 올리기가 넣는다. */
+  nextUpdate?: string;
+  /** 「일정」의 납품 예정 날짜 글자. 없으면 그 줄을 그리지 않는다. 판 올리기가 넣는다. */
+  deliveryDue?: string;
 }
 
 export type ItemKind = "done" | "doing" | "ask" | "todo";
@@ -127,6 +131,8 @@ export interface AskOption {
   label: string;
   desc: string;
   recommended: boolean;
+  /** 선택지 옆의 작은 그림(mediaId). 없어도 된다. */
+  mediaId?: string;
 }
 
 /** boardProjects/{projectId}/items/{itemId} */
@@ -140,10 +146,19 @@ export interface BoardItem {
   /** 고친 전 · 후 그림의 mediaId. */
   before?: string;
   after?: string;
-  /** 아래 셋은 kind 가 "ask" 일 때만 쓴다. */
+  /** 아래는 kind 가 "ask" 일 때만 쓴다. 전부 없어도 된다. */
   why?: string;
   options?: AskOption[];
   due?: string;
+  /** 「정한 것 기록」에 적는 짧은 이름(「받으러 오는 시간 간격」). 없으면 title. */
+  short?: string;
+  /** 메모 칸에 흐리게 보이는 예시 글. */
+  memoHint?: string;
+  /**
+   * 이미 답대로 작업을 마친 질문. 「정해 주실 것」에서 빠지고 건수에도 세지 않는다.
+   * 받은 답은 「정한 것 기록」에 그대로 남는다(답은 지우지 않는다).
+   */
+  closed?: boolean;
 }
 
 /**
@@ -177,7 +192,12 @@ export interface BoardMedia {
   caption: string;
   /** 영상일 때 길이(초). */
   seconds?: number;
+  /** 영상일 때, 누르기 전에 보여 줄 멈춘 그림의 Storage 경로. 없으면 빈 틀에 재생 표시만 보인다. */
+  poster?: string;
 }
+
+/** 답의 길이 한도. 규칙(firestore.rules)과 같은 값이다. */
+export const ANSWER_LIMITS = { choice: 200, memo: 2000, itemId: 64 } as const;
 
 export type EventType = "view" | "media";
 
