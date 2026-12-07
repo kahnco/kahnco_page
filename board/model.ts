@@ -49,6 +49,11 @@ export interface BoardPerson {
   name: string;
   /** 이 사람이 속한 고객사. 한 사람은 한 고객사에만 속한다. */
   clientId: string;
+  /**
+   * 고객사 이름(목록 화면의 「모퉁이빵집 · 2개」). 고객사 문서는 화면에서 읽지 못하므로
+   * 사람을 등록할 때 함께 적어 둔다. 없으면 화면은 이름 없이 개수만 보여 준다.
+   */
+  clientName?: string;
   /** false 로 바꾸면 그 사람의 모든 접근이 바로 끊긴다. */
   active: boolean;
   createdAt: Timestamp;
