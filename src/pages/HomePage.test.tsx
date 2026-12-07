@@ -29,6 +29,24 @@ describe("HomePage", () => {
     for (const n of ["그래서요", "사주쿠키", "Atomic Demolition", "베라페이블", "더그아웃"]) expect(text).toContain(n);
     expect(text).toContain('src="/shots/sowhat.png"');
   });
+  it("explains how work proceeds right below the way-of-work list", () => {
+    const way = text.indexOf("이렇게 일합니다");
+    const proc = text.indexOf('id="process"');
+    const rail = text.indexOf("만든 것");
+    expect(way).toBeGreaterThan(-1);
+    expect(proc).toBeGreaterThan(way);
+    expect(rail).toBeGreaterThan(proc);
+    expect(text.match(/<li class="reveal"><span class="n tnum">/g)).toHaveLength(6);
+    for (const n of ["한 일", "하는 중", "확인해 주실 것", "남은 일"]) expect(text).toContain(`<dt>${n}</dt>`);
+  });
+  it("links the example board as a plain static link and says it is invented", () => {
+    expect(text).toMatch(/<a class="lk" href="\/progress-example\/index\.html">예시 현황판 열어 보기<\/a>/);
+    expect(text).toContain("가상의 가게이며 실제 고객이 아닙니다.");
+  });
+  it("does not promise what is not decided yet", () => {
+    const sec = text.slice(text.indexOf('id="process"'), text.indexOf("만든 것"));
+    for (const w of ["화요일", "금요일", "매일", "비밀번호", "선금", "잔금", "시간 안에"]) expect(sec).not.toContain(w);
+  });
   it("has exactly one filled button and no quotes", () => {
     expect(text.match(/class="btn"/g)).toHaveLength(1);
     expect(text).not.toContain("<blockquote");

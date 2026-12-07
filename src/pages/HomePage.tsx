@@ -6,6 +6,7 @@ import Story from "../components/home/Story";
 import Layers from "../components/home/Layers";
 import Numbers from "../components/home/Numbers";
 import WayOfWork from "../components/home/WayOfWork";
+import Progress from "../components/home/Progress";
 import ProductRail from "../components/home/ProductRail";
 import LatestPosts from "../components/home/LatestPosts";
 import { useDocumentMeta } from "../lib/useDocumentMeta";
@@ -26,6 +27,7 @@ export default function HomePage() {
         <Layers />
         <Numbers />
         <WayOfWork />
+        <Progress />
         <ProductRail />
         <LatestPosts />
         <AskBand />

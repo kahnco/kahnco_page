@@ -1,9 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LIVE_COUNT, LIVE_SERVICES, SERVICES, UPCOMING_SERVICES } from "./services";
 import { PORTFOLIO, PORTFOLIO_COUNT } from "./portfolio";
-import { careerYears, STORY, WAYS, LAYERS } from "./home";
+import { careerYears, STORY, WAYS, LAYERS, STEPS, BOARD_ITEMS, BOARD_SHOTS, PROGRESS_EXAMPLE_HREF } from "./home";
 
 const all = PORTFOLIO.flatMap((g) => g.items);
 
@@ -46,5 +46,25 @@ describe("home", () => {
     expect(STORY.map((s) => s.year)).toEqual(["2021", "2024", "2026"]);
     expect(LAYERS.map((l) => l.name)).toEqual(["앱", "웹", "서버", "인프라"]);
     expect(WAYS).toHaveLength(4);
+  });
+});
+
+describe("progress board", () => {
+  const pub = join(__dirname, "../../public");
+  it("has six steps and four board items", () => {
+    expect(STEPS.map((s) => s.title)).toEqual([
+      "상담", "견적과 범위 확정", "현황판으로 진행 보기", "확인 요청에 답하기", "중간 검수", "납품과 인수인계",
+    ]);
+    expect(BOARD_ITEMS.map((b) => b.name)).toEqual(["한 일", "하는 중", "확인해 주실 것", "남은 일"]);
+  });
+  it("preview shots exist in public/", () => {
+    for (const s of Object.values(BOARD_SHOTS)) expect(existsSync(join(pub, s.src)), s.src).toBe(true);
+  });
+  it("example page is a static file that says it is invented and stays out of search", () => {
+    const html = readFileSync(join(pub, PROGRESS_EXAMPLE_HREF), "utf8");
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(html).toContain("가상의 「모퉁이빵집 예약 주문 앱」으로 꾸민 예시입니다. 실제 고객이 아니며");
+    expect(html).not.toContain("시안");
+    expect(html).not.toContain("화요일과 금요일");
   });
 });
