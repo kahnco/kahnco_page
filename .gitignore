@@ -48,3 +48,8 @@ next-env.d.ts
 
 # Firebase 에뮬레이터 로그 (yarn test:rules)
 *-debug.log
+
+# 현황판 빌드 결과와 화면 시험 산출물
+/board/dist
+/board/test-results
+/board/playwright-report

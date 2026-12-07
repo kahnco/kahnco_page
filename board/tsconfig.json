@@ -11,7 +11,17 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["model.ts", "tests", "vitest.config.ts"]
+  "include": [
+    "model.ts",
+    "tests",
+    "scripts",
+    "e2e",
+    "vitest.config.ts",
+    "vitest.unit.config.ts",
+    "playwright.config.ts",
+    "vite.config.ts"
+  ]
 }

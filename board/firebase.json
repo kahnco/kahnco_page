@@ -32,6 +32,7 @@
     "singleProjectMode": true,
     "hub": { "host": "127.0.0.1", "port": 4941 },
     "logging": { "host": "127.0.0.1", "port": 4942 },
+    "auth": { "host": "127.0.0.1", "port": 9942 },
     "firestore": { "host": "127.0.0.1", "port": 8941 },
     "storage": { "host": "127.0.0.1", "port": 9941 },
     "ui": { "enabled": false }
