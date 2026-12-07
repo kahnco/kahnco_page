@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { INVITED, NEW_PASSWORD, PEOPLE, STRANGER } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { APP_ORIGIN } from "../playwright.config.ts";
 import { passwordBox, resetLinkFor, signIn, signUp, verifyLinkFor } from "./helpers.ts";
+import { makeSheet, takeShot } from "./shot-helpers.ts";
 
 // 돌아가는 화면을 그림으로 남긴다. 평소 시험에서는 건너뛴다.
 //   BOARD_SHOTS_DIR=/어딘가 yarn test:board:e2e -g 화면 그림
@@ -16,33 +16,9 @@ test.beforeAll(async () => {
   if (dir) await seed();
 });
 
-async function shot(page: Page, name: string) {
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForLoadState("networkidle");
-  // 초점 테두리나 깜박이는 커서가 그림에 남지 않게 한다.
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.screenshot({ path: resolve(dir!, name) });
-}
-
-/** 찍어 둔 그림 몇 장을 이름표와 함께 나란히 놓는다. */
-async function sheet(browser: Browser, name: string, cells: [string, string][], w: number, h: number) {
-  const ctx = await browser.newContext({
-    viewport: { width: cells.length * (w + 20) + 20, height: h + 70 },
-    locale: "ko-KR",
-  });
-  const page = await ctx.newPage();
-  await page.setContent(
-    `<body style="margin:0;background:#e8e8ed;font:600 14px/1 -apple-system,'Apple SD Gothic Neo',sans-serif;color:#1d1d1f">
-     <div style="display:flex;gap:20px;padding:22px 20px 20px">${cells
-       .map(
-         ([label, file]) =>
-           `<figure style="margin:0"><figcaption style="margin-bottom:14px">${label}</figcaption><img width="${w}" height="${h}" style="display:block" src="data:image/png;base64,${readFileSync(resolve(dir!, file)).toString("base64")}"></figure>`,
-       )
-       .join("")}</div></body>`,
-  );
-  await page.screenshot({ path: resolve(dir!, name) });
-  await ctx.close();
-}
+const shot = (page: Page, name: string) => takeShot(page, dir!, name);
+const sheet = (browser: Browser, name: string, cells: [string, string][], w: number, h: number) =>
+  makeSheet(browser, dir!, name, cells, w, h);
 
 test("화면 그림", async ({ page, browser }) => {
   test.setTimeout(120_000);
