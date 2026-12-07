@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test.ts";
 import { patchDocument, readTarget, setEmailPrivacy } from "../scripts/emulator.ts";
 import { CLIENT_A, NEW_PASSWORD, PEOPLE, PROJECT_A1, PROJECT_A2 } from "../scripts/fixtures.ts";
 import { deactivate, register } from "../scripts/register.ts";

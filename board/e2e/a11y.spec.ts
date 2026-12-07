@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test.ts";
 import { NEW_PASSWORD, PEOPLE, PROJECT_A1, STRANGER } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { expectNoSideScroll, passwordBox, signIn, signUp, watch } from "./helpers.ts";

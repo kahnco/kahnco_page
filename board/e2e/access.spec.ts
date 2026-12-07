@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test.ts";
 import {
   CLIENT_B_MARKERS,
   NOBODY_EMAIL,
@@ -36,8 +36,13 @@ test("(가) 고객 A 의 사람은 A 의 프로젝트 둘만 본다. B 의 것�
   expect(net.responses.some((r) => r.includes(PROJECT_A1))).toBe(true);
 
   // 목록 질의는 조건 두 개를 모두 달고 나갔다.
-  const listQueries = net.requests.filter((r) => r.includes(":runQuery") && r.includes("boardProjects"));
+  const queries = net.requests.filter((r) => r.includes(":runQuery"));
+  const listQueries = queries.filter((r) => r.includes('"collectionId":"boardProjects"'));
   expect(listQueries).toHaveLength(1);
+  // 그 밖의 질의는 건수를 다시 세는 둘뿐이다: 건수가 남은 진행 중 프로젝트(A1)의 질문과 답. 끝난 프로젝트(A2)는 묻지 않는다.
+  const others = queries.filter((r) => !listQueries.includes(r));
+  expect(others.map((r) => r.split("\n")[0].split("/documents/")[1].split("?")[0]).sort()).toEqual([`boardProjects/${PROJECT_A1}:runQuery`, `boardProjects/${PROJECT_A1}:runQuery`]);
+  expect(others.map((r) => JSON.parse(r.split("\n")[1]).structuredQuery.from[0].collectionId).sort()).toEqual(["answers", "items"]);
   const body = JSON.parse(listQueries[0].split("\n")[1]);
   const filters = body.structuredQuery.where.compositeFilter.filters.map(
     (f: { fieldFilter: { field: { fieldPath: string }; op: string; value: { stringValue: string } } }) =>

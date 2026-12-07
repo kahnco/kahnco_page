@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Page, type Request } from "./test.ts";
 import {
   baseUrl,
   bucketOf,
@@ -13,7 +13,7 @@ import {
 import { ADMIN, CLIENT_B_MARKERS, PAST_ANSWERS, PEOPLE, PROJECT_A1, PROJECT_A2, PROJECT_B1 } from "../scripts/fixtures.ts";
 import { publishDir } from "../scripts/publish.ts";
 import { EXAMPLE_DIR, seed } from "../scripts/seed.ts";
-import { expectNoSideScroll, readStatus, signIn, tokenFor, watch } from "./helpers.ts";
+import { expectNoSideScroll, readStatus, signIn, tokenFor, trackRequests, waitForQuiet, watch } from "./helpers.ts";
 
 // 현황판의 내용: 그림 · 영상, 크게 보기, 답 보내기, 정한 것 기록, 열람 기록, 관리자의 읽기 전용 화면.
 // 시험마다 씨앗을 다시 넣는다(답이 쌓이면 다음 시험의 건수가 달라지므로).
@@ -26,13 +26,16 @@ const band = (page: Page) => page.locator(".cta");
 const question = (page: Page, id: string) => page.locator(`details[data-item="${id}"]`);
 const records = (page: Page) => page.locator("#log .log > li");
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ context }) => {
+  trackRequests(context);
   await seed();
 });
-test.afterEach(async ({ page }) => {
-  // 받고 있는 그림이 끝난 뒤에 다음 시험의 씨앗을 넣는다.
-  // (Storage 에뮬레이터는 받고 있는 파일이 그 사이에 바뀌거나 지워지면 멈춘다.)
-  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
+test.afterEach(async ({ context }) => {
+  // 받고 있는 그림이 끝난 뒤에 다음 시험의 씨앗을 넣는다. 씨앗은 Firestore 를 비우고 다시 채우는데,
+  // 그 사이에 그림 요청이 판정되면 Storage 규칙이 프로젝트 · 사람 문서를 찾지 못해 거절하고
+  // 에뮬레이터가 「storage.rules … Null value error」를 찍는다(거절되는 것이 맞지만, 시험과 상관없는 소음이다).
+  // waitForLoadState("networkidle") 은 처음 한 번만 기다리므로, 요청을 직접 세어 기다린다.
+  await waitForQuiet(context, 5_000);
 });
 test.afterAll(async () => {
   await seed();
@@ -534,6 +537,7 @@ test("(토) 열람 기록은 탭마다 프로젝트당 한 번만 남는다. 남
 
   // 새 탭(새 세션)에서는 한 번 더. 이번에는 기록을 남기는 요청이 실패하게 한다.
   const other = await browser.newContext();
+  trackRequests(other);
   const p2 = await other.newPage();
   let blocked = 0;
   await p2.route("**/*:commit*", async (route) => {
@@ -552,6 +556,7 @@ test("(토) 열람 기록은 탭마다 프로젝트당 한 번만 남는다. 남
   expect(pageErrors).toEqual([]);
   expect(await events()).toHaveLength(1);
   await p2.waitForLoadState("networkidle");
+  await waitForQuiet(other, 5_000);
   await other.close();
 });
 
@@ -711,6 +716,51 @@ test("(교) 판을 다시 올려도 답은 그대로다. 목록의 「확인해 
   await expect(records(page)).toHaveCount(4);
   await expect(records(page).first()).toContainText("30분 간격");
   await expect(page.locator(".reel img").first()).toBeVisible();
+});
+
+test("(규) 답하면 목록의 건수도 바로 준다: 판을 다시 올리지 않아도, 새로 고쳐도. 다시 세는 것은 건수가 남은 진행 중 프로젝트뿐이다", async ({ page }) => {
+  const net = watch(page);
+  // 처음 목록: 판을 올릴 때의 값 그대로 2건.
+  await signIn(page, PEOPLE.seojin);
+  await expect(page.locator("ol.list > li").first()).toContainText("확인해 주실 것 2건");
+  await net.settle();
+  // 다시 세려고 읽은 것은 건수가 남은 진행 중 프로젝트(A1)의 질문과 답뿐이다. 끝난 프로젝트(A2)는 읽지 않는다.
+  const recount = () => net.requests.filter((r) => r.includes(":runQuery") && (r.includes('"collectionId":"items"') || r.includes('"collectionId":"answers"')));
+  expect(recount()).toHaveLength(2);
+  for (const r of recount()) expect(r).toContain(PROJECT_A1);
+  expect(recount().some((r) => r.includes('"collectionId":"items"') && r.includes('"stringValue":"ask"'))).toBe(true);
+  expect(net.requests.filter((r) => r.includes(PROJECT_A2) && !r.includes(":runQuery"))).toEqual([]);
+
+  // 현황판에서 하나 답하고 「내 프로젝트」로 돌아오면 바로 1건이다. 돌아올 때 서버에 더 묻지 않는다.
+  await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
+  await expect(band(page)).toContainText("2건");
+  await question(page, "ask-slot").getByRole("radio", { name: /30분 간격/ }).check();
+  await question(page, "ask-slot").getByRole("button", { name: "보내기" }).click();
+  await expect(band(page)).toContainText("1건");
+  await net.settle();
+  const asked = net.requests.length;
+  await page.getByRole("link", { name: "내 프로젝트" }).click();
+  await expect(h1(page)).toHaveText("맡기신 프로젝트입니다");
+  await expect(page.locator("ol.list > li").first()).toContainText("확인해 주실 것 1건");
+  await expect(page.locator("ol.list > li").first()).not.toContainText("2건");
+  expect(net.requests.slice(asked).filter((r) => r.includes(`:${target.firestore.port}/`))).toEqual([]);
+
+  // 판을 다시 올리지 않았으므로 프로젝트 문서의 값은 아직 2다. 새로 고쳐도 목록은 답을 세어 1건을 보인다.
+  expect((await getDocumentFields(target, A1))!.askOpen).toEqual({ integerValue: "2" });
+  await page.goto("/");
+  await expect(page.locator("ol.list > li").first()).toContainText("확인해 주실 것 1건");
+
+  // 나머지 하나도 답하면 목록에서 건수가 사라진다(새로 고친 뒤에도).
+  await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
+  await question(page, "ask-soldout").getByRole("radio").first().check();
+  await question(page, "ask-soldout").getByRole("button", { name: "보내기" }).click();
+  await expect(band(page)).toHaveCount(0);
+  await page.getByRole("link", { name: "내 프로젝트" }).click();
+  await expect(page.locator("ol.list > li").first()).not.toContainText("확인해 주실 것");
+  await page.goto("/");
+  await expect(h1(page)).toHaveText("맡기신 프로젝트입니다");
+  await expect(page.locator("ol.list > li").first()).not.toContainText("확인해 주실 것");
+  expect(net.errors).toEqual([]);
 });
 
 test("(구) 정할 것이 없는 판: 남색 줄도 「정해 주실 것」도 없다. 끝난 프로젝트에는 일정도 없다", async ({ page }) => {
