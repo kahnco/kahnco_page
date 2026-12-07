@@ -8,7 +8,7 @@ import {
   PROJECT_B1,
   STRANGER,
 } from "../scripts/fixtures.ts";
-import { ALL_PROJECT_MARKERS, signIn, watch } from "./helpers.ts";
+import { ALL_PROJECT_MARKERS, passwordBox, signIn, watch } from "./helpers.ts";
 
 test("(가) 고객 A 의 사람은 A 의 프로젝트 둘만 본다. B 의 것은 화면에도 응답에도 없다", async ({ page }) => {
   const net = watch(page);
@@ -44,7 +44,7 @@ test("(가) 고객 A 의 사람은 A 의 프로젝트 둘만 본다. B 의 것�
       `${f.fieldFilter.field.fieldPath} ${f.fieldFilter.op} ${f.fieldFilter.value.stringValue}`,
   );
   expect(filters.sort()).toEqual(
-    [`clientId EQUAL ${PEOPLE.seojin.clientId}`, `memberUids ARRAY_CONTAINS ${PEOPLE.seojin.uid}`].sort(),
+    [`clientId EQUAL ${PEOPLE.seojin.clientId}`, `memberEmails ARRAY_CONTAINS ${PEOPLE.seojin.email}`].sort(),
   );
 
   expect(net.errors).toEqual([]);
@@ -109,22 +109,22 @@ test("(다) 틀린 비밀번호와 없는 이메일은 똑같은 한 문장을 �
     const alert = page.getByRole("alert");
     await expect(alert).toBeVisible();
     seen.push(await page.locator("main").innerText());
-    await expect(page.getByLabel("비밀번호")).toHaveValue("");
+    await expect(passwordBox(page)).toHaveValue("");
   }
-  expect(seen[0]).toContain("이메일 또는 비밀번호가 맞지 않습니다.");
+  expect(seen[0]).toContain("이메일 또는 비밀번호가 올바르지 않습니다.");
   expect(seen[1]).toBe(seen[0]);
   expect(seen[2]).toBe(seen[0]);
 });
 
 for (const [label, who] of [
-  ["(다-2) 계정은 있지만 등록되지 않은 사람", STRANGER],
+  ["(다-2) 가입하고 인증도 마쳤지만 등록되지 않은 사람", STRANGER],
   ["(라) 등록은 됐지만 꺼 둔 사람", PEOPLE.former],
 ] as const) {
-  test(`${label}은 「등록되지 않은 이메일입니다」만 보고 프로젝트 자료는 하나도 받지 못한다`, async ({ page }) => {
+  test(`${label}은 「연결된 프로젝트가 없습니다」만 보고 프로젝트 자료는 하나도 받지 못한다`, async ({ page }) => {
     const net = watch(page);
     await signIn(page, who);
 
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("등록되지 않은 이메일입니다");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("연결된 프로젝트가 없습니다");
     await expect(page.locator("main")).toContainText(who.email);
     await net.expectNowhere(ALL_PROJECT_MARKERS);
     // 목록을 묻지도 않는다.
@@ -132,11 +132,13 @@ for (const [label, who] of [
 
     // 주소로 직접 가도 같다.
     await page.goto(`/p/${PROJECT_A1}`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("등록되지 않은 이메일입니다");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("연결된 프로젝트가 없습니다");
     await net.expectNowhere(ALL_PROJECT_MARKERS.filter((m) => m !== PROJECT_A1));
 
-    await page.getByRole("button", { name: "다른 이메일로 로그인" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("현황판에 로그인합니다");
+    // 화면에 있는 것은 안내 한 줄과 로그아웃뿐이다.
+    await expect(page.locator("main")).toContainText("프로젝트를 시작할 때 알려 주신 이메일로 가입하셨는지 확인해 주세요.");
+    await page.locator("main").getByRole("button", { name: "로그아웃" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("로그인");
   });
 }
 
@@ -146,13 +148,13 @@ test("(마) 로그아웃하면 로그인 화면으로 돌아가고, 뒤로 가�
   await expect(page).toHaveURL(`/p/${PROJECT_A1}`);
 
   await page.getByRole("button", { name: "로그아웃" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("현황판에 로그인합니다");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("로그인");
   await expect(page.getByText("로그아웃했습니다.")).toBeVisible();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/login");
 
   const projectWords = ["모퉁이빵집", "예약 시간을 고르는", "확인해 주실 것", "윤서진"];
   const expectNothing = async () => {
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("현황판에 로그인합니다");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("로그인");
     const text = await page.locator("body").innerText();
     for (const w of projectWords) expect(text).not.toContain(w);
   };
