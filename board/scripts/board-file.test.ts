@@ -1,0 +1,132 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { parseBoardFile, validateBoardFile } from "./board-file.ts";
+import { PROJECTS, PROJECT_A1 } from "./fixtures.ts";
+import { EXAMPLE_DIR } from "./seed.ts";
+
+const base = () => ({
+  projectId: "pjMotungiOrderApp001",
+  headline: "지금은 예약 화면을 만들고 있습니다",
+  week: 2,
+  weeksTotal: 6,
+  done: [{ id: "done-a", title: "메뉴 화면", when: "11월 10일", media: ["m-a"] }],
+  ask: [
+    {
+      id: "ask-a",
+      title: "어떻게 할까요?",
+      options: [
+        { label: "가", desc: "설명", recommended: true },
+        { label: "나", desc: "설명" },
+      ],
+    },
+  ],
+  media: { "m-a": { file: "a.png", caption: "메뉴" }, "m-v": { file: "v.webm", seconds: 12, w: 400, h: 840, poster: "a.png" } },
+});
+
+/** 틀린 곳의 문장들. 통과하면 빈 목록. */
+function errorsOf(input: unknown): string[] {
+  const r = validateBoardFile(input);
+  return r.ok ? [] : r.errors;
+}
+
+describe("판 파일(board.json) 확인", () => {
+  it("바른 파일은 통과하고, 항목의 순서는 끝난 일 → 하는 중 → 확인해 주실 것 → 남은 일로 1부터 매겨진다", () => {
+    const r = validateBoardFile({ ...base(), todo: [{ id: "todo-a", title: "결제", when: "4주차" }], doing: [{ id: "doing-a", title: "예약", when: "2주차" }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.board.items.map((it) => [it.id, it.kind, it.order])).toEqual([
+      ["done-a", "done", 1],
+      ["doing-a", "doing", 2],
+      ["ask-a", "ask", 3],
+      ["todo-a", "todo", 4],
+    ]);
+    expect(r.board.items[0].mediaIds).toEqual(["m-a"]);
+    expect(r.board.items[2].options).toEqual([
+      { label: "가", desc: "설명", recommended: true },
+      { label: "나", desc: "설명", recommended: false },
+    ]);
+    expect(r.board.media.map((m) => [m.id, m.kind])).toEqual([
+      ["m-a", "image"],
+      ["m-v", "video"],
+    ]);
+  });
+
+  it("일정은 없어도 되고, 있으면 그대로 실린다", () => {
+    const without = validateBoardFile(base());
+    expect(without.ok && without.board.nextUpdate).toBeUndefined();
+    const withIt = validateBoardFile({ ...base(), schedule: { nextUpdate: "11월 24일(화)", delivery: "12월 11일(금)" } });
+    expect(withIt.ok && [withIt.board.nextUpdate, withIt.board.deliveryDue]).toEqual(["11월 24일(화)", "12월 11일(금)"]);
+  });
+
+  it("JSON 문법이 틀리면 한국어로 알려 준다", () => {
+    const r = parseBoardFile('{ "headline": "쉼표가 남음", }');
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.errors[0]).toMatch(/JSON 문법이 틀렸습니다/);
+  });
+
+  it.each([
+    ["맨 바깥이 목록", [], /맨 바깥은/],
+    ["프로젝트 번호 없음", { ...base(), projectId: undefined }, /projectId: 값이 없습니다/],
+    ["프로젝트 번호가 20자가 아님", { ...base(), projectId: "short" }, /영문 · 숫자 20자/],
+    ["지금 상태 문장이 빔", { ...base(), headline: "  " }, /headline: 비어 있습니다/],
+    ["지금 상태 문장이 너무 김", { ...base(), headline: "가".repeat(201) }, /headline: 너무 깁니다\(201자\)/],
+    ["주차가 정수가 아님", { ...base(), week: 2.5 }, /week: 0에서 520 사이의 정수/],
+    ["주차가 전체보다 큼", { ...base(), week: 7 }, /전체 주 수\(6\)보다 큽니다/],
+    ["모르는 이름(오타)", { ...base(), headlin: "오타" }, /headlin: 알 수 없는 이름입니다/],
+    ["항목이 목록이 아님", { ...base(), done: {} }, /「끝난 일」는 \[ \] 로 감싼 목록/],
+    ["항목 이름에 대문자", { ...base(), done: [{ id: "Done-A", title: "가", when: "나" }] }, /영문 소문자 · 숫자 · 붙임표/],
+    ["항목 이름이 두 번", { ...base(), todo: [{ id: "done-a", title: "가", when: "나" }] }, /「done-a」가 두 번 나옵니다/],
+    ["항목 글이 없음", { ...base(), done: [{ id: "done-a", when: "나" }] }, /done\[0\]\.title: 값이 없습니다/],
+    ["없는 그림을 가리킴", { ...base(), done: [{ id: "done-a", title: "가", when: "나", media: ["m-none"] }] }, /media 목록에 「m-none」가 없습니다/],
+    ["고치기 전만 있음", { ...base(), done: [{ id: "done-a", title: "가", when: "나", before: "m-a" }] }, /둘 다 적거나 둘 다 적지 않습니다/],
+    ["고치기 전 · 후에 영상", { ...base(), done: [{ id: "done-a", title: "가", when: "나", before: "m-v", after: "m-a" }] }, /「m-v」는 영상입니다/],
+    ["추천이 둘", { ...base(), ask: [{ id: "ask-a", title: "가", options: [{ label: "1", recommended: true }, { label: "2", recommended: true }] }] }, /추천은 한 선택지에만/],
+    ["선택지 이름이 두 번", { ...base(), ask: [{ id: "ask-a", title: "가", options: [{ label: "1" }, { label: "1" }] }] }, /「1」가 두 번 나옵니다/],
+    ["선택지 이름이 답의 한도(200자)를 넘음", { ...base(), ask: [{ id: "ask-a", title: "가", options: [{ label: "가".repeat(201) }] }] }, /label: 너무 깁니다/],
+    ["선택지가 7개", { ...base(), ask: [{ id: "ask-a", title: "가", options: Array.from({ length: 7 }, (_, i) => ({ label: `${i}` })) }] }, /6개까지/],
+    ["closed 가 글자", { ...base(), ask: [{ id: "ask-a", title: "가", closed: "yes" }] }, /closed: true 또는 false/],
+    ["받지 않는 파일 종류", { ...base(), media: { "m-a": { file: "a.svg" } } }, /받지 않는 파일 종류입니다\(a\.svg\)/],
+    ["폴더 경로가 든 파일 이름", { ...base(), media: { "m-a": { file: "../secret.png" } } }, /폴더 경로는 쓸 수 없습니다/],
+    ["영상에 길이가 없음", { ...base(), media: { "m-a": { file: "a.png" }, "m-v": { file: "v.mp4", w: 1, h: 1 } } }, /m-v\.seconds: 값이 없습니다/],
+    ["그림에 길이를 적음", { ...base(), media: { "m-a": { file: "a.png", seconds: 3 } } }, /영상에만 적는 값입니다/],
+    ["멈춘 그림이 영상 파일", { ...base(), media: { "m-a": { file: "a.png" }, "m-v": { file: "v.webm", seconds: 1, w: 1, h: 1, poster: "p.webm" } } }, /멈춘 그림은 media 폴더 안의 png · jpg · webp/],
+  ])("%s → 무엇이 틀렸는지 알려 주고 통과시키지 않는다", (_name, input, message) => {
+    const errors = errorsOf(input);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.join("\n")).toMatch(message);
+  });
+
+  it("틀린 곳이 여럿이면 전부 모아 알려 준다", () => {
+    const errors = errorsOf({ ...base(), headline: "", week: -1, done: [{ id: "X", title: "", when: "" }] });
+    expect(errors.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("예시 폴더", () => {
+  const example = parseBoardFile(readFileSync(resolve(EXAMPLE_DIR, "board.json"), "utf8"));
+
+  it("예시 판 파일은 확인을 통과한다", () => {
+    expect(example.ok ? [] : example.errors).toEqual([]);
+  });
+
+  it("씨앗 자료(fixtures)의 같은 프로젝트와 어긋나지 않는다: 번호 · 문장 · 주차 · 항목의 이름과 글", () => {
+    if (!example.ok) throw new Error("예시가 통과하지 못했다");
+    const fixture = PROJECTS.find((p) => p.id === PROJECT_A1)!;
+    expect(example.board.projectId).toBe(fixture.id);
+    expect(example.board.headline).toBe(fixture.headline);
+    expect([example.board.week, example.board.weeksTotal]).toEqual([fixture.week, fixture.weeksTotal]);
+    const byId = new Map(example.board.items.map((it) => [it.id, it]));
+    for (const it of fixture.items) {
+      expect(byId.get(it.id)?.title, it.id).toBe(it.title);
+      expect(byId.get(it.id)?.kind, it.id).toBe(it.kind);
+    }
+    // 답을 기다리는 질문 수가 씨앗의 askOpen 과 같다.
+    expect(example.board.items.filter((it) => it.kind === "ask" && !it.closed)).toHaveLength(fixture.askOpen);
+  });
+
+  it("예시에는 실제 주소가 없다: 이메일 · 웹 주소가 들어 있지 않다", () => {
+    const text = readFileSync(resolve(EXAMPLE_DIR, "board.json"), "utf8");
+    expect(text).not.toMatch(/@|https?:\/\//);
+  });
+});
