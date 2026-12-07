@@ -1,14 +1,17 @@
 rules_version = '2';
 
 // 고객 현황판의 그림 · 영상 규칙.
-// 허용하는 것은 「그 프로젝트를 볼 수 있는 사람이 파일 하나를 받는 것」 하나뿐이다.
+// 허용하는 것은 「그 프로젝트를 볼 수 있는 사람(또는 관리자)이 파일 하나를 받는 것」 하나뿐이다.
 // 폴더 목록 보기, 올리기, 고치기, 지우기는 화면 쪽에서 전부 거절된다(관리자 권한만 쓴다).
 service firebase.storage {
   match /b/{bucket}/o {
 
     // Storage 규칙은 한 번 판정에 Firestore 문서를 2개까지, 기본 DB 에서만 읽을 수 있다.
-    // 여기서 읽는 것은 프로젝트 문서 1개와 로그인한 사람의 문서(번호 = 이메일) 1개, 정확히 2개다.
-    // 문서를 더 읽는 조건을 덧붙이면 한도를 넘어 전부 거절되므로 덧붙이지 않는다.
+    // 어느 길로 가든 읽는 문서는 정확히 2개다:
+    //   이메일이 프로젝트의 목록에 있으면  → 프로젝트 문서 + 내 사람 문서
+    //   목록에 없으면                      → 프로젝트 문서 + 관리자 명단의 내 자리
+    // 「멤버이거나 관리자」를 || 로 이으면 멤버가 아닌 사람에게서 3개를 읽게 되어 한도를 넘는다.
+    // 그래서 갈림(? :)으로 한쪽만 읽는다. 문서를 더 읽는 조건을 덧붙이면 한도를 넘어 전부 거절되므로 덧붙이지 않는다.
     // 이메일 인증을 마친 계정인가(firestore.rules 와 같은 뜻).
     function verified() {
       return request.auth != null
@@ -17,13 +20,23 @@ service firebase.storage {
         && request.auth.token.email.size() > 0;
     }
 
+    // 목록에 든 사람: 켜져 있고 프로젝트와 같은 고객사여야 한다.
+    function activePersonOf(email, clientId) {
+      let me = firestore.get(/databases/(default)/documents/boardPeople/$(email)).data;
+      return me.active == true && me.clientId == clientId;
+    }
+
+    // 관리자: boardAdmins 에 그 이메일의 문서가 있다(firestore.rules 의 isAdmin 과 같은 뜻).
+    function adminEmail(email) {
+      return firestore.exists(/databases/(default)/documents/boardAdmins/$(email));
+    }
+
     function canSee(pid) {
       let email = request.auth.token.email.lower();
       let project = firestore.get(/databases/(default)/documents/boardProjects/$(pid)).data;
-      let me = firestore.get(/databases/(default)/documents/boardPeople/$(email)).data;
       return email in project.memberEmails
-        && me.active == true
-        && me.clientId == project.clientId;
+        ? activePersonOf(email, project.clientId)
+        : adminEmail(email);
     }
 
     match /boardProjects/{pid}/media/{fileName} {

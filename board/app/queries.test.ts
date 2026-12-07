@@ -1,7 +1,13 @@
 import { getFirestore } from "firebase/firestore/lite";
 import { initializeApp } from "firebase/app";
 import { describe, expect, it } from "vitest";
-import { projectListConstraints, projectListQuery } from "./queries";
+import {
+  clientScopeConstraint,
+  peopleOfClientQuery,
+  projectListConstraints,
+  projectListQuery,
+  projectsOfClientQuery,
+} from "./queries";
 
 describe("내 프로젝트 목록 질의", () => {
   it("언제나 조건 두 개를 단다: memberEmails 에 내 이메일, clientId 가 내 고객사", () => {
@@ -59,6 +65,19 @@ describe("내 프로젝트 목록 질의", () => {
     it("값이 비면 질의 객체도 만들어지지 않는다", () => {
       expect(() => projectListQuery(db, "a@example.com", "")).toThrow();
       expect(() => projectListQuery(db, "", "client-1")).toThrow();
+    });
+
+    it("관리 화면의 질의는 고객사 조건 하나를 달고 그 컬렉션만 묻는다", () => {
+      const people = filtersOf(peopleOfClientQuery(db, "client-1"));
+      expect(people).toEqual({ path: "boardPeople", collectionGroup: null, filters: ["clientId == client-1"] });
+      const projects = filtersOf(projectsOfClientQuery(db, "client-1"));
+      expect(projects).toEqual({ path: "boardProjects", collectionGroup: null, filters: ["clientId == client-1"] });
+    });
+
+    it.each(["", "  ", undefined as unknown as string])("관리 화면의 질의도 고객사 번호가 비면(%j) 만들어지지 않는다", (clientId) => {
+      expect(() => clientScopeConstraint(clientId)).toThrow(/관리 질의/);
+      expect(() => peopleOfClientQuery(db, clientId)).toThrow(/관리 질의/);
+      expect(() => projectsOfClientQuery(db, clientId)).toThrow(/관리 질의/);
     });
   });
 });

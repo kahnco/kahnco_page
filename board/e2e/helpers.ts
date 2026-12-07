@@ -172,6 +172,32 @@ export async function expectTokenGetsNothing(idToken: string, askAs: { email: st
   expect(await listProjects(idToken, askAs.email, askAs.clientId)).toBeNull();
 }
 
+/**
+ * 그 로그인 표로 프로젝트의 memberEmails 를 통째로 바꿔 달라고 서버에 직접 요청한다. 응답 상태(200 · 403).
+ * 화면을 거치지 않으므로, 막는 것이 화면이 아니라 규칙인지 볼 수 있다.
+ */
+export async function writeMembers(idToken: string, projectId: string, emails: string[]): Promise<number> {
+  const res = await fetch(`${DOCS}/boardProjects/${projectId}?updateMask.fieldPaths=memberEmails&currentDocument.exists=true`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fields: { memberEmails: { arrayValue: { values: emails.map((e) => ({ stringValue: e })) } } },
+    }),
+  });
+  return res.status;
+}
+
+/** 화면이 관리 자료를 물은 요청들: 고객사, 사람 목록, 조건 하나짜리 프로젝트 목록, 남의 관리자 자리. */
+export function adminDataRequests(net: { requests: string[] }, ownEmail: string): string[] {
+  return firestoreRequests(net).filter((r) => {
+    if (r.includes("boardClients")) return true;
+    if (r.includes("boardAdmins") && !r.includes(`boardAdmins/${ownEmail}`)) return true;
+    if (r.includes(":runQuery") && r.includes('"collectionId":"boardPeople"')) return true;
+    if (r.includes(":runQuery") && r.includes('"collectionId":"boardProjects"') && !r.includes("ARRAY_CONTAINS")) return true;
+    return false;
+  });
+}
+
 /** 화면이 Firestore 에 보낸 요청들. */
 export function firestoreRequests(net: { requests: string[] }): string[] {
   return net.requests.filter((r) => r.includes(`:${target.firestore.port}/`));

@@ -37,3 +37,29 @@ export function projectListQuery(db: Firestore, email: string, clientId: string)
     ...constraints.map((c) => where(c.field, c.op, c.value)),
   );
 }
+
+/**
+ * 관리 화면의 「이 고객사의 사람들」 · 「이 고객사의 프로젝트들」 질의의 조건.
+ * 관리자만 통과하는 질의다(규칙). 고객사 번호가 비면 조건 없는 목록이 되므로 질의를 만들지 않고 멈춘다.
+ */
+export function clientScopeConstraint(clientId: string): ListConstraint {
+  if (typeof clientId !== "string" || clientId.trim() === "") {
+    throw new Error("관리 질의: 고객사 번호가 없습니다.");
+  }
+  return { field: "clientId", op: "==", value: clientId };
+}
+
+function clientScoped(db: Firestore, name: string, clientId: string): Query {
+  const c = clientScopeConstraint(clientId);
+  return query(collection(db, name), where(c.field, c.op, c.value));
+}
+
+/** 그 고객사에 등록된 사람들. */
+export function peopleOfClientQuery(db: Firestore, clientId: string): Query {
+  return clientScoped(db, COLLECTIONS.people, clientId);
+}
+
+/** 그 고객사의 프로젝트들. */
+export function projectsOfClientQuery(db: Firestore, clientId: string): Query {
+  return clientScoped(db, COLLECTIONS.projects, clientId);
+}

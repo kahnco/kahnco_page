@@ -1,5 +1,6 @@
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useCallback, useEffect, useState } from "react";
+import { loadIsAdmin } from "./admin/data";
 import { loadPerson, loadProjects, type PersonView, type ProjectView } from "./data";
 import { auth } from "./firebase";
 import { sortProjects } from "./format";
@@ -12,6 +13,8 @@ export type Session =
   /** 인증은 마쳤지만 등록되지 않았거나, 꺼 둔 사람이거나, 열린 프로젝트가 없다. */
   | { status: "noProjects"; email: string }
   | { status: "failed" }
+  /** 관리자 명단에 있는 이메일의, 인증을 마친 계정. 관리 화면으로 간다. */
+  | { status: "admin"; email: string }
   | { status: "ready"; person: PersonView; email: string; projects: ProjectView[] };
 
 /**
@@ -34,6 +37,8 @@ async function resolve(user: User): Promise<Session> {
   const email = user.email ?? "";
   try {
     if (!(await verifiedToken(user))) return { status: "unverified", email };
+    // 관리자인지는 자기 이메일의 자리 하나만 물어서 안다. 관리자가 아니면 빈 답이 오고, 관리 자료는 묻지 않는다.
+    if (await loadIsAdmin(email)) return { status: "admin", email };
     const person = await loadPerson(email);
     if (!person) return { status: "noProjects", email };
     const projects = sortProjects(await loadProjects(person));
@@ -44,7 +49,7 @@ async function resolve(user: User): Promise<Session> {
   }
 }
 
-/** 로그인 상태 → 이메일 인증 → 내 사람 문서 → 내 프로젝트 목록. */
+/** 로그인 상태 → 이메일 인증 → 관리자인가 → 내 사람 문서 → 내 프로젝트 목록. */
 export function useSession(): { session: Session; retry: () => void } {
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);

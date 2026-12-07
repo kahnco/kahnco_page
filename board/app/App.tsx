@@ -1,5 +1,8 @@
 import { sendEmailVerification } from "firebase/auth";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { AdminClientScreen } from "./admin/AdminClientScreen";
+import { AdminClientsScreen } from "./admin/AdminClientsScreen";
+import { AdminProjectScreen } from "./admin/AdminProjectScreen";
 import { resetRequestOutcome } from "./authErrors";
 import { auth } from "./firebase";
 import { BoardScreen } from "./screens/BoardScreen";
@@ -37,6 +40,7 @@ async function resendVerification(): Promise<boolean> {
  *   /reset?mode=verifyEmail&oobCode=…     인증 메일의 링크
  *   /            내 프로젝트(하나뿐이면 바로 현황판)
  *   /p/{번호}    현황판
+ *   /admin, /admin/c/{고객사 번호}, /admin/p/{프로젝트 번호}   관리 (관리자만. 다른 사람에게는 없는 주소다)
  * 무엇을 보여 줄지는 주소가 아니라 로그인 상태가 정한다.
  */
 export function App() {
@@ -67,6 +71,18 @@ export function App() {
       return <NoProjectsScreen email={session.email} />;
     case "failed":
       return <FailedScreen onRetry={retry} />;
+    case "admin": {
+      const { email } = session;
+      return (
+        <Routes>
+          <Route path="/admin" element={<AdminClientsScreen email={email} onRetry={retry} />} />
+          <Route path="/admin/c/:clientId" element={<AdminClientScreen email={email} onRetry={retry} />} />
+          <Route path="/admin/p/:projectId" element={<AdminProjectScreen email={email} onRetry={retry} />} />
+          <Route path="/p/:projectId" element={<BoardScreen who="관리자" email={email} single admin />} />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
+        </Routes>
+      );
+    }
     case "ready": {
       const { person, email, projects } = session;
       return (
@@ -83,7 +99,7 @@ export function App() {
           />
           <Route
             path="/p/:projectId"
-            element={<BoardScreen person={person} email={email} single={projects.length === 1} />}
+            element={<BoardScreen who={person.name} email={email} single={projects.length === 1} />}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

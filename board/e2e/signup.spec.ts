@@ -198,9 +198,13 @@ test("(카) 등록되지 않은 이메일로 가입하고 인증까지 마쳐도
     `프로젝트를 시작할 때 알려 주신 이메일로 가입하셨는지 확인해 주세요. 지금 로그인한 이메일은 ${who.email}`,
   );
   await net.expectNowhere(ALL_PROJECT_MARKERS);
-  // 목록은 묻지도 않았다. 물은 것은 자기 이메일의 사람 문서 하나뿐이다.
+  // 목록은 묻지도 않았다. 물은 것은 자기 이메일의 자리 둘뿐이다: 관리자 명단의 자기 자리(비어 있다)와 자기 사람 문서.
   expect(net.requests.filter((r) => r.includes(":runQuery"))).toHaveLength(0);
-  expect(firestoreRequests(net).every((r) => r.includes(`boardPeople/${who.email}`))).toBe(true);
+  expect(
+    firestoreRequests(net).every(
+      (r) => r.includes(`boardPeople/${who.email}`) || r.includes(`boardAdmins/${who.email}`),
+    ),
+  ).toBe(true);
 
   await other.goto(`/p/${PROJECT_A1}`);
   await expect(other.getByRole("heading", { level: 1 })).toHaveText("연결된 프로젝트가 없습니다");
