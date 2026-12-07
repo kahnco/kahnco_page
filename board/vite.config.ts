@@ -46,12 +46,14 @@ export default defineConfig(({ mode, command }) => {
       storage: { host: ports.storage.host, port: ports.storage.port },
     };
   } else {
-    const env = loadEnv(mode, appDir, "VITE_BOARD_");
+    // 웹 설정값은 board/.env.production.local 에서 읽는다(커밋되지 않는다). 셸의 환경 변수가 있으면 그것이 이긴다.
+    const env = loadEnv(mode, boardDir, "VITE_BOARD_");
     const missing = REQUIRED.filter((k) => !env[k]);
     if (missing.length) {
       throw new Error(
         `현황판: Firebase 웹 설정이 없습니다(${missing.join(", ")}). ` +
-          "board/README.md 의 「빌드」를 보세요. 에뮬레이터로 띄우려면 yarn dev:board.",
+          "board/.env.production.example 을 board/.env.production.local 로 베껴 값을 채우세요(board/README.md 의 「빌드」). " +
+          "에뮬레이터로 띄우려면 yarn dev:board.",
       );
     }
     if (/^demo-/.test(env.VITE_BOARD_FIREBASE_PROJECT_ID)) {
@@ -61,7 +63,7 @@ export default defineConfig(({ mode, command }) => {
 
   return {
     root: appDir,
-    envDir: appDir,
+    envDir: boardDir,
     envPrefix: "VITE_BOARD_",
     base: "/",
     plugins: [react()],
