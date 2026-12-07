@@ -66,6 +66,9 @@ export const INVITED = {
   clientId: CLIENT_A,
 } as const;
 
+/** 관리자. boardAdmins 에 이 이메일의 문서가 있다. 고객 명단(boardPeople)에는 없다. */
+export const ADMIN = { uid: "uid-admin", email: "admin@studio.example" };
+
 export const PROJECT_A1 = "projA1aaaaaaaaaaaaaa";
 export const PROJECT_A2 = "projA2aaaaaaaaaaaaaa";
 export const PROJECT_B1 = "projB1bbbbbbbbbbbbbb";
@@ -167,6 +170,8 @@ export async function seedFirestore(env: RulesTestEnvironment) {
       active: true,
       createdAt: now,
     });
+
+    await setDoc(doc(db, COLLECTIONS.admins, ADMIN.email), { email: ADMIN.email, createdAt: now });
 
     // 사람 문서의 번호는 이메일이다. 계정의 고유 번호는 어디에도 적지 않는다.
     for (const p of [...Object.values(PEOPLE), INVITED]) {

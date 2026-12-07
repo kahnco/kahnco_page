@@ -9,6 +9,8 @@ export const COLLECTIONS = {
   clients: "boardClients",
   people: "boardPeople",
   projects: "boardProjects",
+  /** 관리자 명단. 문서가 있으면 그 이메일이 관리자다. 화면 쪽에서는 아무도 쓰지 못한다. */
+  admins: "boardAdmins",
 } as const;
 
 /** 프로젝트 문서 아래 컬렉션 이름. */
@@ -50,7 +52,29 @@ export const projectPath = (projectId: string) =>
 export const mediaFilePath = (projectId: string, fileName: string) =>
   `${COLLECTIONS.projects}/${projectId}/media/${fileName}`;
 
-/** boardClients/{clientId} — 고객사. 화면 쪽에서는 읽지 못한다. */
+/**
+ * boardAdmins/{emailKey} — 관리자. 문서가 있으면 그 이메일(인증을 마친 계정)이 관리자다.
+ * 누가 관리자인지는 코드가 아니라 이 자료가 정한다. 화면 쪽에서는 관리자 자신도 쓰지 못하고,
+ * 관리자 권한(서버 스크립트)으로만 넣고 뺀다. 문서를 지우면 다음 요청부터 관리자 권한이 사라진다.
+ */
+export interface BoardAdmin {
+  /** 문서 번호와 같은 값(emailKey). */
+  email: string;
+  createdAt: Timestamp;
+}
+
+/** 관리 화면에서 받는 글자의 길이 한도. 규칙(firestore.rules)과 같은 값이다. */
+export const LIMITS = {
+  clientName: 60,
+  personName: 60,
+  projectTitle: 80,
+  email: 200,
+} as const;
+
+/** 관리 화면에서 새로 만든 프로젝트의 첫 「지금 상태」 문장. 규칙은 200자까지의 글자면 받는다. */
+export const NEW_PROJECT_HEADLINE = "프로젝트를 준비하고 있습니다";
+
+/** boardClients/{clientId} — 고객사. 관리자만 읽고 만든다. 고객은 읽지 못한다. */
 export interface BoardClient {
   name: string;
   active: boolean;
