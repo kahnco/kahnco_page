@@ -400,6 +400,18 @@ interface OobCode {
 }
 
 /**
+ * 메일 속 링크에 실린 「돌아올 주소」(continueUrl). 없으면 null.
+ * 실제 메일에서는 Firebase 의 기본 화면이 이 주소로 돌아가는 버튼을 보여 준다.
+ */
+export function continueUrlOf(link: string): string | null {
+  try {
+    return new URL(link).searchParams.get("continueUrl");
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 에뮬레이터가 「보낸 것으로 친」 메일의 코드를 꺼낸다. 그 이메일 앞으로 간 가장 나중 것.
  * 에뮬레이터는 실제로 메일을 보내지 않으므로 시험과 개발은 이 길로 코드를 얻는다.
  */
@@ -407,7 +419,7 @@ export async function latestMail(
   target: EmulatorTarget,
   email: string,
   kind?: MailKind,
-): Promise<{ kind: MailKind; code: string } | null> {
+): Promise<{ kind: MailKind; code: string; link: string } | null> {
   assertEmulatorTarget(target);
   const body = (await call(
     `${baseUrl(target.auth)}/emulator/v1/projects/${target.projectId}/oobCodes`,
@@ -420,7 +432,7 @@ export async function latestMail(
       c.email.toLowerCase() === email.trim().toLowerCase(),
   );
   const last = mine[mine.length - 1];
-  return last ? { kind: last.requestType as MailKind, code: last.oobCode } : null;
+  return last ? { kind: last.requestType as MailKind, code: last.oobCode, link: last.oobLink } : null;
 }
 
 /** 그 이메일 앞으로 간 메일이 몇 통인가(종류별). */
@@ -445,7 +457,10 @@ export async function latestVerifyCode(target: EmulatorTarget, email: string): P
 
 const MODE: Record<MailKind, string> = { PASSWORD_RESET: "resetPassword", VERIFY_EMAIL: "verifyEmail" };
 
-/** 화면이 받는 메일 속 링크의 주소. 실제 메일 속 링크와 같은 꼴이다. */
+/**
+ * 코드를 이 앱에서 처리하는 주소(/reset). 남겨 둔 /reset 화면을 시험 · 개발할 때 쓴다.
+ * 지금 실제 메일의 링크는 이 꼴이 아니다. Firebase 의 기본 화면(…/__/auth/action)으로 간다(README 「메일의 링크」).
+ */
 export function actionUrl(appOrigin: string, kind: MailKind, oobCode: string): string {
   return `${appOrigin}/reset?mode=${MODE[kind]}&oobCode=${encodeURIComponent(oobCode)}`;
 }

@@ -3,6 +3,7 @@ import {
   actionUrl,
   assertEmulatorsRunning,
   assertEmulatorTarget,
+  continueUrlOf,
   createAccount,
   latestMail,
   patchDocument,
@@ -111,7 +112,15 @@ describe("도우미", () => {
     });
   });
 
-  it("메일 속 링크의 주소", () => {
+  it("메일 속 링크에 실린 돌아올 주소", () => {
+    const link =
+      "http://127.0.0.1:9942/emulator/action?mode=verifyEmail&lang=ko&oobCode=abc&apiKey=k&continueUrl=http%3A%2F%2F127.0.0.1%3A5941%2Flogin";
+    expect(continueUrlOf(link)).toBe("http://127.0.0.1:5941/login");
+    expect(continueUrlOf("http://127.0.0.1:9942/emulator/action?mode=verifyEmail&oobCode=abc")).toBeNull();
+    expect(continueUrlOf("주소가 아님")).toBeNull();
+  });
+
+  it("코드를 이 앱에서 처리하는 주소(/reset)", () => {
     expect(resetUrl("http://127.0.0.1:5941", "a b")).toBe(
       "http://127.0.0.1:5941/reset?mode=resetPassword&oobCode=a%20b",
     );

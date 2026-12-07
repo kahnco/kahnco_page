@@ -32,7 +32,9 @@ test("(사) 비밀번호 찾기는 계정이 있는 이메일과 없는 이메�
   const unknown = (await page.locator("body").innerText()).split(NOBODY_EMAIL).join("<이메일>");
 
   expect(unknown).toBe(registered);
-  expect(registered).toContain("<이메일>로 비밀번호 재설정 메일을 보냈습니다.");
+  expect(registered).toContain(
+    "<이메일>로 비밀번호 재설정 메일을 보냈습니다. 메일의 링크를 눌러 새 비밀번호를 정한 뒤(10자 이상 권장) 다시 로그인해 주세요.",
+  );
 
   // 실제로 메일(코드)이 만들어진 것은 계정이 있는 쪽뿐이다.
   expect(await latestResetCode(target, who.email)).not.toBeNull();

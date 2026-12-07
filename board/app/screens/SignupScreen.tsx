@@ -14,6 +14,7 @@ import {
   PASSWORD_HINT,
   passwordProblem,
 } from "../password";
+import { sendWithContinue } from "../sendMail";
 import { VerifyNoticeScreen } from "./VerifyNoticeScreen";
 
 /**
@@ -22,6 +23,8 @@ import { VerifyNoticeScreen } from "./VerifyNoticeScreen";
  * 가입에 성공하면 App 이 로그인 상태(인증 전)를 보고 안내 화면으로 바꾼다.
  * 이미 가입된 이메일이면 서버가 가입을 거절하는데, 화면은 그 사실을 따로 말하지 않고
  * 같은 안내를 보여 주며, 그 이메일로 비밀번호 재설정 메일을 보낸다(계정의 주인만 받는다).
+ *
+ * 메일에는 돌아올 주소(이 현황판의 /login)를 실어 보낸다. 서버가 그 주소를 거절하면 주소 없이 다시 보낸다(sendMail.ts).
  */
 export function SignupScreen() {
   const navigate = useNavigate();
@@ -51,11 +54,11 @@ export function SignupScreen() {
     try {
       const cred = await createUserWithEmailAndPassword(auth, address, password);
       // 여기서부터는 로그인된 상태(인증 전)다. App 이 「이메일 인증」 안내로 바꾼다.
-      await sendEmailVerification(cred.user).catch(() => undefined);
+      await sendWithContinue((settings) => sendEmailVerification(cred.user, settings)).catch(() => undefined);
     } catch (err) {
       const problem = signUpProblem(err);
       if (problem === "exists") {
-        await sendPasswordResetEmail(auth, address).catch(() => undefined);
+        await sendWithContinue((settings) => sendPasswordResetEmail(auth, address, settings)).catch(() => undefined);
         setExisting(address.toLowerCase());
         return;
       }
@@ -72,7 +75,7 @@ export function SignupScreen() {
         email={existing}
         onResend={async () => {
           try {
-            await sendPasswordResetEmail(auth, existing);
+            await sendWithContinue((settings) => sendPasswordResetEmail(auth, existing, settings));
             return true;
           } catch (err) {
             return resetRequestOutcome(err) === "sent";

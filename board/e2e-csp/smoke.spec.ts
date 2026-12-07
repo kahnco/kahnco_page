@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { CSP_ORIGIN } from "../playwright.csp.config.ts";
 import { passwordBox, signIn, signUp } from "../e2e/helpers.ts";
 import { SMOKE_ENV } from "../scripts/csp-smoke.ts";
-import { baseUrl, bucketOf, latestResetCode, latestVerifyCode, readTarget } from "../scripts/emulator.ts";
+import { baseUrl, bucketOf, continueUrlOf, latestMail, latestResetCode, latestVerifyCode, readTarget } from "../scripts/emulator.ts";
 import { ADMIN, INVITED, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { headersFor, hostingConfig, serveDist } from "../scripts/serve-dist.ts";
@@ -76,8 +76,9 @@ test.afterEach(async ({ context }) => {
 });
 
 const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
+// 코드를 이 앱에서 처리하는 주소(/reset. 남겨 둔 화면). 지금 실제 메일의 링크는 Firebase 의 기본 화면으로 가고 이 꼴이 아니다.
 const mailLink = (mode: string, code: string) =>
-  // 실제 메일의 링크처럼 apiKey · lang 이 함께 붙어 온다.
+  // Firebase 가 만드는 링크처럼 apiKey · lang 이 함께 붙어 온다.
   `${CSP_ORIGIN}/reset?mode=${mode}&oobCode=${encodeURIComponent(code)}&apiKey=${SMOKE_ENV.VITE_BOARD_FIREBASE_API_KEY}&lang=ko`;
 
 test.beforeAll(async () => {
@@ -164,13 +165,15 @@ test("고객: 로그인 → 목록 → 현황판의 그림 · 영상 · 크게 �
   expect(loud(errors)).toEqual([]);
 });
 
-test("메일의 링크: 회원가입 → 인증 링크(/reset?mode=verifyEmail…) → 로그인, 비밀번호 재설정 링크(/reset?mode=resetPassword…). CSP 위반 0건", async ({ page, context }) => {
+test("메일: 묶음이 보낸 메일에 돌아올 주소(/login)가 실린다. 남겨 둔 /reset 화면(verifyEmail · resetPassword)도 그대로 돈다. CSP 위반 0건", async ({ page, context }) => {
   await bridge(context);
   const { violations, errors } = await watchCsp(page);
   const who = { email: INVITED.email, password: "smoke-password-1" };
 
   await signUp(page, who);
   await expect.poll(() => latestVerifyCode(target, who.email)).not.toBeNull();
+  // 실제와 같은 방법으로 빌드한 묶음도 돌아올 주소를 싣는다(기본 화면의 「돌아가기」 버튼이 갈 곳).
+  expect(continueUrlOf((await latestMail(target, who.email, "VERIFY_EMAIL"))!.link)).toBe(`${CSP_ORIGIN}/login`);
   await page.goto(mailLink("verifyEmail", (await latestVerifyCode(target, who.email))!));
   await expect(h1(page)).toHaveText("이메일 인증이 완료되었습니다");
   await page.getByRole("button", { name: "로그인" }).click();
@@ -184,6 +187,7 @@ test("메일의 링크: 회원가입 → 인증 링크(/reset?mode=verifyEmail�
   await page.getByRole("button", { name: "재설정 메일 보내기" }).click();
   await expect(h1(page)).toHaveText("메일을 보냈습니다");
   await expect.poll(() => latestResetCode(target, who.email)).not.toBeNull();
+  expect(continueUrlOf((await latestMail(target, who.email, "PASSWORD_RESET"))!.link)).toBe(`${CSP_ORIGIN}/login`);
   await page.goto(mailLink("resetPassword", (await latestResetCode(target, who.email))!));
   await expect(h1(page)).toHaveText("비밀번호 재설정");
   await passwordBox(page, "새 비밀번호").fill("smoke-password-2");
