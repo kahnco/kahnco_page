@@ -12,7 +12,11 @@ type Outcome = { step: "done" } | { step: "password"; email: string };
 type State = { step: "checking" } | Outcome | { step: "problem"; problem: ActionCodeProblem };
 
 /**
- * 인증 메일의 링크를 처리한다.
+ * 인증 코드를 이 앱에서 처리한다(/reset?mode=verifyEmail&oobCode=…).
+ *
+ * 지금 실제 인증 메일의 링크는 이 화면으로 오지 않는다. Firebase 의 기본 화면에서 열리고 거기서 바로 인증된다
+ * (메일의 링크 주소를 바꾸는 설정을 Google 이 막아 두었다. README 「메일의 링크」).
+ * 이 화면은 막힘이 풀리면 다시 쓸 수 있게 남겨 둔 것이고, 아래의 비밀번호 확인도 그때에만 효과가 있다.
  *
  * 가입한 그 브라우저에서 열었으면(그 계정으로 로그인된 상태) 바로 인증을 마친다.
  * 다른 기기나 다른 브라우저에서 열었으면 가입할 때 정한 비밀번호를 한 번 묻는다.
@@ -42,7 +46,7 @@ function handleOnce(code: string): Promise<Outcome> {
   return p;
 }
 
-/** 메일 속 링크(mode=verifyEmail&oobCode=…)로 들어온 화면. */
+/** mode=verifyEmail&oobCode=… 로 들어온 화면. 지금 실제 메일의 링크는 여기로 오지 않는다(위). */
 export function VerifyEmailScreen({ code }: { code: string }) {
   const navigate = useNavigate();
   const [state, setState] = useState<State>({ step: "checking" });

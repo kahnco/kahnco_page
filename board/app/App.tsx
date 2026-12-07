@@ -16,6 +16,7 @@ import { ResetSetScreen } from "./screens/ResetSetScreen";
 import { SignupScreen } from "./screens/SignupScreen";
 import { VerifyEmailScreen } from "./screens/VerifyEmailScreen";
 import { VerifyNoticeScreen } from "./screens/VerifyNoticeScreen";
+import { sendWithContinue } from "./sendMail";
 import { useSession } from "./session";
 import { useSignOut } from "./useSignOut";
 
@@ -24,7 +25,7 @@ async function resendVerification(): Promise<boolean> {
   const user = auth.currentUser;
   if (!user) return false;
   try {
-    await sendEmailVerification(user);
+    await sendWithContinue((settings) => sendEmailVerification(user, settings));
     return true;
   } catch (err) {
     return resetRequestOutcome(err) === "sent";
@@ -36,8 +37,8 @@ async function resendVerification(): Promise<boolean> {
  *   /login       로그인 (로그인하지 않았으면 다른 어느 주소로 와도 이 화면)
  *   /signup      회원가입
  *   /forgot      비밀번호 찾기
- *   /reset?mode=resetPassword&oobCode=…   비밀번호 재설정 메일의 링크
- *   /reset?mode=verifyEmail&oobCode=…     인증 메일의 링크
+ *   /reset?mode=resetPassword&oobCode=…   새 비밀번호 정하기  ┐ 지금 메일의 링크는 이 주소로 오지 않는다.
+ *   /reset?mode=verifyEmail&oobCode=…     이메일 인증         ┘ Firebase 의 기본 화면에서 열린다(README 「메일의 링크」).
  *   /            내 프로젝트(하나뿐이면 바로 현황판)
  *   /p/{번호}    현황판
  *   /admin, /admin/c/{고객사 번호}, /admin/p/{프로젝트 번호}   관리 (관리자만. 다른 사람에게는 없는 주소다)
@@ -48,7 +49,9 @@ export function App() {
   const { session, retry, setAskOpen } = useSession();
   const toLogin = useSignOut(false);
 
-  // 메일 속 링크는 로그인 상태와 상관없이 먼저 처리한다.
+  // 메일 속 코드를 이 앱에서 처리하는 화면. 지금 실제 메일의 링크는 Firebase 의 기본 화면으로 가므로 여기로 오지 않는다
+  // (메일의 링크 주소를 바꾸는 설정을 Google 이 막아 두었다). 막힘이 풀리면 다시 쓸 수 있게 남겨 둔다.
+  // 로그인 상태와 상관없이 먼저 처리한다.
   if (location.pathname === "/reset") {
     const params = new URLSearchParams(location.search);
     const code = params.get("oobCode");

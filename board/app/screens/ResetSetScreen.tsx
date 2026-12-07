@@ -32,7 +32,13 @@ function checkCode(code: string): Promise<string> {
   return p;
 }
 
-/** 메일 속 링크(mode=resetPassword&oobCode=…)로 들어온 화면. 새 비밀번호를 정한 뒤 로그인으로 보낸다. */
+/**
+ * mode=resetPassword&oobCode=… 로 들어온 화면. 새 비밀번호를 정한 뒤 로그인으로 보낸다.
+ *
+ * 지금 실제 재설정 메일의 링크는 이 화면으로 오지 않는다. Firebase 의 기본 화면에서 새 비밀번호를 정한다
+ * (메일의 링크 주소를 바꾸는 설정을 Google 이 막아 두었다. README 「메일의 링크」).
+ * 이 화면은 막힘이 풀리면 다시 쓸 수 있게 남겨 둔 것이다.
+ */
 export function ResetSetScreen({ code }: { code: string }) {
   const navigate = useNavigate();
   const [state, setState] = useState<State>({ step: "checking" });

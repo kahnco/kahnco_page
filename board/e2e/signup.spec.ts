@@ -47,7 +47,7 @@ test("(자) 미리 등록된 이메일로 가입 → 인증 → 로그인하면 
 
   // 가입 직후: 「이메일 인증」 안내. 프로젝트 자료는 오지 않았고 Firestore 에는 묻지도 않았다.
   await expect(page.locator("main")).toContainText(
-    `${INVITED.email}로 인증 메일을 보냈습니다. 메일의 링크를 누른 뒤 다시 로그인해 주세요.`,
+    `${INVITED.email}로 인증 메일을 보냈습니다. 메일의 링크를 누르면 인증 완료 안내가 나옵니다. 그 뒤 다시 로그인해 주세요.`,
   );
   await net.expectNowhere(ALL_PROJECT_MARKERS);
   expect(firestoreRequests(net)).toEqual([]);
