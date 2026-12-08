@@ -9,6 +9,8 @@
 //   2) 규칙을 거치는 길(클라이언트 REST, 로그인 표)로 묻는다: 로그인 없이 / 고객 A 로 / 고객 B 로 / 확인용 관리자로.
 //      서로의 프로젝트 · 항목 · 답 · 그림 파일이 보이지 않는지, 목록을 통째로 읽을 수 없는지, 쓰기가 막히는지,
 //      Storage 규칙이 Firestore 문서를 읽어 판정하는지(문서 읽기 한도 2개), 저장소의 CORS 가 현황판 주소를 받는지.
+//      지우기: 고객은 아무것도 지우지 못하는지, 관리자도 살아 있는 프로젝트의 답은 지우지 못하는지, 관리자가 프로젝트를 지우면
+//      (지움 표시) 그 고객이 글 · 기록 · 그림 파일을 바로 잃는지, 지운 사람이 아무것도 보지 못하는지, 정리 스크립트가 문서와 파일을 실제로 지우는지.
 //   3) 알리기만 하는 것(통과 · 실패로 치지 않음): 멤버가 내려받기 주소(getDownloadURL)를 만들 수 있는가, 그 주소가 로그인 없이 열리는가,
 //      접근을 끊은 뒤에도 열리는가, 로그인 실패 응답이 계정의 있고 없음을 드러내는가, 짧은 비밀번호로 가입이 되는가.
 //   4) 만든 것을 전부 지우고(계정 포함), 남은 것이 없는지 다시 세고, 표를 찍는다.
@@ -25,6 +27,7 @@ import { COLLECTIONS, mediaFilePath, projectPath, SUBCOLLECTIONS } from "../../m
 import { solidPng } from "../png.ts";
 import { bucketNameFrom, connect, exitWith, webConfigValue, type ProdConnection } from "./connect.ts";
 import { assertBucket, assertProdTarget, parseArgs, type ProdTarget } from "./guard.ts";
+import { runPurge } from "./purge.ts";
 
 /** 확인용 자료의 이름은 전부 이것으로 시작한다. 지울 때도 이 머리글자로 찾는다. */
 export const PREFIX = "zz-verify-";
@@ -387,6 +390,51 @@ export async function runVerify(
         row("CORS", `${origin}`, "허용", `요청 실패: ${err instanceof Error ? err.message.slice(0, 80) : "알 수 없음"}`, false);
       }
     }
+
+    // ---- 지우기: 고객 B 의 프로젝트 · 사람 · 고객사를 관리 화면과 같은 쓰기로 지운다(규칙을 거친다) ----
+    const docName = (path: string) => `projects/${pid}/databases/(default)/documents/${path}`;
+    const commit = (token: string, writes: unknown[]) =>
+      http(`${docs}:commit`, { method: "POST", headers: { ...bearer(token), "Content-Type": "application/json" }, body: JSON.stringify({ writes }) });
+    const del = (path: string) => ({ delete: docName(path) });
+    const members = (project: string, emails: string[]) => ({
+      update: { name: docName(projectPath(project)), fields: { memberEmails: { arrayValue: { values: emails.map((e) => ({ stringValue: e })) } } } },
+      updateMask: { fieldPaths: ["memberEmails"] },
+      currentDocument: { exists: true },
+    });
+    /** 관리 화면의 「프로젝트 지우기」가 보내는 쓰기: 명단을 비우고 deletedAt 에 서버 시각. */
+    const mark = (project: string) => ({ ...members(project, []), updateTransforms: [{ fieldPath: "deletedAt", setToServerValue: "REQUEST_TIME" }] });
+    const ownB = projectPath(B.project);
+
+    await status("고객 B", "자기 프로젝트 지우기(지움 표시. 고객은 못 함)", 403, commit(b, [mark(B.project)]));
+    await status("고객 B", "자기 사람 문서 지우기", 403, commit(b, [del(`${COLLECTIONS.people}/${B.email}`)]));
+    await status("고객 B", "자기 고객사 지우기", 403, commit(b, [del(`${COLLECTIONS.clients}/${B.client}`)]));
+    await status("확인용 관리자", "살아 있는 프로젝트의 답 지우기(관리자도 못 함)", 403, commit(admin, [del(`${ownB}/answers/seed-answer`)]));
+    await status("확인용 관리자", "프로젝트 문서를 통째로 지우기(화면 쪽에서는 못 함)", 403, commit(admin, [del(ownB)]));
+    await status("확인용 관리자", "고객 B 의 프로젝트 지우기(지움 표시)", 200, commit(admin, [mark(B.project)]));
+    await status("고객 B (프로젝트를 지운 뒤)", "자기 프로젝트 문서", 403, getDoc(ownB, b));
+    await status("고객 B (프로젝트를 지운 뒤)", "자기 항목 목록", 403, listDocs(`${ownB}/items`, b));
+    await status("고객 B (프로젝트를 지운 뒤)", "자기 답 목록", 403, listDocs(`${ownB}/answers`, b));
+    await status("고객 B (프로젝트를 지운 뒤)", "자기 그림 파일(Storage 규칙이 지움 표시를 봄)", 403, media(B.file, b));
+    const gone = await query(mine(B.email, B.client), b).catch(() => null);
+    row("고객 B (프로젝트를 지운 뒤)", "내 프로젝트 목록 질의(지운 프로젝트가 빠짐)", "[]", gone === null ? "거절" : `[${gone.join(", ")}]`, gone?.length === 0);
+    await status("확인용 관리자 (프로젝트를 지운 뒤)", "지운 프로젝트의 그림 파일(관리자도 못 받음)", 403, media(B.file, admin));
+    await status("확인용 관리자 (프로젝트를 지운 뒤)", "지운 프로젝트에 다시 배정(되돌리기)", 403, commit(admin, [members(B.project, [B.email])]));
+    await status("확인용 관리자 (프로젝트를 지운 뒤)", "지운 프로젝트의 답 지우기", 403, commit(admin, [del(`${ownB}/answers/seed-answer`)]));
+    await status("확인용 관리자", "고객 B 의 사람 지우기", 200, commit(admin, [del(`${COLLECTIONS.people}/${B.email}`)]));
+    await status("고객 B (사람을 지운 뒤)", "자기 사람 문서(빈 자리)", 404, getDoc(`${COLLECTIONS.people}/${B.email}`, b));
+    await denied("고객 B (사람을 지운 뒤)", "내 프로젝트 목록 질의", mine(B.email, B.client), b);
+    await status("확인용 관리자", "비어 있는 고객사 지우기", 200, commit(admin, [del(`${COLLECTIONS.clients}/${B.client}`)]));
+    // 정리 스크립트(board:prod:purge)의 코드로 그 프로젝트 하나만 실제로 지운다. 다른 프로젝트는 번호를 주지 않았으므로 보지도 않는다.
+    const purged = await runPurge(conn, { only: [B.project] });
+    row(
+      "정리 스크립트",
+      "지운 프로젝트의 문서 · 파일을 실제로 지움",
+      "1개 지움 · 0개 남음",
+      `${purged.purged.length}개 지움 · ${purged.leftovers}개 남음${purged.candidates[0]?.skip ? ` (${purged.candidates[0].skip})` : ""}`,
+      purged.purged.length === 1 && purged.leftovers === 0,
+    );
+    await status("고객 A (고객 B 의 것을 지운 뒤)", "자기 프로젝트 문서(그대로 보임)", 200, getDoc(projectPath(A.project), a));
+    await status("고객 A (고객 B 의 것을 지운 뒤)", "자기 그림 파일(그대로 받음)", 200, media(A.file, a), PNG.length);
 
     // ---- 알리기만 하는 것: 내려받기 주소(토큰이 붙은 주소) ----
     const link = await memberDownloadUrl({ apiKey, projectId: pid, bucket, email: A.email, password: passwords[A.uid], path: A.file, emulator: ep.emulator });

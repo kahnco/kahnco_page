@@ -33,7 +33,8 @@
     "board:prod:admin-add": "node board/scripts/prod/admin.ts add",
     "board:prod:admin-remove": "node board/scripts/prod/admin.ts remove",
     "board:prod:publish": "node board/scripts/prod/publish.ts",
-    "board:prod:verify": "node board/scripts/prod/verify.ts"
+    "board:prod:verify": "node board/scripts/prod/verify.ts",
+    "board:prod:purge": "node board/scripts/prod/purge.ts"
   },
   "dependencies": {
     "framer-motion": "^12.35.0",

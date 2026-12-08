@@ -25,7 +25,8 @@ export function adminStore(conn: ProdConnection): PublishStore {
   return {
     async projectTitle(pid) {
       const snap = await db.doc(projectPath(pid)).get();
-      return snap.exists ? (text(snap.get("title")) ?? "") : null;
+      // 지운 프로젝트(지움 표시가 붙은 것)는 없는 것으로 친다. 지운 프로젝트에는 올리지 않는다.
+      return snap.exists && snap.get("deletedAt") === undefined ? (text(snap.get("title")) ?? "") : null;
     },
     async itemIds(pid) {
       return (await sub(pid, SUBCOLLECTIONS.items).select().get()).docs.map((d) => d.id);
