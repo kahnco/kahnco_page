@@ -10,7 +10,7 @@ import {
   where,
   type DocumentData,
 } from "firebase/firestore/lite";
-import { COLLECTIONS, emailKey, mediaFilePath, SUBCOLLECTIONS, type ItemKind, type ProjectState } from "../model";
+import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, SUBCOLLECTIONS, type ItemKind, type ProjectState } from "../model";
 import { freshAt, needsRecount, unansweredCount, type AnswerView } from "./answers";
 import { db } from "./firebase";
 import { projectListQuery } from "./queries";
@@ -190,7 +190,8 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
   const ref = doc(db, COLLECTIONS.projects, projectId);
   try {
     const snap = await getDoc(ref);
-    if (!snap.exists()) return null;
+    // 지운 프로젝트는 없는 것과 같다(고객에게는 규칙이 거절하고, 관리자에게는 여기서 거른다).
+    if (!snap.exists() || isDeletedProject(snap.data())) return null;
     const [itemsSnap, mediaSnap, answersSnap] = await Promise.all([
       getDocs(query(collection(ref, SUBCOLLECTIONS.items), orderBy("order"))),
       getDocs(collection(ref, SUBCOLLECTIONS.media)),

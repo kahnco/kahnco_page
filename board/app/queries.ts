@@ -63,3 +63,20 @@ export function peopleOfClientQuery(db: Firestore, clientId: string): Query {
 export function projectsOfClientQuery(db: Firestore, clientId: string): Query {
   return clientScoped(db, COLLECTIONS.projects, clientId);
 }
+
+/**
+ * 관리 화면이 사람을 지울 때 쓰는 질의의 조건: 그 이메일이 명단(memberEmails)에 든 프로젝트 전부(고객사를 가리지 않는다).
+ * 관리자만 통과한다(고객의 목록 질의는 clientId 조건까지 있어야 한다). 이메일이 비면 질의를 만들지 않고 멈춘다.
+ */
+export function memberScopeConstraint(email: string): ListConstraint {
+  if (typeof email !== "string" || emailKey(email) === "") {
+    throw new Error("관리 질의: 이메일이 없습니다.");
+  }
+  return { field: "memberEmails", op: "array-contains", value: emailKey(email) };
+}
+
+/** 그 이메일이 명단에 든 프로젝트들. */
+export function projectsWithMemberQuery(db: Firestore, email: string): Query {
+  const c = memberScopeConstraint(email);
+  return query(collection(db, COLLECTIONS.projects), where(c.field, c.op, c.value));
+}
