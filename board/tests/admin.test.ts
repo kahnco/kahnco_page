@@ -262,7 +262,7 @@ describe("16. 고객은 관리자용 규칙으로 아무것도 더 얻지 못한
 });
 
 describe("17. 관리자는 고객사 · 사람 · 프로젝트를 정해진 모양으로만 만든다", () => {
-  it("고객사: 이름만 받아 만든다. 고치기 · 지우기는 없다", async () => {
+  it("고객사: 이름만 받아 만든다. 고치기는 없다(지우기는 delete.test.ts 의 23)", async () => {
     const db = dbAs(env, ADMIN);
     await assertSucceeds(addDoc(collection(db, CLIENTS), newClient()));
     await assertFails(addDoc(collection(db, CLIENTS), newClient("")));
@@ -272,7 +272,7 @@ describe("17. 관리자는 고객사 · 사람 · 프로젝트를 정해진 모�
     await assertFails(addDoc(collection(db, CLIENTS), { name: "달빛공방", active: true }));
     await assertFails(addDoc(collection(db, CLIENTS), { ...newClient(), createdAt: Timestamp.fromMillis(0) }));
     await assertFails(updateDoc(doc(db, CLIENTS, CLIENT_A), { name: "바꾼 이름" }));
-    await assertFails(deleteDoc(doc(db, CLIENTS, CLIENT_A)));
+    await assertFails(updateDoc(doc(db, CLIENTS, CLIENT_A), { active: false }));
   });
 
   it("사람: 문서 번호는 소문자 이메일, 고객사는 실제로 있는 것, 고객사 이름은 그 문서의 이름", async () => {
@@ -291,7 +291,7 @@ describe("17. 관리자는 고객사 · 사람 · 프로젝트를 정해진 모�
     await assertFails(setDoc(doc(db, PEOPLE_COL, more), { ...newPerson(more, CLIENT_A, A_NAME), createdAt: Timestamp.fromMillis(0) }));
   });
 
-  it("사람: 한 사람은 한 고객사에만. 이미 있는 사람을 다른 고객사로 옮기거나 덮어쓰거나 지울 수 없다", async () => {
+  it("사람: 한 사람은 한 고객사에만. 이미 있는 사람을 다른 고객사로 옮기거나 덮어쓸 수 없다(지운 뒤 다시 등록하는 경우는 delete.test.ts 의 22)", async () => {
     const db = dbAs(env, ADMIN);
     const a2 = PEOPLE.a2.email;
     await assertFails(setDoc(doc(db, PEOPLE_COL, a2), newPerson(a2, CLIENT_B, B_NAME)));
@@ -299,7 +299,7 @@ describe("17. 관리자는 고객사 · 사람 · 프로젝트를 정해진 모�
     await assertFails(updateDoc(doc(db, PEOPLE_COL, a2), { clientId: CLIENT_B, clientName: B_NAME }));
     await assertFails(updateDoc(doc(db, PEOPLE_COL, a2), { email: "x@neuru.example.com" }));
     await assertFails(updateDoc(doc(db, PEOPLE_COL, a2), { name: "다른 이름" }));
-    await assertFails(deleteDoc(doc(db, PEOPLE_COL, a2)));
+    await assertFails(setDoc(doc(db, PEOPLE_COL, a2), newPerson(a2, CLIENT_A, A_NAME, "덮어쓴 이름")));
   });
 
   it("사람: 사용/중지만 바꾼다. 중지하면 그 사람은 바로 막히고, 다시 사용하면 다시 본다", async () => {
@@ -313,7 +313,7 @@ describe("17. 관리자는 고객사 · 사람 · 프로젝트를 정해진 모�
     await assertSucceeds(getDoc(doc(a2db, P, PROJECT_A1)));
   });
 
-  it("프로젝트: 빈 명단으로, 실제로 있는 고객사에, 20자 번호로 만든다. 고객사를 바꾸거나 지울 수 없다", async () => {
+  it("프로젝트: 빈 명단으로, 실제로 있는 고객사에, 20자 번호로 만든다. 고객사를 바꾸거나 문서를 지울 수 없다", async () => {
     const db = dbAs(env, ADMIN);
     await assertSucceeds(setDoc(doc(db, P, NEW_PID), newProject(CLIENT_A)));
     const other = "newProject0000000002";
