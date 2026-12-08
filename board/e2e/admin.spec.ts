@@ -414,6 +414,16 @@ for (const width of [320, 390, 768, 1280]) {
     await expect(page.getByRole("group", { name: "중지" })).toBeVisible();
     await expectNoSideScroll(page);
     await expectOnePrimaryAtMost(page);
+    // 지우기: 사람 줄의 확인, 맨 아래 「고객사 지우기」(프로젝트와 사람이 남아 있어 지울 수 없다는 안내).
+    await page.locator(`tr[data-email="${PEOPLE.seojin.email}"]`).getByRole("button", { name: "지우기" }).click();
+    await expect(page.getByRole("group", { name: "지우기", exact: true })).toContainText("배정된 프로젝트 2개에서도 빠지고");
+    await expectNoSideScroll(page);
+    await expectOnePrimaryAtMost(page);
+    await page.getByRole("button", { name: "고객사 지우기" }).click();
+    await expect(page.getByRole("group", { name: "고객사 지우기" })).toContainText("남아 있어 지울 수 없습니다");
+    await expect(page.getByRole("group", { name: "지우기", exact: true })).toHaveCount(0);
+    await expectNoSideScroll(page);
+    await expectOnePrimaryAtMost(page);
 
     await page.goto(`/admin/p/${PROJECT_A1}`);
     await expect(h1(page)).toHaveText("모퉁이빵집 예약 주문 앱");
@@ -427,6 +437,14 @@ for (const width of [320, 390, 768, 1280]) {
     await expect(page.getByRole("group", { name: "배정 해제" })).toBeVisible();
     await expectNoSideScroll(page);
     await expectOnePrimaryAtMost(page);
+    // 맨 아래 「프로젝트 지우기」: 함께 지워질 것을 센 뒤에야 지우는 버튼이 눌린다.
+    await page.getByRole("button", { name: "프로젝트 지우기" }).click();
+    const ask = page.getByRole("group", { name: "프로젝트 지우기" });
+    await expect(ask).toContainText("항목 17개 · 그림과 영상 13개");
+    await expect(ask.getByRole("button", { name: "프로젝트 지우기" })).toBeEnabled();
+    await expectNoSideScroll(page);
+    await expectOnePrimaryAtMost(page);
+    await ask.getByRole("button", { name: "취소" }).click();
 
     await net.settle();
     expect(net.errors).toEqual([]);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Field } from "../components/Field";
 import { LIMITS } from "../../model";
 import { AdminForm } from "./AdminForm";
@@ -8,6 +8,8 @@ import { Confirm } from "./Confirm";
 import {
   createPerson,
   createProject,
+  deleteClient,
+  deletePerson,
   getClient,
   getPerson,
   listPeople,
@@ -16,6 +18,7 @@ import {
   setPersonActive,
 } from "./data";
 import { PeopleTable } from "./PeopleTable";
+import { clientDeleteBlocked, clientDeleteQuestion, ClientNotEmpty, personDeleteQuestion } from "./remove";
 import { useLoad } from "./useLoad";
 import { checkEmail, checkPersonName, checkProjectTitle, otherClientMessage } from "./validate";
 
@@ -25,11 +28,18 @@ interface AdminScreenProps {
 }
 
 /** 지금 펼쳐 둔 것. 한 번에 하나만 펼친다(채운 버튼이 화면에 하나만 있게). */
-type Open = null | { kind: "project" } | { kind: "person" } | { kind: "stop"; email: string };
+type Open =
+  | null
+  | { kind: "project" }
+  | { kind: "person" }
+  | { kind: "stop"; email: string }
+  | { kind: "remove"; email: string }
+  | { kind: "removeClient" };
 
-/** 고객사 한 곳: 그 고객사의 프로젝트와 사람. */
+/** 고객사 한 곳: 그 고객사의 프로젝트와 사람. 맨 아래에 「고객사 지우기」. */
 export function AdminClientScreen({ email, onRetry }: AdminScreenProps) {
   const { clientId = "" } = useParams();
+  const navigate = useNavigate();
   const { state, reload } = useLoad(async () => {
     const client = await getClient(clientId);
     if (!client) return null;
@@ -99,6 +109,23 @@ export function AdminClientScreen({ email, onRetry }: AdminScreenProps) {
       setBusy(false);
     }
   }
+
+  async function removeClient() {
+    setBusy(true);
+    try {
+      await deleteClient(client.id);
+      // 고객사 목록으로 돌아간다. 목록은 그 화면이 새로 읽는다.
+      navigate("/admin", { replace: true });
+    } catch (err) {
+      // 그 사이에 프로젝트나 사람이 생겼으면 지우지 않고, 지금의 목록을 다시 읽어 보여 준다.
+      if (err instanceof ClientNotEmpty) reload();
+      else setError(saveErrorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  const blocked = clientDeleteBlocked(projects.length, people.length);
+  const assignedTo = (personEmail: string) => projects.filter((p) => p.memberEmails.includes(personEmail)).length;
 
   return (
     <AdminPage crumbs={[{ label: "고객사", to: "/admin" }, { label: client.name }]} title={client.name} email={email} onRetry={onRetry}>
@@ -198,16 +225,22 @@ export function AdminClientScreen({ email, onRetry }: AdminScreenProps) {
             caption={`${client.name}의 사람`}
             lines={people.map((p) => ({ email: p.email, person: p }))}
             action={({ person }) =>
-              person &&
-              (person.active ? (
-                <button type="button" className="tlink" onClick={() => show({ kind: "stop", email: person.email })}>
-                  중지
-                </button>
-              ) : (
-                <button type="button" className="tlink" disabled={busy} onClick={() => void run(() => setPersonActive(person.email, true))}>
-                  다시 사용
-                </button>
-              ))
+              person && (
+                <span className="adm-acts">
+                  {person.active ? (
+                    <button type="button" className="tlink" onClick={() => show({ kind: "stop", email: person.email })}>
+                      중지
+                    </button>
+                  ) : (
+                    <button type="button" className="tlink" disabled={busy} onClick={() => void run(() => setPersonActive(person.email, true))}>
+                      다시 사용
+                    </button>
+                  )}
+                  <button type="button" className="tlink" onClick={() => show({ kind: "remove", email: person.email })}>
+                    지우기
+                  </button>
+                </span>
+              )
             }
             below={({ person }) =>
               person && open?.kind === "stop" && open.email === person.email ? (
@@ -219,11 +252,41 @@ export function AdminClientScreen({ email, onRetry }: AdminScreenProps) {
                   onConfirm={() => void run(() => setPersonActive(person.email, false))}
                   onCancel={() => show(null)}
                 />
+              ) : person && open?.kind === "remove" && open.email === person.email ? (
+                <Confirm
+                  question={personDeleteQuestion(person.name, assignedTo(person.email))}
+                  confirmLabel="지우기"
+                  busy={busy}
+                  error={error}
+                  onConfirm={() =>
+                    void run(async () => {
+                      await deletePerson(person.email);
+                    })
+                  }
+                  onCancel={() => show(null)}
+                />
               ) : null
             }
           />
         )}
       </section>
+
+      <div className="adm-end">
+        {open?.kind === "removeClient" ? (
+          <Confirm
+            question={blocked ?? clientDeleteQuestion(client.name)}
+            confirmLabel="고객사 지우기"
+            busy={busy}
+            error={error}
+            onConfirm={blocked ? undefined : () => void removeClient()}
+            onCancel={() => show(null)}
+          />
+        ) : (
+          <button type="button" className="tlink" onClick={() => show({ kind: "removeClient" })}>
+            고객사 지우기
+          </button>
+        )}
+      </div>
     </AdminPage>
   );
 }

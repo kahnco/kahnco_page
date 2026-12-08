@@ -123,6 +123,17 @@ export interface BoardProject {
   nextUpdate?: string;
   /** 「일정」의 납품 예정 날짜 글자. 없으면 그 줄을 그리지 않는다. 판 올리기가 넣는다. */
   deliveryDue?: string;
+  /**
+   * 「지움」 표시. 관리자가 화면에서 프로젝트를 지우면 서버 시각이 적히고 memberEmails 가 비워진다.
+   * 이 필드가 있는 프로젝트는 어느 고객에게도 보이지 않고 관리 화면에도 나오지 않는다. 화면 쪽에서는 되돌릴 수 없다.
+   * 문서와 그 아래의 것 · 파일은 정리 스크립트(board:prod:purge)가 실제로 지운다. 예전에 만든 프로젝트에는 이 필드가 없다(없으면 살아 있는 것).
+   */
+  deletedAt?: Timestamp;
+}
+
+/** 지움 표시가 붙은 프로젝트 문서인가. 필드가 있기만 하면(값이 무엇이든) 지운 것으로 본다. 규칙과 같은 판정이다. */
+export function isDeletedProject(data: { deletedAt?: unknown } | undefined): boolean {
+  return data !== undefined && "deletedAt" in data;
 }
 
 export type ItemKind = "done" | "doing" | "ask" | "todo";

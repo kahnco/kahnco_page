@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "./test.ts";
-import { ADMIN, CLIENT_A, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
+import { ADMIN, CLIENT_A, PEOPLE, PROJECT_A1, PROJECT_A2 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { signIn } from "./helpers.ts";
 import { makeSheet, takeShot } from "./shot-helpers.ts";
@@ -81,4 +81,71 @@ test("관리 화면 그림", async ({ page, browser }) => {
     1280,
     800,
   );
+});
+
+// 지우기 화면의 그림. 같은 환경 변수로 켠다. 파일 이름은 delete- 로 시작한다.
+test("지우기 그림", async ({ browser }) => {
+  test.setTimeout(180_000);
+  mkdirSync(dir!, { recursive: true });
+
+  for (const width of [390, 1280]) {
+    // 폭마다 처음 상태에서 찍는다(앞 폭에서 지운 프로젝트가 다음 폭의 그림에 빠져 있지 않게).
+    await seed();
+    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 800 }, locale: "ko-KR" });
+    const page = await ctx.newPage();
+    const shot = (name: string) => takeShot(page, dir!, `delete-${name}-${width}.png`, true);
+    await signIn(page, ADMIN);
+    await expect(h1(page)).toHaveText("고객사");
+
+    // 1) 고객사 한 곳: 사람 줄의 「중지」「지우기」, 맨 아래 「고객사 지우기」
+    await page.goto(`/admin/c/${CLIENT_A}`);
+    await expect(h1(page)).toHaveText("모퉁이빵집");
+    await shot("1-client");
+
+    // 2) 사람 지우기 확인
+    await page.locator(`tr[data-email="${PEOPLE.dohyun.email}"]`).getByRole("button", { name: "지우기" }).click();
+    await expect(page.getByRole("group", { name: "지우기", exact: true })).toBeVisible();
+    await shot("2-person-confirm");
+
+    // 3) 고객사 지우기: 프로젝트와 사람이 남아 있어 지울 수 없다
+    await page.getByRole("button", { name: "고객사 지우기" }).click();
+    await expect(page.getByRole("group", { name: "고객사 지우기" })).toContainText("남아 있어 지울 수 없습니다");
+    await shot("3-client-blocked");
+
+    // 4) 프로젝트: 맨 아래 「프로젝트 지우기」
+    await page.goto(`/admin/p/${PROJECT_A1}`);
+    await expect(h1(page)).toHaveText("모퉁이빵집 예약 주문 앱");
+    await shot("4-project");
+
+    // 5) 프로젝트 지우기 확인(무엇이 함께 지워지는지)
+    await page.getByRole("button", { name: "프로젝트 지우기" }).click();
+    await expect(page.getByRole("group", { name: "프로젝트 지우기" })).toContainText("항목 17개");
+    await shot("5-project-confirm");
+
+    // 6) 지운 뒤: 고객사 화면으로 돌아와 있고 목록에 없다 (끝나면 씨앗을 다시 넣는다)
+    await page.goto(`/admin/p/${PROJECT_A2}`);
+    await expect(h1(page)).toHaveText("모퉁이빵집 소개 홈페이지");
+    await page.getByRole("button", { name: "프로젝트 지우기" }).click();
+    const ask = page.getByRole("group", { name: "프로젝트 지우기" });
+    await expect(ask.getByRole("button", { name: "프로젝트 지우기" })).toBeEnabled();
+    await ask.getByRole("button", { name: "프로젝트 지우기" }).click();
+    await expect(h1(page)).toHaveText("모퉁이빵집");
+    await shot("6-after-project-delete");
+
+    // 7) 비어 있는 고객사 지우기 확인
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "고객사 추가" }).click();
+    await page.getByLabel("고객사 이름").fill(`달빛공방 ${width}`);
+    await page.getByLabel("고객사 이름").press("Enter");
+    await page.getByRole("link", { name: `달빛공방 ${width}` }).click();
+    await expect(h1(page)).toHaveText(`달빛공방 ${width}`);
+    await page.getByRole("button", { name: "고객사 지우기" }).click();
+    await expect(page.getByRole("group", { name: "고객사 지우기" })).toContainText("남아 있는 프로젝트와 사람이 없습니다");
+    await shot("7-client-confirm");
+    await page.getByRole("group", { name: "고객사 지우기" }).getByRole("button", { name: "고객사 지우기" }).click();
+    await expect(h1(page)).toHaveText("고객사");
+    await shot("8-after-client-delete");
+    await ctx.close();
+  }
+  await seed();
 });

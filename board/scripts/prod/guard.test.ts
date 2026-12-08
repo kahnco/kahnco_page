@@ -12,6 +12,7 @@ import {
   WRITE_FLAG,
 } from "./guard.ts";
 import { adminStore, main as publishMain } from "./publish.ts";
+import { main as purgeMain, purgeLines, type PurgeCandidate } from "./purge.ts";
 import { main as verifyMain } from "./verify.ts";
 import type { ProdConnection } from "./connect.ts";
 import { parseEnvFile, webConfigValue } from "./connect.ts";
@@ -187,6 +188,44 @@ describe("실제용 명령은 잠금 장치를 통과하기 전에는 아무 데
     await expect(verifyMain(["--project", "demo-kahnco-board", WRITE_FLAG], {})).rejects.toThrow(/에뮬레이터용 이름/);
     await expect(verifyMain(ok, { FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9942" })).rejects.toThrow(/FIREBASE_AUTH_EMULATOR_HOST/);
     await expect(verifyMain([...ok, "--bucket", "other.appspot.com"], {})).rejects.toThrow(/기본 저장소 이름이 아닙니다/);
+  });
+});
+
+describe("지운 프로젝트 정리(board:prod:purge)도 같은 잠금 장치를 거친다", () => {
+  it("--dry-run 도 --project 는 있어야 하고, 지우려면 쓰기 옵션이 있어야 하며, 저장소 이름이 그 프로젝트의 것이어야 한다", async () => {
+    await expect(purgeMain(["--dry-run"], {})).rejects.toThrow(/--project 를 적지 않았습니다/);
+    await expect(purgeMain(["--project", REAL], {})).rejects.toThrow(new RegExp(WRITE_FLAG));
+    await expect(purgeMain(["--dryrun", ...ok], {})).rejects.toThrow(/모르는 옵션/);
+    await expect(purgeMain(["--all", ...ok], {})).rejects.toThrow(/모르는 옵션/);
+    await expect(purgeMain(["--project", "demo-kahnco-board", WRITE_FLAG], {})).rejects.toThrow(/에뮬레이터용 이름/);
+    await expect(purgeMain(["--project", "another-project", "--dry-run"], {})).rejects.toThrow(/허용된 프로젝트가 아닙니다/);
+    await expect(purgeMain(ok, { FIRESTORE_EMULATOR_HOST: "127.0.0.1:8941" })).rejects.toThrow(/FIRESTORE_EMULATOR_HOST/);
+    await expect(purgeMain([...ok, "--bucket", "other.appspot.com"], {})).rejects.toThrow(/기본 저장소 이름이 아닙니다/);
+  });
+
+  it("프로젝트 번호의 모양이 아닌 인자(경로 · 빗금 · 빈칸)는 붙기 전에 멈춘다", async () => {
+    for (const bad of ["boardProjects/abc", "../x", "a b", "a/b"]) {
+      await expect(purgeMain([bad, ...ok, "--bucket", `${REAL}.appspot.com`], {}), bad).rejects.toThrow(/프로젝트 번호의 모양이 아닙니다/);
+    }
+  });
+
+  it("결과 줄: 지운 것 · 건너뛴 것 · 남은 것 · 어긋난 것을 한국어로 적는다", () => {
+    const target = { kind: "production" as const, projectId: REAL };
+    const candidates: PurgeCandidate[] = [
+      { id: "pjA", title: "지운 앱", clientId: "c1", deletedAt: "2026-12-08T01:00:00.000Z", docs: { items: 2, answers: 1 }, files: 3 },
+      { id: "pjB", title: "산 앱", clientId: "c1", deletedAt: "", docs: {}, files: 0, skip: "지움 표시가 없는(살아 있는) 프로젝트입니다. 지우지 않습니다." },
+    ];
+    const done = purgeLines(target, { candidates, purged: ["pjA"], leftovers: 0 }, ["프로젝트 pjC: 고객사 문서(c9)가 없습니다."], false);
+    expect(done[0]).toBe(`지운 프로젝트 정리 — 프로젝트 ${REAL}`);
+    expect(done).toContain("지움     pjA 「지운 앱」 지운 시각 2026-12-08T01:00:00.000Z — 문서: answers 1 · items 2 · 파일 3개");
+    expect(done).toContain("건너뜀  pjB — 지움 표시가 없는(살아 있는) 프로젝트입니다. 지우지 않습니다.");
+    expect(done).toContain("지운 프로젝트 1개 · 건너뛴 것 1개 · 지운 뒤 남은 문서 · 파일 0개");
+    expect(done).toContain("어긋난 것 점검: 1건 (알리기만 합니다. 고치지 않았습니다)");
+    const dry = purgeLines(target, { candidates, purged: [], leftovers: 0 }, [], true);
+    expect(dry[0]).toContain("(읽기만 했습니다)");
+    expect(dry.join("\n")).toContain("지울 것  pjA");
+    expect(dry.join("\n")).toContain("지울 프로젝트 1개 · 건너뛸 것 1개");
+    expect(dry).toContain("어긋난 것 점검: 없음");
   });
 });
 

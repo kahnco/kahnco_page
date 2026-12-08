@@ -202,7 +202,7 @@ test("메일: 묶음이 보낸 메일에 돌아올 주소(/login)가 실린다. 
   expect(loud(errors)).toEqual([]);
 });
 
-test("관리자: 로그인 → 고객사 → 프로젝트 → 고객 화면 보기의 그림. CSP 위반 0건", async ({ page, context }) => {
+test("관리자: 로그인 → 고객사 → 프로젝트(지우기 확인 줄의 세기) → 고객 화면 보기의 그림. CSP 위반 0건", async ({ page, context }) => {
   await bridge(context);
   const { violations, errors } = await watchCsp(page);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -210,6 +210,12 @@ test("관리자: 로그인 → 고객사 → 프로젝트 → 고객 화면 보�
   await expect(h1(page)).toHaveText("고객사");
   await page.goto(`/admin/p/${PROJECT_A1}`);
   await expect(page.getByRole("heading", { name: "볼 수 있는 사람" })).toBeVisible();
+  // 「프로젝트 지우기」의 확인 줄: 함께 지워질 것을 서버에 세어 묻는 요청(수만 묻는 질의)도 CSP 아래에서 통한다. 지우지는 않는다.
+  await page.getByRole("button", { name: "프로젝트 지우기" }).click();
+  const ask = page.getByRole("group", { name: "프로젝트 지우기" });
+  await expect(ask).toContainText("항목 17개 · 그림과 영상 13개");
+  await expect(ask.getByRole("button", { name: "프로젝트 지우기" })).toBeEnabled();
+  await ask.getByRole("button", { name: "취소" }).click();
   await page.getByRole("link", { name: "고객 화면 보기" }).click();
   await expect(page.locator(".reel img")).toHaveCount(6);
   expect(violations).toEqual([]);

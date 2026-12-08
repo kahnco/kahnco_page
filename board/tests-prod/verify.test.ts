@@ -44,7 +44,7 @@ describe("배포 확인 — 에뮬레이터에서 처음부터 끝까지", () =>
     result = await runVerify(conn, options());
     expect(failed(result)).toEqual([]);
     expect(result.failed).toBe(0);
-    expect(result.rows.filter((r) => r.ok === true)).toHaveLength(88);
+    expect(result.rows.filter((r) => r.ok === true)).toHaveLength(109);
     expect(result.rows.filter((r) => r.ok === null)).toHaveLength(5);
   });
 
@@ -86,6 +86,31 @@ describe("배포 확인 — 에뮬레이터에서 처음부터 끝까지", () =>
     for (const origin of ["https://board.kahnco.me", "https://kahnco-board.web.app"]) {
       expect(result.rows.filter((r) => r.who === "CORS" && r.what.startsWith(origin)).every((r) => r.ok === true), origin).toBe(true);
     }
+  });
+
+  it("지우기를 물었다: 고객은 못 지우고, 관리자도 답은 못 지우며, 프로젝트를 지우면 그 고객이 글 · 기록 · 그림 파일을 바로 잃고, 정리 스크립트가 실제로 지운다", () => {
+    const find = (who: string, what: string) => result.rows.find((r) => r.who === who && r.what.startsWith(what));
+    for (const what of ["자기 프로젝트 지우기", "자기 사람 문서 지우기", "자기 고객사 지우기"]) {
+      expect(find("고객 B", what), what).toMatchObject({ expect: "403", got: "403", ok: true });
+    }
+    expect(find("확인용 관리자", "살아 있는 프로젝트의 답 지우기")).toMatchObject({ expect: "403", got: "403", ok: true });
+    expect(find("확인용 관리자", "프로젝트 문서를 통째로 지우기")).toMatchObject({ expect: "403", got: "403", ok: true });
+    expect(find("확인용 관리자", "고객 B 의 프로젝트 지우기(지움 표시)")).toMatchObject({ expect: "200", got: "200", ok: true });
+    for (const what of ["자기 프로젝트 문서", "자기 항목 목록", "자기 답 목록", "자기 그림 파일"]) {
+      expect(find("고객 B (프로젝트를 지운 뒤)", what), what).toMatchObject({ expect: "403", got: "403", ok: true });
+    }
+    expect(find("고객 B (프로젝트를 지운 뒤)", "내 프로젝트 목록 질의")).toMatchObject({ expect: "[]", got: "[]", ok: true });
+    for (const what of ["지운 프로젝트의 그림 파일", "지운 프로젝트에 다시 배정", "지운 프로젝트의 답 지우기"]) {
+      expect(find("확인용 관리자 (프로젝트를 지운 뒤)", what), what).toMatchObject({ expect: "403", got: "403", ok: true });
+    }
+    expect(find("확인용 관리자", "고객 B 의 사람 지우기")).toMatchObject({ got: "200", ok: true });
+    expect(find("고객 B (사람을 지운 뒤)", "자기 사람 문서")).toMatchObject({ got: "404", ok: true });
+    expect(find("고객 B (사람을 지운 뒤)", "내 프로젝트 목록 질의")).toMatchObject({ got: "거절", ok: true });
+    expect(find("확인용 관리자", "비어 있는 고객사 지우기")).toMatchObject({ got: "200", ok: true });
+    expect(find("정리 스크립트", "지운 프로젝트의 문서 · 파일을 실제로 지움")).toMatchObject({ got: "1개 지움 · 0개 남음", ok: true });
+    // 한쪽을 지워도 다른 쪽은 그대로 본다.
+    expect(result.rows.filter((r) => r.who === "고객 A (고객 B 의 것을 지운 뒤)")).toHaveLength(2);
+    expect(result.rows.filter((r) => r.who === "고객 A (고객 B 의 것을 지운 뒤)").every((r) => r.ok === true && r.expect === "200")).toBe(true);
   });
 
   it("내려받기 주소와 로그인 설정은 알리기만 한다(통과 · 실패로 치지 않는다)", () => {
@@ -137,6 +162,28 @@ service cloud.firestore { match /databases/{database}/documents { match /{docume
       expect(result.leftovers).toBe(0);
       expect(await wholeSnapshot(conn)).toEqual(before);
       expect(summaryTable(conn.target, result).join("\n")).toContain("실패가 있습니다");
+    } finally {
+      await loadFirestoreRules(REAL_RULES);
+    }
+  });
+
+  it("일부러 풀어 보기: 관리자가 답과 프로젝트 문서를 지울 수 있게 바꾸면 지우기 줄이 실패로 잡히고, 그래도 만든 것은 전부 지운다", async () => {
+    const loose = REAL_RULES.replace(
+      "        allow update, delete: if false;\n      }\n\n      // 열람 기록.",
+      "        allow update: if false;\n        allow delete: if isAdmin();\n      }\n\n      // 열람 기록.",
+    ).replace("      allow delete: if false;\n\n      match /items/{itemId} {", "      allow delete: if isAdmin();\n\n      match /items/{itemId} {");
+    expect(loose).not.toBe(REAL_RULES);
+    expect(loose.match(/allow delete: if isAdmin\(\);/g)).toHaveLength(4);
+    await loadFirestoreRules(loose);
+    try {
+      const before = await wholeSnapshot(conn);
+      const result = await runVerify(conn, options());
+      const names = failed(result);
+      for (const what of ["확인용 관리자 · 살아 있는 프로젝트의 답 지우기(관리자도 못 함) → 200", "확인용 관리자 · 프로젝트 문서를 통째로 지우기(화면 쪽에서는 못 함) → 200"]) {
+        expect(names.some((n) => n.startsWith(what)), `${what}\n${names.join("\n")}`).toBe(true);
+      }
+      expect(result.leftovers).toBe(0);
+      expect(await wholeSnapshot(conn)).toEqual(before);
     } finally {
       await loadFirestoreRules(REAL_RULES);
     }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Field } from "../components/Field";
 import { LIMITS } from "../../model";
 import { AdminForm } from "./AdminForm";
@@ -7,7 +7,9 @@ import { AdminPage } from "./AdminPage";
 import { Confirm } from "./Confirm";
 import {
   assignMember,
+  countProjectContents,
   createAndAssign,
+  deleteProject,
   getClient,
   getPerson,
   getProject,
@@ -16,6 +18,7 @@ import {
   unassignMember,
 } from "./data";
 import { PeopleTable } from "./PeopleTable";
+import { PROJECT_DELETE_NOTE, projectDeleteQuestion, type ProjectContents } from "./remove";
 import { useLoad } from "./useLoad";
 import { assignable, checkEmail, checkPersonName, planAssignment } from "./validate";
 
@@ -24,14 +27,15 @@ interface AdminScreenProps {
   onRetry: () => void;
 }
 
-type Open = null | { kind: "assign" } | { kind: "unassign"; email: string };
+type Open = null | { kind: "assign" } | { kind: "unassign"; email: string } | { kind: "remove" };
 
 /** 고르는 칸에서 「새 이메일로 추가」를 뜻하는 값. 이메일 모양이 아니라서 실제 이메일과 겹치지 않는다. */
 const NEW = "new";
 
-/** 프로젝트 하나: 볼 수 있는 사람의 목록, 배정과 배정 해제. */
+/** 프로젝트 하나: 볼 수 있는 사람의 목록, 배정과 배정 해제. 맨 아래에 「프로젝트 지우기」. */
 export function AdminProjectScreen({ email, onRetry }: AdminScreenProps) {
   const { projectId = "" } = useParams();
+  const navigate = useNavigate();
   const { state, reload } = useLoad(async () => {
     const project = await getProject(projectId);
     if (!project) return null;
@@ -45,6 +49,8 @@ export function AdminProjectScreen({ email, onRetry }: AdminScreenProps) {
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 지우기 전에 센, 이 프로젝트 아래에 든 것의 수. 세기 전에는 null 이고 그동안은 지울 수 없다.
+  const [contents, setContents] = useState<ProjectContents | null>(null);
 
   function show(next: Open, firstPick = "") {
     setOpen(next);
@@ -52,6 +58,13 @@ export function AdminProjectScreen({ email, onRetry }: AdminScreenProps) {
     setNewEmail("");
     setNewName("");
     setError(null);
+    setContents(null);
+  }
+
+  /** 「프로젝트 지우기」를 눌렀을 때: 확인 줄을 펼치고, 함께 지워질 것의 수를 서버에 묻는다. */
+  function askRemove() {
+    show({ kind: "remove" });
+    countProjectContents(projectId).then(setContents, () => setError("지워질 내용을 세지 못했습니다. 잠시 후 다시 시도해 주세요."));
   }
 
   async function run(work: () => Promise<void>) {
@@ -99,6 +112,18 @@ export function AdminProjectScreen({ email, onRetry }: AdminScreenProps) {
     } catch (err) {
       setError(saveErrorMessage(err));
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await deleteProject(project.id);
+      // 그 고객사의 화면으로 돌아간다. 목록은 그 화면이 새로 읽으므로 지운 프로젝트는 나오지 않는다.
+      navigate(`/admin/c/${client.id}`, { replace: true });
+    } catch (err) {
+      setError(saveErrorMessage(err));
       setBusy(false);
     }
   }
@@ -208,6 +233,25 @@ export function AdminProjectScreen({ email, onRetry }: AdminScreenProps) {
         )}
         <p className="adm-note">배정한 이메일로 가입하고 이메일 인증을 마치면 바로 보입니다.</p>
       </section>
+
+      <div className="adm-end">
+        {open?.kind === "remove" ? (
+          <Confirm
+            question={contents ? projectDeleteQuestion(project.title, contents, project.memberEmails.length) : `「${project.title}」 프로젝트를 지울까요? 함께 지워질 내용을 세고 있습니다.`}
+            note={PROJECT_DELETE_NOTE}
+            confirmLabel="프로젝트 지우기"
+            busy={busy}
+            waiting={!contents}
+            error={error}
+            onConfirm={() => void remove()}
+            onCancel={() => show(null)}
+          />
+        ) : (
+          <button type="button" className="tlink" onClick={askRemove}>
+            프로젝트 지우기
+          </button>
+        )}
+      </div>
     </AdminPage>
   );
 }

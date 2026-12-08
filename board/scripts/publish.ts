@@ -44,7 +44,7 @@ type Doc = { [key: string]: Plain | undefined };
 
 /** 올리기가 쓰는 저장소. 실제 구현은 에뮬레이터(emulatorStore), 단위 시험은 메모리 안의 가짜. */
 export interface PublishStore {
-  /** 프로젝트 문서가 있으면 이름을, 없으면 null. */
+  /** 프로젝트 문서가 있으면 이름을, 없거나 지운 프로젝트(deletedAt 이 있음)면 null. */
   projectTitle(projectId: string): Promise<string | null>;
   /** 지금 있는 항목의 이름들. */
   itemIds(projectId: string): Promise<string[]>;
@@ -276,7 +276,7 @@ export async function publishBoard(
   const title = await store.projectTitle(board.projectId);
   if (title === null) {
     throw new PublishProblems([
-      `프로젝트 「${board.projectId}」가 없습니다. 올리기는 프로젝트를 만들지 않습니다. 관리 화면에서 먼저 만들고 그 번호를 board.json 의 projectId 에 적으세요.`,
+      `프로젝트 「${board.projectId}」가 없습니다(관리 화면에서 지운 프로젝트도 없는 것으로 봅니다). 올리기는 프로젝트를 만들지 않습니다. 관리 화면에서 먼저 만들고 그 번호를 board.json 의 projectId 에 적으세요.`,
     ]);
   }
   const plan = planPublish(board, files, await readExisting(store, board.projectId), options.now ?? new Date());
@@ -324,7 +324,8 @@ export function emulatorStore(target: EmulatorTarget): PublishStore {
   return {
     async projectTitle(pid) {
       const fields = await getDocumentFields(target, projectPath(pid));
-      return fields ? (stringOf(fields.title) ?? "") : null;
+      // 지운 프로젝트(지움 표시가 붙은 것)는 없는 것으로 친다. 지운 프로젝트에는 올리지 않는다.
+      return fields && !("deletedAt" in fields) ? (stringOf(fields.title) ?? "") : null;
     },
     async itemIds(pid) {
       return (await listDocuments(target, sub(pid, SUBCOLLECTIONS.items))).map((d) => d.id);
