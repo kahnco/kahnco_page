@@ -34,7 +34,14 @@
     "board:prod:admin-remove": "node board/scripts/prod/admin.ts remove",
     "board:prod:publish": "node board/scripts/prod/publish.ts",
     "board:prod:verify": "node board/scripts/prod/verify.ts",
-    "board:prod:purge": "node board/scripts/prod/purge.ts"
+    "board:prod:purge": "node board/scripts/prod/purge.ts",
+    "cto:emulators": "node cto-board/scripts/emulators.ts start auth,firestore,storage",
+    "cto:merge-rules": "node cto-board/scripts/merge-rules.ts",
+    "test:cto:rules": "node cto-board/scripts/merge-rules.ts --check && node cto-board/scripts/emulators.ts exec firestore,storage \"vitest run --config cto-board/vitest.config.ts\"",
+    "test:cto:board-rules": "node cto-board/scripts/merge-rules.ts --check && node board/scripts/emulators.ts exec firestore,storage \"vitest run --config cto-board/vitest.board.config.ts\"",
+    "dev:cto": "vite --config cto-board/vite.config.ts --mode emulator",
+    "build:cto": "node cto-board/scripts/merge-rules.ts --check && vite build --config cto-board/vite.config.ts",
+    "preview:cto": "vite preview --config cto-board/vite.config.ts"
   },
   "dependencies": {
     "framer-motion": "^12.35.0",

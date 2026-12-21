@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "yourthoughts-5138d"
+  },
+  "targets": {
+    "yourthoughts-5138d": {
+      "hosting": {
+        "cto": [
+          "kahnco-cto"
+        ]
+      }
+    }
+  }
+}

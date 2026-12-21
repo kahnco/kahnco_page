@@ -1,0 +1,200 @@
+# CTO 보고판 (cto.kahnco.me) — 1회차
+
+claude.ai 아티팩트로 쓰던 CTO 보고판을 Firebase 로 옮긴 것입니다. 사장님 전용입니다.
+고객 현황판(board.kahnco.me, 사이트 `kahnco-board`)과 **같은 Firebase 프로젝트 `yourthoughts-5138d`** 안에 **사이트만 하나 더**(`kahnco-cto`) 둡니다.
+화면 · 자료 · 잠금은 고객 현황판과 따로입니다. 자료는 `cto_` 로 시작하는 컬렉션, 파일은 저장소의 `cto/` 아래에만 있습니다.
+
+**실제 프로젝트에는 아직 아무것도 올리지 않았습니다.** 사이트 만들기 · 규칙 배포 · 자료 넣기 · 호스팅 배포 · 도메인 연결 없음.
+확인은 전부 내 컴퓨터의 에뮬레이터(`demo-kahnco-cto`)에서 했습니다. 올리는 순서는 아래 「올리는 순서」에 있습니다.
+
+## 잠금 한 문장
+
+**Google 로 로그인했고 이메일이 인증된 계정이며, 그 이메일(소문자)의 문서가 허락 명단 `cto_readers` 에 있을 때만** `cto_*` 자료와 `cto/` 파일을 읽습니다.
+그 밖의 계정은 「볼 수 없는 계정입니다」만 보이고, 화면은 판 자료를 한 번도 요청하지 않습니다(자기 명단 자리 하나만 물어봄).
+
+- 허락 이메일 두 개는 **리포에 적지 않습니다**(공개 리포). CTO 가 IAM 계정으로 `cto_readers/<이메일>` 문서를 넣습니다(「올리는 순서」 C3).
+- 화면에서 쓸 수 있는 것은 `cto_answers/{id}` 하나뿐이고, 필드는 `choice` · `note` · `savedAt` · `seenByCto`(반드시 `false`) 넷만, 있는 항목(`cto_items/{id}`)에만 씁니다. 지우기 불가.
+- `cto_items` · `cto_entries` · `cto_meta` · `cto_readers` 는 화면 쪽에서 아무도 쓰지 못합니다. CTO 는 REST(IAM)로 규칙 밖에서 씁니다.
+- 파일: `cto/` 아래만, 허락 이메일만 받기(get). 목록 · 올리기 · 고치기 · 지우기는 화면 쪽에서 전부 거절.
+
+## 파일
+
+| 파일 | 하는 일 |
+| --- | --- |
+| `rules/cto.firestore.rules` · `rules/cto.storage.rules` | CTO 보고판 규칙 조각. 고치는 곳은 여기 |
+| `scripts/merge-rules.ts` | 고객 현황판 규칙(`board/*.rules`)에 조각을 끼워 `firestore.rules` · `storage.rules` 를 만든다. `--check` 는 최신인지만 본다 |
+| `firestore.rules` · `storage.rules` | **만든 파일**(고치지 말 것). 이 프로젝트에 올릴 규칙 전체 |
+| `firebase.json` · `.firebaserc` | 호스팅 대상 `cto` → 사이트 `kahnco-cto`, 응답 머리(CSP 등), 규칙, 에뮬레이터 포트(4951 · 4952 · 8951 · 9951 · 9952 — 고객 현황판과 안 겹침) |
+| `storage.cors.json` | 저장소 CORS. **고객 현황판 주소 둘 + CTO 주소 둘**(설정은 덮어쓰기라 넷을 함께 적음) |
+| `app/index.html` | 원본 보고판의 머리 · 스타일 · 뼈대를 글자 그대로 + 로그인 문 · 로그아웃 단추 · 「옛 보고판에 있음」 줄 스타일 |
+| `app/board.js` | 원본 보고판 스크립트를 글자 그대로 옮긴 것. 바꾼 줄에는 `[cto-board]` 표시 |
+| `app/data.ts` | 원본이 쓰던 `window.claude.use("db")` 와 같은 모양의 껍데기(→ Firestore `cto_*`), 파일 주소(`cto/<경로>` 의 내려받기 주소) |
+| `app/main.ts` · `app/firebase.ts` | Google 로그인 → 명단 확인 → 원본 화면 시작 |
+| `tools/ctoboard.py` | CTO 쓰기 도구(아래) |
+| `tools/import_export.py` | 옛 보고판 내보내기(`board-export-1222`) → `cto_*` · `cto/` |
+| `tests/` | 규칙 시험 · 합치기 시험 · 고객 현황판 시험을 합친 규칙으로 돌리는 끼움 파일 |
+| `e2e/screens.ts` · `e2e/check.ts` | 맥 크롬으로 원본과 나란히 찍기 · 동작 확인(에뮬레이터) |
+
+## 규칙 합치기 — 이 프로젝트의 규칙은 이제 여기서 올립니다
+
+Firestore · Storage 규칙은 프로젝트에 **하나씩**뿐이라, 고객 현황판 규칙과 CTO 규칙을 한 파일로 합쳐 올려야 합니다.
+`merge-rules.ts` 는 고객 현황판 규칙의 맨 끝 `  }\n}\n` 바로 앞에 조각을 끼우고 맨 위에 「만든 파일」 머리말 두 줄을 넣을 뿐, 원본 글자는 한 자도 바꾸지 않습니다.
+합친 파일에서 조각과 머리말을 빼면 원본과 바이트 단위로 같다는 것을 시험이 확인합니다.
+
+**주의(중요)** — 이 브랜치가 들어간 뒤에는 규칙을 **`cto-board/firebase.json` 으로만** 올립니다.
+`board/firebase.json` 으로 규칙을 올리면(`--config board/firebase.json --only firestore:rules,storage`) CTO 조각이 빠진 규칙이 올라가 CTO 보고판이 전부 막힙니다(새는 쪽이 아니라 막히는 쪽).
+고객 현황판 규칙을 고칠 때는 `board/*.rules` 를 고치고 → `yarn cto:merge-rules` → `cto-board` 쪽으로 올립니다. 올리기 전 `--check` 가 predeploy 로 걸려 있어 합친 파일이 낡았으면 배포가 멈춥니다.
+(`board/firebase.json` 의 규칙 경로를 합친 파일로 바꾸는 일은 고객 현황판 설정을 건드리는 것이라 이번에 하지 않았습니다 — 「남은 문제」.)
+
+## 바로 돌려 보기 (에뮬레이터)
+
+```bash
+yarn cto:emulators                         # 터미널 1 — Auth 9952 · Firestore 8951 · Storage 9951
+# 터미널 2
+python3 -I cto-board/tools/ctoboard.py --emulator set cto_readers/reader@cto.example - <<< '{}'   # 지어낸 허락 계정
+python3 -I cto-board/tools/import_export.py docs  --emulator
+python3 -I cto-board/tools/import_export.py plan  --out /tmp/cto-plan.json
+python3 -I cto-board/tools/import_export.py media --emulator --plan /tmp/cto-plan.json
+yarn dev:cto                               # http://127.0.0.1:5951 — 「Google 로 로그인」은 에뮬레이터의 가짜 계정 고르기 창이 뜬다
+node cto-board/e2e/check.ts /tmp           # 거절 화면 · 저장소 그림 · 답 저장 확인
+```
+
+## 시험
+
+| 명령 | 무엇 | 결과(12-22) |
+| --- | --- | --- |
+| `yarn test:cto:rules` | CTO 규칙 14개 + 합치기 5개 (CTO 에뮬레이터) | 19 통과 |
+| `yarn test:cto:board-rules` | 고객 현황판 규칙 시험 **전부를 합친 규칙으로** + 바꿔 읽기 확인 1개 (고객 현황판 에뮬레이터) | 122 통과 (121 + 1) |
+| `yarn test:rules` | 고객 현황판 규칙 시험(원래 그대로) | 121 통과 |
+| `python3 -I -m unittest discover -s cto-board/tools` | 쓰기 도구 단위 시험 | 8 통과 |
+
+규칙 시험이 보는 것: 허락 이메일(대소문자 섞인 것 포함)은 문서 · 목록 · 파일을 읽음 / 다른 이메일 · 인증 안 된 허락 이메일 · 비로그인 · **고객 현황판 사람 · 고객 현황판 관리자**는 `cto_*` 문서 · 목록 · 파일 · 답 쓰기 전부 거절 /
+답은 네 필드만(다른 필드 · `seenByCto:true` · 빠진 필드 · 틀린 형 · 4000자 넘는 메모 거절), 없는 항목에 답 거절, 답 지우기 거절 / items · entries · meta · readers 쓰기 거절 / 명단은 자기 자리만 / 파일 올리기 · 목록 · `cto/` 밖 거절.
+
+고객 현황판 시험은 한 글자도 고치지 않았습니다. `tests/use-merged-rules.ts` 가 시험이 `board/*.rules` 를 읽는 순간에만 합친 파일을 돌려줍니다(`tests/swap-check.test.ts` 가 정말 바꿔 읽었는지 확인).
+
+## CTO 쓰기 도구 `tools/ctoboard.py`
+
+MCP 대신 쓰는 명령줄 도구입니다. 프로젝트 `yourthoughts-5138d` 고정, `cto_` 컬렉션과 `cto/` 파일만 만집니다(다른 경로는 도구가 거절).
+인증은 `gcloud auth print-access-token --account=$CTOBOARD_ACCOUNT` — 계정은 환경 변수로 줍니다(리포에 적지 않음. 브리프 · `~/.claude/playbook/infra/gcp-notes.md` 의 프로젝트 소유 계정).
+결과는 JSON 한 줄씩, 실패는 표준 오류에 JSON 한 줄 + 종료 코드 1. 토큰은 찍지 않습니다.
+
+```bash
+export CTOBOARD_ACCOUNT=<IAM 계정>
+T=cto-board/tools/ctoboard.py
+python3 -I $T list cto_answers --where seenByCto=false --order -savedAt --limit 20   # 새 답
+python3 -I $T get cto_answers/<id>                                                    # updateTime 이 같이 나온다
+echo '{"seenByCto":true}' | python3 -I $T merge cto_answers/<id> - --if-version <updateTime>   # 그 사이 사장님이 고쳤으면 거절
+python3 -I $T set cto_items/<id> item.json                                            # 통째로 쓰기
+python3 -I $T upload ./shot.png cto/dg99/shot.png                                     # 화면에서는 images: ["dg99/shot.png"]
+python3 -I $T status --running "덕아웃 담당: 시험 중" "밤지기 담당: 그림 다시"         # cto_meta/status (lastCheck 는 지금)
+```
+
+- `--where` 와 `--order` 가 다른 필드면 거르기는 서버, 정렬 · 개수 자르기는 도구에서 합니다(복합 색인이 필요 없게. 판은 수백 건).
+- `--if-version` 은 Firestore 의 `updateTime` 사전 조건입니다. commit 본문에 싣습니다(주소 뒤 `?currentDocument.updateTime=` 은 에뮬레이터가 읽지 못함 — 실측).
+- `upload` 는 GCS JSON API 로 올리고 `firebaseStorageDownloadTokens` 를 붙입니다(화면이 `getDownloadURL` 로 주소를 얻을 수 있게).
+- `--emulator` 를 주면 `cto-board/firebase.json` 의 포트 · `demo-kahnco-cto` 로만 갑니다.
+
+## 옮기기 (`tools/import_export.py`)
+
+- `docs` — `board-export-1222/data.json` 의 items 213 · entries 83 · answers 185 를 `cto_items/<id>` · `cto_entries/<id>` · `cto_answers/<id>` 로 **필드 그대로** 씁니다(200개씩 commit). 에뮬레이터에서 481건 확인.
+- `plan` — 올릴 파일 목록. `media-paths.txt` 의 경로와 **경로 전체가 같은** 파일을 `~/IdeaProjects/cto/board` · `~/IdeaProjects/cto/reports` 아래 어느 깊이에서든 찾습니다(실제로 대부분 `board/up/<경로>`).
+  이름만 같은 다른 폴더의 파일(예: 다른 보고서의 `after.png`)은 쓰지 않습니다. 「자료 펼쳐 보기」 HTML 안의 상대 경로 그림과, 자료 링크의 상대 경로(`dg38/report.html` 등 — `media-paths.txt` 에 없음)도 같은 규칙으로 찾습니다.
+- `media` — 찾은 파일을 `cto/<경로>` 로 올립니다.
+- 12-22 결과: 목록 368개 중 **찾음 249 · 못 찾음 119**, 링크 파일 4개 중 2개 찾음, 자료 HTML 안 그림 16개 추가 → **올릴 파일 267개 · 160,329,603바이트(약 153MiB)**.
+- 못 찾은 파일은 화면에서 그 자리에 「옛 보고판에 있음 · <경로>」 한 줄로 보입니다(깨진 그림 대신). 에뮬레이터 화면에서 이 줄 73종이 전부 「못 찾음」 목록에 든 것(1개는 링크 파일 — 지금은 찾아서 올림)이고, 찾은 파일이 잘못 이 줄로 나온 것은 0개였습니다.
+
+## 화면 — 원본에서 바뀐 곳
+
+모양 · 글 · 동작은 원본 그대로입니다. 바뀐 곳(전부 `[cto-board]` 표시):
+1. 자료를 읽고 쓰는 자리: `window.claude.use("db")` → `api.db()`(같은 모양의 Firestore 껍데기). 실패 안내 글에서 「claude.ai 에 로그인한 상태로」를 뺐습니다.
+2. 파일 주소: 그림 · 영상 · 포스터 · 대표 그림 · 크게 보기 · 자료 HTML(과 그 안의 그림) · 상대 경로 링크를 `cto/<경로>` 의 내려받기 주소로 바꿔 넣습니다(한 번 받은 주소는 기억).
+3. 저장소에 없는 파일: 그 자리를 「옛 보고판에 있음 · <경로>」 한 줄로.
+4. 머리에 「로그아웃」 작은 단추, 로그인 전 · 허락 안 된 계정의 문(「볼 수 없는 계정입니다」 + 「다른 계정으로 로그인」).
+5. `claude:viewport-fit-sides` 메타 한 줄 삭제(claude.ai 전용).
+
+원본에 있던 버릇도 그대로 옮겼습니다: 이미 답한 질문의 선택을 바꾸면 그 프로젝트에 「답 대기」가 없을 때 저장 막대가 다음에 다시 그릴 때(프로젝트를 다시 누를 때)까지 숨어 있습니다.
+
+## 올리는 순서 (사장님께 여쭌 뒤 — 이번 회차에서는 하나도 하지 않음)
+
+프로젝트 `yourthoughts-5138d` · 호스팅 사이트 `kahnco-cto`(https://kahnco-cto.web.app) · 맞춤 도메인 `cto.kahnco.me`.
+명령은 리포 루트에서 칩니다. `<계정>` 은 프로젝트 소유 IAM 계정입니다.
+
+| 순서 | 할 일 | 누가 |
+| --- | --- | --- |
+| 1 | Google 로그인 켜기, 승인된 도메인 추가 | 사장님 ①② |
+| 2 | 사이트 만들기 | CTO C1 |
+| 3 | 지금 규칙 받아 두기 → 합친 규칙 올리기 | CTO C2 |
+| 4 | 허락 명단 두 줄 | CTO C3 |
+| 5 | 저장소 CORS | CTO C4 |
+| 6 | 자료 · 파일 옮기기 | CTO C5 |
+| 7 | 빌드 → 호스팅(먼저 `kahnco-cto.web.app`) → 사장님이 열어 봄 | CTO C6 · 사장님 |
+| 8 | 맞춤 도메인 `cto.kahnco.me`(DNS) | 사장님 ③ |
+
+### 사장님이 콘솔에서 하실 것
+
+- **① Google 로그인 켜기** — Firebase 콘솔 → Authentication → 로그인 방법 → 「Google」 사용 설정(지원 이메일 고르기). 고객 현황판의 이메일/비밀번호 로그인에는 영향 없습니다. 되돌리기: 같은 곳에서 사용 중지.
+- **② 승인된 도메인** — Authentication → 설정 → 승인된 도메인에 `kahnco-cto.web.app`, `cto.kahnco.me` 추가. 빠지면 로그인 창이 `auth/unauthorized-domain` 으로 실패합니다.
+- **③ DNS(가비아, `kahnco.me` 의 DNS 관리)** — 호스팅 → `kahnco-cto` → 맞춤 도메인 추가 → `cto.kahnco.me`. 콘솔이 보여 주는 값을 넣습니다. 보통은:
+  - **CNAME** — 호스트 `cto`, 값 `kahnco-cto.web.app.`(끝에 점). 콘솔이 A 레코드 `199.36.158.100` 을 보여 주면 그것을 넣습니다.
+  - **TXT** — 호스트 `cto`, 값 `hosting-site=kahnco-cto`(소유 확인용, 콘솔이 보여 줄 때만). TTL 600.
+  - 되돌리기: 가비아에서 그 두 줄 삭제, 콘솔에서 맞춤 도메인 삭제.
+
+### CTO 가 칠 명령
+
+**C1. 사이트 만들기**
+```bash
+firebase hosting:sites:create kahnco-cto --project yourthoughts-5138d
+```
+되돌리기: `firebase hosting:sites:delete kahnco-cto --project yourthoughts-5138d`
+
+**C2. 규칙** — 먼저 지금 올라가 있는 규칙이 `board/*.rules` 와 같은지 봅니다(다르면 멈추고 여쭙니다 — 합친 규칙이 지금 것을 덮어씁니다).
+```bash
+# 지금 규칙 받아 두기(되돌리기용): Firebase 콘솔 → Firestore/Storage → 규칙 → 지금 버전을 복사해 /tmp/live.firestore.rules · /tmp/live.storage.rules 로 저장
+diff /tmp/live.firestore.rules board/firestore.rules && diff /tmp/live.storage.rules board/storage.rules
+node cto-board/scripts/merge-rules.ts --check
+firebase deploy --config cto-board/firebase.json --project yourthoughts-5138d --only firestore:rules,storage
+```
+- Storage 규칙이 Firestore(`cto_readers`)를 읽으므로 `roles/firebaserules.firestoreServiceAgent` 가 필요합니다. 고객 현황판을 올릴 때 이미 주었다면 그대로 됩니다(고객 현황판 README 「실제로 올리기」 2번).
+- 되돌리기: `firebase deploy --config board/firebase.json --project yourthoughts-5138d --only firestore:rules,storage` — 고객 현황판 규칙만 다시 올라갑니다(CTO 쪽은 전부 막힘, 고객 쪽은 이전과 같음).
+
+**C3. 허락 명단** — 브리프의 허락 이메일 두 개를 **소문자로** 넣습니다.
+```bash
+export CTOBOARD_ACCOUNT=<계정>
+python3 -I cto-board/tools/ctoboard.py set cto_readers/<허락 이메일 1> - <<< '{}'
+python3 -I cto-board/tools/ctoboard.py set cto_readers/<허락 이메일 2> - <<< '{}'
+```
+되돌리기(한 사람 빼기): Firebase 콘솔 → Firestore → `cto_readers` 에서 그 문서 삭제.
+
+**C4. 저장소 CORS**(자료 펼쳐 보기가 HTML 을 `fetch` 로 받으므로 필요. 그림 · 영상 태그는 CORS 없이 뜸)
+```bash
+gcloud storage buckets describe gs://yourthoughts-5138d.firebasestorage.app --format="default(cors_config)" --project yourthoughts-5138d --account <계정>   # 지금 값 확인
+gcloud storage buckets update gs://yourthoughts-5138d.firebasestorage.app --cors-file=cto-board/storage.cors.json --project yourthoughts-5138d --account <계정>
+```
+`cto-board/storage.cors.json` 은 고객 현황판 주소 둘을 그대로 포함합니다(설정은 덮어쓰기). 되돌리기: `--cors-file=board/storage.cors.json` 으로 다시.
+
+**C5. 자료 · 파일 옮기기** — 내보낸 뒤 사장님이 옛 보고판에서 더 답하셨으면 먼저 다시 내보냅니다(답은 내보낸 때의 것).
+```bash
+python3 -I cto-board/tools/import_export.py docs  --prod
+python3 -I cto-board/tools/import_export.py plan  --out /tmp/cto-plan.json
+python3 -I cto-board/tools/import_export.py media --prod --plan /tmp/cto-plan.json   # 267개 · 약 153MiB
+python3 -I cto-board/tools/ctoboard.py status --running
+```
+되돌리기: `firebase firestore:delete cto_items --recursive -y --project yourthoughts-5138d`(cto_entries · cto_answers · cto_meta 도 같은 식), `gcloud storage rm -r gs://yourthoughts-5138d.firebasestorage.app/cto/ --account <계정>`.
+
+**C6. 빌드 · 호스팅**
+```bash
+cp cto-board/.env.production.example cto-board/.env.production.local   # board/.env.production.local 의 같은 네 값을 VITE_CTO_* 로 채운다
+yarn build:cto
+firebase deploy --config cto-board/firebase.json --project yourthoughts-5138d --only hosting:cto
+```
+- `--only hosting:cto` 는 사이트 `kahnco-cto` 하나만 올립니다. 사이트 · 블로그 · 고객 현황판 · 규칙은 건드리지 않습니다.
+- 확인: `https://kahnco-cto.web.app` 을 허락 계정으로 열어 판이 보이는지, 다른 계정으로 「볼 수 없는 계정입니다」만 보이는지, 그림 · 영상 · 자료 펼쳐 보기, 답 저장 → `ctoboard.py list cto_answers --where seenByCto=false` 에 나오는지.
+- 되돌리기: `firebase hosting:disable --site kahnco-cto --project yourthoughts-5138d`(사이트를 내림) 또는 콘솔 → 호스팅 → 출시 기록에서 이전 버전으로.
+
+## 확인하지 못한 것 (실제 프로젝트에서 처음 보게 될 것)
+
+- 실제 Google 로그인 창(팝업)과 `Cross-Origin-Opener-Policy: same-origin-allow-popups`, CSP 아래에서 로그인 · Firestore 실시간 구독 · 저장소 그림이 막히지 않는지. 에뮬레이터 개발 서버에는 응답 머리가 없습니다.
+- 운영 저장소에서 `getDownloadURL` 이 GCS JSON API 로 올린 파일(토큰 메타데이터 붙임)에 주소를 주는지 — 에뮬레이터에서는 됨.
+- `ctoboard.py` 의 운영 쪽(gcloud 토큰, `x-goog-user-project`, GCS 올리기). 에뮬레이터에서만 돌렸습니다.
+- 내려받기 주소(`...&token=`)는 주소를 아는 사람이면 규칙 없이 받을 수 있는 주소입니다(Firebase 의 보통 방식). 화면 밖으로 주소가 새지 않는 한 문제는 없지만, 더 잠그려면 나중에 `getBlob`(매번 규칙 확인) 방식으로 바꿀 수 있습니다 — 영상은 통째로 받게 되는 대가가 있습니다.
