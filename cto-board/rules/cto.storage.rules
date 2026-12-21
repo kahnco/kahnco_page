@@ -1,0 +1,12 @@
+    // ---- CTO 보고판(cto.kahnco.me) — cto-board/rules/cto.storage.rules 에서 끼워 넣은 부분 ----
+    // cto/ 아래 파일은 허락 명단(Firestore cto_readers)에 이메일이 있는, 인증을 마친 계정만 받는다.
+    // 문서는 1개만 읽는다(한도 2개). 목록 보기 · 올리기 · 고치기 · 지우기는 화면 쪽에서 전부 거절된다(CTO 는 IAM 으로 올린다).
+    match /cto/{path=**} {
+      allow get: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0
+        && firestore.exists(/databases/(default)/documents/cto_readers/$(request.auth.token.email.lower()));
+      allow list, write: if false;
+    }
+    // ---- CTO 보고판 끝 ----

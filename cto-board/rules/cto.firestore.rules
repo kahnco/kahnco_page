@@ -1,0 +1,56 @@
+    // ---- CTO 보고판(cto.kahnco.me) — cto-board/rules/cto.firestore.rules 에서 끼워 넣은 부분 ----
+    // 고객 현황판 규칙과 이름이 겹치지 않게 모든 경로는 cto_ 로, 함수는 cto 로 시작한다.
+    // 볼 수 있는 사람: 이메일 인증을 마친 계정이고, 그 이메일(소문자)의 문서가 cto_readers 에 있을 때만.
+    // 이메일 목록은 리포에 적지 않는다(공개 리포). CTO 가 IAM 계정으로 cto_readers 에 직접 넣는다.
+    function ctoEmail() {
+      return request.auth.token.email.lower();
+    }
+    function ctoReader() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0
+        && exists(/databases/$(database)/documents/cto_readers/$(ctoEmail()));
+    }
+
+    // 허락 명단. 화면 쪽에서는 아무도 쓰지 못한다. 자기 이메일의 자리 하나만 읽을 수 있다(들어갈 수 있는지 미리 보는 용도).
+    match /cto_readers/{email} {
+      allow get: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && email == ctoEmail();
+      allow list, write: if false;
+    }
+
+    // CTO 가 쓰는 판: 화면은 읽기만 한다. 쓰기는 CTO 가 IAM 계정으로 REST 를 써서 규칙 밖에서 한다.
+    match /cto_items/{id} {
+      allow read: if ctoReader();
+      allow write: if false;
+    }
+    match /cto_entries/{id} {
+      allow read: if ctoReader();
+      allow write: if false;
+    }
+    match /cto_meta/{id} {
+      allow read: if ctoReader();
+      allow write: if false;
+    }
+
+    // 사장님의 답. 화면은 choice · note · savedAt · seenByCto(false) 네 칸만 통째로 쓴다(만들기 · 덮어쓰기).
+    // 있는 항목에만 답할 수 있다. 지우기는 안 된다.
+    function ctoAnswerOk(d) {
+      return d.keys().hasOnly(['choice', 'note', 'savedAt', 'seenByCto'])
+        && d.keys().hasAll(['choice', 'note', 'savedAt', 'seenByCto'])
+        && d.choice is string && d.choice.size() <= 200
+        && d.note is string && d.note.size() <= 4000
+        && d.savedAt is string && d.savedAt.size() > 0 && d.savedAt.size() <= 40
+        && d.seenByCto == false;
+    }
+    match /cto_answers/{id} {
+      allow read: if ctoReader();
+      allow create, update: if ctoReader()
+        && ctoAnswerOk(request.resource.data)
+        && exists(/databases/$(database)/documents/cto_items/$(id));
+      allow delete: if false;
+    }
+    // ---- CTO 보고판 끝 ----
