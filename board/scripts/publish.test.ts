@@ -139,6 +139,24 @@ const first = () =>
 const NOW = new Date("2026-11-20T01:00:00Z");
 
 describe("판 올리기 — 무엇을 쓰는가", () => {
+  it("상세 글과 첨부: 항목에 body · fileIds, 첨부 정보에 이름 · 크기. 빼고 다시 올리면 문서와 파일이 사라진다", async () => {
+    const fake = seeded();
+    const pdf = checkMedia("c.pdf", Buffer.from("%PDF-1.4\n%%EOF"));
+    const input = { projectId: PID, headline: "가", week: 0, weeksTotal: 0 };
+    const done = { id: "done-c", title: "계약", when: "12월 22일" };
+    const board = boardOf({ ...input, done: [{ ...done, body: "글\n- 하나", files: ["f-c"] }], media: { "f-c": { file: "c.pdf", name: "계약서.pdf" } } });
+    const { title, plan } = await publishBoard(fake.store, board, new Map([["c.pdf", pdf]]), { now: NOW });
+    expect(fake.docs.get(`${BASE}/items/done-c`)).toMatchObject({ body: "글\n- 하나", fileIds: ["f-c"], mediaIds: [] });
+    expect(fake.docs.get(`${BASE}/media/f-c`)).toEqual({ path: `${BASE}/media/f-c.pdf`, type: "pdf", caption: "", name: "계약서.pdf", size: 14 });
+    expect(fake.files.get(`${BASE}/media/f-c.pdf`)!.contentType).toBe("application/pdf");
+    expect(summaryLines(title, plan, true).join("\n")).toContain("첨부 계약서.pdf (1KB)");
+
+    await publishBoard(fake.store, boardOf({ ...input, done: [done] }), new Map(), { now: NOW });
+    expect(fake.docs.get(`${BASE}/items/done-c`)).not.toHaveProperty("fileIds");
+    expect(fake.docs.has(`${BASE}/media/f-c`)).toBe(false);
+    expect(fake.files.size).toBe(0);
+  });
+
   it("항목 · 그림 정보 · 파일을 쓰고, 프로젝트 문서는 판의 내용만 고친다", async () => {
     const fake = seeded();
     const { title, plan } = await publishBoard(fake.store, first(), FILES, { now: NOW });

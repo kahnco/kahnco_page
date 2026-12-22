@@ -10,7 +10,7 @@ import {
   where,
   type DocumentData,
 } from "firebase/firestore/lite";
-import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, SUBCOLLECTIONS, type GuideStep, type Stage, type ItemKind, type ProjectState } from "../model";
+import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, SUBCOLLECTIONS, type EventType, type GuideStep, type Stage, type ItemKind, type MediaType, type ProjectState } from "../model";
 import { freshAt, needsRecount, unansweredCount, type AnswerView } from "./answers";
 import { db } from "./firebase";
 import { toGuide } from "./guide";
@@ -51,7 +51,11 @@ export interface ItemView {
   title: string;
   when: string;
   order: number;
+  /** 줄을 누르면 펼쳐지는 상세 글. 없으면 빈 글자. */
+  body: string;
   mediaIds: string[];
+  /** 펼치면 보이는 첨부(mediaId). */
+  fileIds: string[];
   before?: string;
   after?: string;
   why?: string;
@@ -71,8 +75,12 @@ export interface OptionView {
 
 export interface MediaView {
   id: string;
-  type: "image" | "video";
+  type: MediaType;
   caption: string;
+  /** 첨부(pdf · file)일 때 보이는 이름이자 내려받는 이름. 적힌 이름이 없으면 저장된 파일 이름. */
+  name: string;
+  /** 첨부의 크기(바이트). 모르면 0. */
+  size: number;
   seconds?: number;
   /** Storage 경로. 이 프로젝트의 그림 폴더 안의 것만 받는다. */
   path: string;
@@ -213,7 +221,9 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
         title: String(v.title ?? ""),
         when: String(v.when ?? ""),
         order: Number(v.order ?? 0),
+        body: String(v.body ?? "").trim(),
         mediaIds: Array.isArray(v.mediaIds) ? v.mediaIds.map(String) : [],
+        fileIds: Array.isArray(v.fileIds) ? v.fileIds.map(String) : [],
         before: text(v.before),
         after: text(v.after),
         why: text(v.why),
@@ -240,8 +250,10 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
       if (!path) continue;
       media[d.id] = {
         id: d.id,
-        type: v.type === "video" ? "video" : "image",
+        type: v.type === "video" || v.type === "pdf" || v.type === "file" ? v.type : "image",
         caption: String(v.caption ?? ""),
+        name: text(v.name) ?? path.slice(path.lastIndexOf("/") + 1),
+        size: Number(v.size) > 0 ? Number(v.size) : 0,
         seconds: typeof v.seconds === "number" ? v.seconds : undefined,
         path,
         w: Number(v.w) > 0 ? Number(v.w) : 0,
@@ -309,13 +321,22 @@ export async function sendAnswer(
   };
 }
 
-/** 열람 기록 하나. 필드는 규칙이 받는 3개뿐이다. 실패해도 화면은 모른 척한다(부르는 쪽이 삼킨다). */
-export async function recordView(projectId: string, uid: string): Promise<void> {
+/**
+ * 열람 기록 하나. view 는 현황판을 연 것, media 는 첨부를 미리 보거나 내려받은 것.
+ * 필드는 규칙이 받는 3개뿐이라 어느 파일인지는 남지 않는다. 실패해도 화면은 모른 척한다(부르는 쪽이 삼킨다).
+ */
+export async function recordEvent(projectId: string, uid: string, type: EventType): Promise<void> {
   await addDoc(collection(db, COLLECTIONS.projects, projectId, SUBCOLLECTIONS.events), {
-    type: "view",
+    type,
     byUid: uid,
     at: serverTimestamp(),
   });
+}
+
+/** 줄을 펼치면 보일 것: 그 항목의 화면 그림 · 영상(고치기 전 · 후 포함)과 첨부. 같은 것은 한 번만, 그림 정보가 없는 것은 뺀다. */
+export function itemFiles(item: ItemView, media: Record<string, MediaView>): MediaView[] {
+  const ids = new Set([item.before, item.after, ...item.mediaIds, ...item.fileIds]);
+  return [...ids].flatMap((id) => (id && media[id] ? [media[id]] : []));
 }
 
 export interface ReelCell {

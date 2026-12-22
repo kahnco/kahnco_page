@@ -77,6 +77,22 @@ describe("판 파일(board.json) 확인", () => {
     expect(r.ok && r.board.guide).toEqual([guide[0], { title: "다", body: "라" }]);
   });
 
+  it("상세 글과 첨부는 없어도 되고, 있으면 그대로 실린다. 첨부에는 그림 · 영상도 적을 수 있고, 이름은 모은 글자로 적는다", () => {
+    const plain = validateBoardFile(base());
+    expect(plain.ok && [plain.board.items[0].body, plain.board.items[0].fileIds]).toEqual([undefined, undefined]);
+    const r = validateBoardFile({
+      ...base(),
+      done: [{ id: "done-a", title: "계약", when: "12월 22일", body: "확정했습니다.\n- 하나\n- 둘", files: ["f-a", "f-b", "m-a"] }],
+      media: { ...base().media, "f-a": { file: "a.pdf", name: "계약서.pdf".normalize("NFD") }, "f-b": { file: "b.zip" } },
+    });
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    expect(r.board.items[0]).toMatchObject({ body: "확정했습니다.\n- 하나\n- 둘", fileIds: ["f-a", "f-b", "m-a"], mediaIds: [] });
+    expect(r.board.media.filter((m) => m.name !== undefined).map((m) => [m.id, m.kind, m.name])).toEqual([
+      ["f-a", "pdf", "계약서.pdf"],
+      ["f-b", "file", "b.zip"],
+    ]);
+  });
+
   it("예전 faq 가 남아 있으면 싣지 않고 남아 있다는 것만 알린다(모양은 보지 않는다)", () => {
     for (const faq of [[{ q: "가?", a: "나" }], [], "글"]) {
       const r = validateBoardFile({ ...base(), faq });
@@ -135,6 +151,16 @@ describe("판 파일(board.json) 확인", () => {
     ["영상에 길이가 없음", { ...base(), media: { "m-a": { file: "a.png" }, "m-v": { file: "v.mp4", w: 1, h: 1 } } }, /m-v\.seconds: 값이 없습니다/],
     ["그림에 길이를 적음", { ...base(), media: { "m-a": { file: "a.png", seconds: 3 } } }, /영상에만 적는 값입니다/],
     ["멈춘 그림이 영상 파일", { ...base(), media: { "m-a": { file: "a.png" }, "m-v": { file: "v.webm", seconds: 1, w: 1, h: 1, poster: "p.webm" } } }, /멈춘 그림은 media 폴더 안의 png · jpg · webp/],
+    ["첨부를 화면 그림 자리에 적음", { ...base(), done: [{ id: "done-a", title: "가", when: "나", media: ["f-a"] }], media: { ...base().media, "f-a": { file: "a.pdf" } } }, /「f-a」는 첨부 파일입니다\. 항목의 files 에/],
+    ["없는 첨부를 가리킴", { ...base(), done: [{ id: "done-a", title: "가", when: "나", files: ["f-none"] }] }, /files\[0\]: media 목록에 「f-none」가 없습니다/],
+    ["같은 첨부가 두 번", { ...base(), done: [{ id: "done-a", title: "가", when: "나", files: ["m-a", "m-a"] }] }, /같은 이름이 두 번/],
+    ["첨부가 목록이 아님", { ...base(), done: [{ id: "done-a", title: "가", when: "나", files: "m-a" }] }, /files: \[ \] 로 감싼 이름 목록/],
+    ["상세 글이 너무 김", { ...base(), done: [{ id: "done-a", title: "가", when: "나", body: "가".repeat(2001) }] }, /body: 너무 깁니다/],
+    ["첨부 이름의 확장자가 다름", { ...base(), media: { ...base().media, "f-a": { file: "a.pdf", name: "계약서.exe" } } }, /파일과 같아야 합니다\(\.pdf\)/],
+    ["첨부 이름에 폴더 구분", { ...base(), media: { ...base().media, "f-a": { file: "a.pdf", name: "../계약서.pdf" } } }, /쓸 수 없는 글자/],
+    ["첨부 이름에 방향을 뒤집는 글자", { ...base(), media: { ...base().media, "f-a": { file: "a.pdf", name: "계약\u202efdp.pdf" } } }, /쓸 수 없는 글자/],
+    ["첨부에 caption", { ...base(), media: { ...base().media, "f-a": { file: "a.pdf", caption: "계약서" } } }, /첨부의 이름은 name 에/],
+    ["그림에 name", { ...base(), media: { ...base().media, "m-a": { file: "a.png", name: "a.png" } } }, /caption 에 적습니다/],
   ])("%s → 무엇이 틀렸는지 알려 주고 통과시키지 않는다", (_name, input, message) => {
     const errors = errorsOf(input);
     expect(errors.length).toBeGreaterThan(0);

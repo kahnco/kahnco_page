@@ -1,4 +1,4 @@
-// 올릴 그림 · 영상 파일을 살핀다: 종류, 크기 한도, 가로 · 세로, 그리고 그림에 묻어 있는 부가 정보 지우기.
+// 올릴 그림 · 영상 · 첨부 파일을 살핀다: 종류, 크기 한도, 가로 · 세로, 그리고 그림에 묻어 있는 부가 정보 지우기.
 // 새 의존성 없이 파일의 바이트를 직접 읽는다.
 //
 // 지우는 것 — 찍은 기기 · 위치 · 시각 · 편집 프로그램 같은 부가 정보
@@ -7,16 +7,20 @@
 //   WebP: EXIF, XMP 덩이(그리고 머리 덩이의 「있음」 표시)
 // 지우지 않는 것 — 색 정보(ICC, gAMA 등)와 그림 자체. 그림을 다시 그리거나 줄이지는 않는다.
 // 영상(mp4 · webm)의 부가 정보는 지우지 않는다. 화면 녹화가 아닌 영상(휴대폰으로 찍은 것)은 올리지 않는다.
+// PDF · 문서 · 압축 파일의 부가 정보(문서 제목 · 지은이 등)도 지우지 않는다. 받는 사람에게 그대로 보이므로 올리기 전에 살핀다.
 // JPEG 의 EXIF 를 지우면 「돌려서 보여 주라」는 표시도 함께 사라진다. 화면 캡처에는 그 표시가 없다.
 
-export type MediaKind = "image" | "video";
+export type MediaKind = "image" | "video" | "pdf" | "file";
 
 export interface MediaFormat {
   kind: MediaKind;
   contentType: string;
 }
 
-/** 받는 파일 종류. 이 밖의 확장자(svg · gif · mov · heic …)는 받지 않는다. */
+/**
+ * 받는 파일 종류. 이 밖의 확장자(svg · gif · mov · heic …)는 받지 않는다.
+ * 첨부도 정해 둔 것만 받는다. 열면 코드가 도는 것(html · svg · js · exe · apk, 매크로가 든 xlsm · docm)과 옛 문서(doc · xls · ppt)는 받지 않는다.
+ */
 export const FORMATS: Record<string, MediaFormat> = {
   png: { kind: "image", contentType: "image/png" },
   jpg: { kind: "image", contentType: "image/jpeg" },
@@ -24,12 +28,27 @@ export const FORMATS: Record<string, MediaFormat> = {
   webp: { kind: "image", contentType: "image/webp" },
   mp4: { kind: "video", contentType: "video/mp4" },
   webm: { kind: "video", contentType: "video/webm" },
+  pdf: { kind: "pdf", contentType: "application/pdf" },
+  zip: { kind: "file", contentType: "application/zip" },
+  xlsx: { kind: "file", contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  docx: { kind: "file", contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  pptx: { kind: "file", contentType: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+  hwp: { kind: "file", contentType: "application/x-hwp" },
+  hwpx: { kind: "file", contentType: "application/hwp+zip" },
+  csv: { kind: "file", contentType: "text/csv" },
+  txt: { kind: "file", contentType: "text/plain" },
 };
+
+/** 「받지 않는 파일 종류입니다」 뒤에 붙는 말. */
+export const ACCEPTED = "그림은 png · jpg · webp, 영상은 mp4 · webm, 첨부는 pdf · zip · xlsx · docx · pptx · hwp · hwpx · csv · txt 만 받습니다.";
+const KIND_NAME: Record<MediaKind, string> = { image: "그림은", video: "영상은", pdf: "PDF는", file: "첨부 파일은" };
 
 /** 파일 하나의 크기 한도(바이트). */
 export const SIZE_LIMIT: Record<MediaKind, number> = {
   image: 2 * 1024 * 1024,
   video: 20 * 1024 * 1024,
+  pdf: 20 * 1024 * 1024,
+  file: 20 * 1024 * 1024,
 };
 
 export function extensionOf(fileName: string): string {
@@ -40,9 +59,9 @@ export function extensionOf(fileName: string): string {
 export interface CheckedMedia {
   kind: MediaKind;
   contentType: string;
-  /** 올릴 바이트. 그림은 부가 정보를 지운 것, 영상은 그대로. */
+  /** 올릴 바이트. 그림은 부가 정보를 지운 것, 나머지는 그대로. */
   bytes: Uint8Array;
-  /** 그림의 가로 · 세로(픽셀). 영상은 읽지 않는다(board.json 에 적는다). */
+  /** 그림의 가로 · 세로(픽셀). 영상은 읽지 않는다(board.json 에 적는다). 첨부에는 없다. */
   w?: number;
   h?: number;
   /** 지운 부가 정보의 바이트 수. */
@@ -177,6 +196,18 @@ function video(b: Uint8Array, ext: string): void {
   if (!ok) throw new Error(`${ext} 영상 파일이 아닙니다(머리 부분이 다릅니다).`);
 }
 
+const startsWith = (b: Uint8Array, sig: number[]) => b.length >= sig.length && sig.every((v, i) => b[i] === v);
+
+/** 첨부의 머리 부분이 확장자와 맞는가. 이름만 바꾼 파일을 거른다. */
+function attachment(b: Uint8Array, ext: string): void {
+  let ok: boolean;
+  if (ext === "pdf") ok = startsWith(b, [0x25, 0x50, 0x44, 0x46, 0x2d]); // %PDF-
+  else if (ext === "hwp") ok = startsWith(b, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  else if (ext === "csv" || ext === "txt") ok = !b.includes(0); // 글자 파일에는 0 바이트가 없다
+  else ok = startsWith(b, [0x50, 0x4b, 0x03, 0x04]); // zip 과, 속이 zip 인 문서들
+  if (!ok) throw new Error(`${ext} 파일이 아닙니다(내용이 확장자와 다릅니다).`);
+}
+
 /**
  * 파일 하나를 살핀다. 받지 않는 종류 · 한도를 넘는 크기 · 이름과 내용이 다른 파일이면 예외(한국어 문장).
  * 그림이면 부가 정보를 지운 바이트와 가로 · 세로를 돌려준다.
@@ -185,17 +216,21 @@ export function checkMedia(fileName: string, bytes: Uint8Array): CheckedMedia {
   const ext = extensionOf(fileName);
   const format = FORMATS[ext];
   if (!format) {
-    throw new Error(`받지 않는 파일 종류입니다(.${ext || "확장자 없음"}). 그림은 png · jpg · webp, 영상은 mp4 · webm 만 받습니다.`);
+    throw new Error(`받지 않는 파일 종류입니다(.${ext || "확장자 없음"}). ${ACCEPTED}`);
   }
   const limit = SIZE_LIMIT[format.kind];
   if (bytes.length > limit) {
     throw new Error(
-      `파일이 너무 큽니다(${(bytes.length / 1024 / 1024).toFixed(1)}MB). ${format.kind === "image" ? "그림" : "영상"}은 ${limit / 1024 / 1024}MB 까지입니다.`,
+      `파일이 너무 큽니다(${(bytes.length / 1024 / 1024).toFixed(1)}MB). ${KIND_NAME[format.kind]} ${limit / 1024 / 1024}MB 까지입니다.`,
     );
   }
   if (bytes.length === 0) throw new Error("빈 파일입니다.");
   if (format.kind === "video") {
     video(bytes, ext);
+    return { ...format, bytes, stripped: 0 };
+  }
+  if (format.kind !== "image") {
+    attachment(bytes, ext);
     return { ...format, bytes, stripped: 0 };
   }
   const out = ext === "png" ? png(bytes) : ext === "webp" ? webp(bytes) : jpeg(bytes);

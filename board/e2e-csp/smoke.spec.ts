@@ -1,12 +1,16 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { CSP_ORIGIN } from "../playwright.csp.config.ts";
+import { PDF_NAME, publishWithFiles, ZIP_NAME } from "../e2e/attach.ts";
 import { passwordBox, signIn, signUp, slideReel, unfoldBoard } from "../e2e/helpers.ts";
 import { SMOKE_ENV } from "../scripts/csp-smoke.ts";
 import { baseUrl, bucketOf, continueUrlOf, latestMail, latestResetCode, latestVerifyCode, readTarget } from "../scripts/emulator.ts";
 import { ADMIN, INVITED, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { headersFor, hostingConfig, serveDist } from "../scripts/serve-dist.ts";
+
+// PDF 미리보기는 온전한 브라우저에만 있다(가벼운 머리 없는 브라우저에는 없다). 창은 뜨지 않는다.
+test.use({ channel: "chromium" });
 
 // 빌드한 묶음이 올라갈 응답 머리(board/firebase.json 의 headers) 아래에서 도는지 본다.
 // 묶음은 에뮬레이터를 모른다. 진짜 주소(https://…googleapis.com)로 요청을 보낸다.
@@ -167,6 +171,27 @@ test("고객: 로그인 → 목록 → 현황판의 그림 · 영상 · 크게 �
   expect(loud(errors)).toEqual([]);
 });
 
+test("첨부: PDF 는 새 탭의 PDF 보기로 열리고, 파일은 내려받아진다. CSP 위반 0건", async ({ page, context }) => {
+  await publishWithFiles();
+  try {
+    await bridge(context);
+    const { violations, errors } = await watchCsp(page);
+    await signIn(page, PEOPLE.seojin, `/p/${PROJECT_A1}`);
+    await unfoldBoard(page);
+    await page.getByRole("button", { name: "화면 설계를 확정했습니다" }).click();
+    const [tab] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: `${PDF_NAME} 미리보기` }).click()]);
+    await tab.waitForURL(/^blob:/);
+    expect(await tab.evaluate(() => document.contentType)).toBe("application/pdf");
+    await tab.close();
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: `${ZIP_NAME} 내려받기` }).click()]);
+    expect(download.suggestedFilename()).toBe(ZIP_NAME);
+    expect(violations).toEqual([]);
+    expect(loud(errors)).toEqual([]);
+  } finally {
+    await seed();
+  }
+});
+
 test("메일: 묶음이 보낸 메일에 돌아올 주소(/login)가 실린다. 남겨 둔 /reset 화면(verifyEmail · resetPassword)도 그대로 돈다. CSP 위반 0건", async ({ page, context }) => {
   await bridge(context);
   const { violations, errors } = await watchCsp(page);
@@ -215,7 +240,7 @@ test("관리자: 로그인 → 고객사 → 프로젝트(지우기 확인 줄�
   // 「프로젝트 지우기」의 확인 줄: 함께 지워질 것을 서버에 세어 묻는 요청(수만 묻는 질의)도 CSP 아래에서 통한다. 지우지는 않는다.
   await page.getByRole("button", { name: "프로젝트 지우기" }).click();
   const ask = page.getByRole("group", { name: "프로젝트 지우기" });
-  await expect(ask).toContainText("항목 17개 · 그림과 영상 13개");
+  await expect(ask).toContainText("항목 17개 · 그림과 파일 13개");
   await expect(ask.getByRole("button", { name: "프로젝트 지우기" })).toBeEnabled();
   await ask.getByRole("button", { name: "취소" }).click();
   await page.getByRole("link", { name: "고객 화면 보기" }).click();

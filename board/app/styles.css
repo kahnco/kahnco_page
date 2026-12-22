@@ -152,8 +152,8 @@ h1:focus-visible { outline: 0; }
 .wide { max-width: var(--max); margin: 20px auto 0; padding: 0 var(--gutter); display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 /* 「지금」「다음」 두 줄. 앞 칸의 폭은 두 줄이 같다 */
 .nx { margin-top: 10px; display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); column-gap: 24px; }
-.nx li { display: contents; }
-.nx .when, .nx .t { padding: 10px 0; }
+.nx li, .nx .ln { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.nx .ln { padding: 10px 0; }
 .nx .when { font-size: 14px; line-height: 25.6px; color: var(--text-3); }
 .nx .now .when { color: var(--link); font-weight: 600; }
 .nx .now .t { font-weight: 600; }
@@ -266,13 +266,35 @@ label.opt { cursor: pointer; }
 .tbtn:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
 /* 진행 — 한 줄에 하나(언제 · 무엇) */
 .rows { margin-top: 18px; }
-.rows .it { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); align-items: baseline; }
+.rows .it { border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.rows .ln { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 16px; padding: 12px 0; align-items: baseline; }
 .rows .it:last-child { border-bottom: 0; }
 .rows .when { font-size: 14px; color: var(--text-3); }
 .rows.doing .t { font-weight: 600; }
 .rows.doing .when { color: var(--link); font-weight: 600; }
 .rows.done .t { color: var(--text-3); }
 .rows.done .t::before { content: "\2713\00a0"; content: "\2713\00a0" / ""; }
+/* 상세 글이나 첨부가 있는 줄은 버튼. 오른쪽 끝의 화살표가 펼치면 아래를 본다 */
+button.ln { appearance: none; -webkit-appearance: none; position: relative; width: 100%; margin: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+button.ln .t { padding-right: 24px; }
+button.ln::after { content: "\203A"; content: "\203A" / ""; position: absolute; right: 0; top: 10px; width: 12px; text-align: center; font-weight: 400; color: var(--text-3); }
+.rows button.ln::after { top: 12px; }
+button.ln[aria-expanded="true"]::after { transform: rotate(90deg); }
+@media (hover: hover) { button.ln:hover .t { color: var(--link); } }
+/* 펼친 상세: 글 → 그림 · 영상 → 첨부 */
+.dt { grid-column: 1 / -1; min-width: 0; padding: 2px 0 18px; }
+.dt .tx { font-size: 15px; line-height: 1.65; }
+.dt .past { margin-top: 14px; }
+.dt .past:first-child { margin-top: 4px; }
+.files li { padding: 11px 14px; border-radius: 10px; background: var(--row); }
+.files li + li { margin-top: 8px; }
+.dt * + .files { margin-top: 14px; }
+.fn { font-size: 15px; font-weight: 500; line-height: 1.5; }
+.fz { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--text-3); white-space: nowrap; }
+.fa { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.fa .tbtn { padding: 4px 0; font-size: 14.5px; }
+.fs { align-self: center; font-size: 13.5px; color: var(--text-3); }
+.fs:empty { display: none; }
 /* 누르면 펼쳐지는 줄 — 준비해 주실 것 · 자주 묻는 질문 */
 .fold { border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }
 .fold summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 14px; padding: 13px 0; }

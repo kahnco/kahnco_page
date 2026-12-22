@@ -4,7 +4,7 @@
 // 예시: board/examples/motungi-order-app/board.json
 
 import { ANSWER_LIMITS, type GuideStep, type ItemKind, type Stage } from "../model.ts";
-import { extensionOf, FORMATS } from "./media-file.ts";
+import { ACCEPTED, extensionOf, FORMATS, type MediaKind } from "./media-file.ts";
 
 /** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
 export interface BoardFileItem {
@@ -14,7 +14,11 @@ export interface BoardFileItem {
   when: string;
   /** 일이 벌어진 순서. 파일에 적힌 순서(끝난 일 → 하는 중 → 확인해 주실 것 → 남은 일)대로 1부터 매긴다. */
   order: number;
+  /** 줄을 누르면 펼쳐지는 상세 글. */
+  body?: string;
   mediaIds: string[];
+  /** 펼치면 보이는 첨부(media 목록의 이름). */
+  fileIds?: string[];
   before?: string;
   after?: string;
   why?: string;
@@ -25,13 +29,15 @@ export interface BoardFileItem {
   closed?: boolean;
 }
 
-/** 올릴 그림 · 영상 하나. Firestore 의 media/{id} 문서와 Storage 의 파일이 된다. */
+/** 올릴 그림 · 영상 · 첨부 파일 하나. Firestore 의 media/{id} 문서와 Storage 의 파일이 된다. */
 export interface BoardFileMedia {
   id: string;
   /** media/ 폴더 안의 파일 이름. */
   file: string;
-  kind: "image" | "video";
+  kind: MediaKind;
   caption: string;
+  /** 첨부(pdf · 그 밖의 파일)만: 화면에 보이고 내려받을 때 붙는 이름. 적지 않으면 file 과 같다. */
+  name?: string;
   /** 영상만: 길이(초), 가로 · 세로(픽셀), 누르기 전에 보일 멈춘 그림 파일. */
   seconds?: number;
   w?: number;
@@ -61,6 +67,8 @@ export type BoardFileResult = { ok: true; board: BoardFile } | { ok: false; erro
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PROJECT_ID = /^[A-Za-z0-9]{20}$/;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+/** 내려받는 이름에 쓸 수 없는 글자: 폴더 구분 · 윈도우가 막는 글자 · 보이지 않는 글자(글의 방향을 뒤집어 확장자를 속이는 것 포함). */
+const BAD_IN_NAME = /[\\/:*?"<>|\p{Cc}\p{Cf}]/u;
 
 const LISTS: { key: "done" | "doing" | "ask" | "todo"; label: string }[] = [
   { key: "done", label: "끝난 일" },
@@ -70,14 +78,14 @@ const LISTS: { key: "done" | "doing" | "ask" | "todo"; label: string }[] = [
 ];
 
 const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "stages", "guide", "faq", "done", "doing", "ask", "todo", "media"];
-const ITEM_KEYS = ["id", "title", "when", "media", "before", "after"];
+const ITEM_KEYS = ["id", "title", "when", "body", "media", "before", "after", "files"];
 const ASK_KEYS = ["id", "title", "when", "short", "why", "options", "due", "memoHint", "closed"];
 const OPTION_KEYS = ["label", "desc", "recommended", "media"];
 const GUIDE_KEYS = ["title", "body", "list", "done"];
 const STAGE_KEYS = ["title", "when", "now"];
 /** 목록 하나에 적을 수 있는 수. 프로젝트 문서 하나에 들어가므로(문서 한도 1MB) 넉넉히 작게 둔다. */
-const MANY = { stages: 8, guide: 20, list: 20 } as const;
-const MEDIA_KEYS = ["file", "caption", "seconds", "w", "h", "poster"];
+const MANY = { stages: 8, guide: 20, list: 20, files: 20 } as const;
+const MEDIA_KEYS = ["file", "name", "caption", "seconds", "w", "h", "poster"];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -211,7 +219,7 @@ export function validateBoardFile(input: unknown): BoardFileResult {
 
   // 그림 · 영상 목록
   const media: BoardFileMedia[] = [];
-  const kindOf = new Map<string, "image" | "video">();
+  const kindOf = new Map<string, MediaKind>();
   if (input.media !== undefined && !isObject(input.media)) bad("media", "{ } 로 감싼 한 덩이여야 합니다(이름: { file, caption }).");
   for (const [id, raw] of Object.entries(isObject(input.media) ? input.media : {})) {
     const where = `media.${id}`;
@@ -230,10 +238,18 @@ export function validateBoardFile(input: unknown): BoardFileResult {
       continue;
     }
     if (!format) {
-      bad(`${where}.file`, `받지 않는 파일 종류입니다(${file}). 그림은 png · jpg · webp, 영상은 mp4 · webm 만 받습니다.`);
+      bad(`${where}.file`, `받지 않는 파일 종류입니다(${file}). ${ACCEPTED}`);
       continue;
     }
     const entry: BoardFileMedia = { id, file, kind: format.kind, caption };
+    const attached = format.kind === "pdf" || format.kind === "file";
+    if (attached) {
+      // 맥에서 복사한 한글 이름은 자모가 풀려 있을 수 있다. 모아서 적는다.
+      entry.name = (str(raw, "name", where, 100, false) ?? file).normalize("NFC");
+      if (BAD_IN_NAME.test(entry.name)) bad(`${where}.name`, '파일 이름에 쓸 수 없는 글자가 있습니다(\\ / : * ? " < > | 와 보이지 않는 글자).');
+      if (extensionOf(entry.name) !== extensionOf(file)) bad(`${where}.name`, `확장자까지 적고, 파일과 같아야 합니다(.${extensionOf(file)}).`);
+      if (raw.caption !== undefined) bad(`${where}.caption`, "그림 · 영상에만 적는 값입니다. 첨부의 이름은 name 에 적습니다.");
+    } else if (raw.name !== undefined) bad(`${where}.name`, "첨부(pdf · 그 밖의 파일)에만 적는 값입니다. 그림 · 영상의 이름은 caption 에 적습니다.");
     if (format.kind === "video") {
       entry.seconds = int(raw, "seconds", where, 1, 600);
       entry.w = int(raw, "w", where, 1, 10000);
@@ -246,15 +262,15 @@ export function validateBoardFile(input: unknown): BoardFileResult {
       }
     } else {
       for (const k of ["seconds", "w", "h", "poster"]) {
-        if (raw[k] !== undefined) bad(`${where}.${k}`, "영상에만 적는 값입니다. 그림의 크기는 파일에서 읽습니다.");
+        if (raw[k] !== undefined) bad(`${where}.${k}`, "영상에만 적는 값입니다. 크기는 파일에서 읽습니다.");
       }
     }
     kindOf.set(id, format.kind);
     media.push(entry);
   }
 
-  /** 그림 이름이 media 목록에 있는가. */
-  const ref = (value: unknown, where: string, imageOnly = false): string | undefined => {
+  /** 이름이 media 목록에 있고 그 자리에 쓸 수 있는 종류인가. */
+  const ref = (value: unknown, where: string, use: "image" | "screen" | "any" = "screen"): string | undefined => {
     if (typeof value !== "string" || value === "") {
       bad(where, "그림의 이름(media 목록의 이름)을 적어야 합니다.");
       return undefined;
@@ -264,7 +280,11 @@ export function validateBoardFile(input: unknown): BoardFileResult {
       bad(where, `media 목록에 「${value}」가 없습니다.`);
       return undefined;
     }
-    if (imageOnly && kind !== "image") {
+    if (use !== "any" && (kind === "pdf" || kind === "file")) {
+      bad(where, `「${value}」는 첨부 파일입니다. 항목의 files 에 적습니다.`);
+      return undefined;
+    }
+    if (use === "image" && kind !== "image") {
       bad(where, `「${value}」는 영상입니다. 여기에는 그림만 쓸 수 있습니다.`);
       return undefined;
     }
@@ -330,7 +350,7 @@ export function validateBoardFile(input: unknown): BoardFileResult {
               bad(`${at}.recommended`, "true 또는 false 여야 합니다.");
             }
             if (o.recommended === true) recommended += 1;
-            const mediaId = o.media === undefined ? undefined : ref(o.media, `${at}.media`, true);
+            const mediaId = o.media === undefined ? undefined : ref(o.media, `${at}.media`, "image");
             item.options!.push({
               label: optLabel ?? "",
               desc: str(o, "desc", at, 300, false) ?? "",
@@ -341,6 +361,16 @@ export function validateBoardFile(input: unknown): BoardFileResult {
           if (recommended > 1) bad(`${where}.options`, "추천은 한 선택지에만 표시합니다.");
         }
       } else {
+        item.body = str(raw, "body", where, 2000, false);
+        if (raw.files !== undefined) {
+          if (!Array.isArray(raw.files) || raw.files.length > MANY.files) {
+            bad(`${where}.files`, `[ ] 로 감싼 이름 목록(media 목록의 이름)이고 ${MANY.files}개까지입니다.`);
+          } else {
+            const ids = raw.files.map((f: unknown, j: number) => ref(f, `${where}.files[${j}]`, "any")).filter((f) => f !== undefined);
+            if (new Set(ids).size !== ids.length) bad(`${where}.files`, "같은 이름이 두 번 나옵니다.");
+            if (ids.length > 0) item.fileIds = ids;
+          }
+        }
         if (raw.media !== undefined) {
           if (!Array.isArray(raw.media)) bad(`${where}.media`, "[ ] 로 감싼 그림 이름 목록이어야 합니다.");
           else raw.media.forEach((m: unknown, j: number) => {
@@ -352,8 +382,8 @@ export function validateBoardFile(input: unknown): BoardFileResult {
         const hasAfter = raw.after !== undefined;
         if (hasBefore !== hasAfter) bad(where, "고치기 전(before)과 고친 뒤(after)는 둘 다 적거나 둘 다 적지 않습니다.");
         else if (hasBefore) {
-          item.before = ref(raw.before, `${where}.before`, true);
-          item.after = ref(raw.after, `${where}.after`, true);
+          item.before = ref(raw.before, `${where}.before`, "image");
+          item.after = ref(raw.after, `${where}.after`, "image");
         }
       }
       items.push(item);

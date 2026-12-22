@@ -10,15 +10,15 @@ import {
 } from "./remove";
 
 describe("지우기 전에 묻는 문장", () => {
-  it("프로젝트: 함께 지워지는 것(항목 · 그림과 영상 · 답)과 접근이 끊기는 사람 수를 적는다", () => {
+  it("프로젝트: 함께 지워지는 것(항목 · 그림과 파일 · 답)과 접근이 끊기는 사람 수를 적는다", () => {
     expect(projectDeleteQuestion("모퉁이빵집 예약 주문 앱", { items: 17, media: 13, answers: 3 }, 4)).toBe(
-      "「모퉁이빵집 예약 주문 앱」 프로젝트를 지울까요? 항목 17개 · 그림과 영상 13개 · 답 3건이 함께 지워집니다. 볼 수 있는 사람 4명은 바로 볼 수 없게 됩니다. 지우면 화면에서는 되돌릴 수 없습니다.",
+      "「모퉁이빵집 예약 주문 앱」 프로젝트를 지울까요? 항목 17개 · 그림과 파일 13개 · 답 3건이 함께 지워집니다. 볼 수 있는 사람 4명은 바로 볼 수 없게 됩니다. 지우면 화면에서는 되돌릴 수 없습니다.",
     );
   });
 
   it("프로젝트: 0인 것은 적지 않는다. 조사는 마지막 낱말에 맞춘다", () => {
     expect(projectDeleteQuestion("앱", { items: 2, media: 0, answers: 0 }, 0)).toBe("「앱」 프로젝트를 지울까요? 항목 2개가 함께 지워집니다. 지우면 화면에서는 되돌릴 수 없습니다.");
-    expect(projectDeleteQuestion("앱", { items: 2, media: 5, answers: 0 }, 1)).toContain("항목 2개 · 그림과 영상 5개가 함께 지워집니다. 볼 수 있는 사람 1명은");
+    expect(projectDeleteQuestion("앱", { items: 2, media: 5, answers: 0 }, 1)).toContain("항목 2개 · 그림과 파일 5개가 함께 지워집니다. 볼 수 있는 사람 1명은");
     expect(projectDeleteQuestion("앱", { items: 0, media: 0, answers: 1 }, 0)).toContain("답 1건이 함께 지워집니다.");
   });
 
