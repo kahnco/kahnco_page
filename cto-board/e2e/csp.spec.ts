@@ -79,6 +79,6 @@ test("응답 머리 아래에서 로그인 · 명단 확인 · 재설정 메일�
 
   await page.getByRole("button", { name: "로그인 화면으로" }).click();
   await signIn(page, READER);
-  await expect(page.locator("#plist .pitem").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#projects button").first()).toBeVisible({ timeout: 30_000 });
   expect(violations).toEqual([]);
 });

@@ -1,5 +1,5 @@
 // 로그인 문. 이메일 · 비밀번호 로그인 → 이메일 인증을 마쳤고 → 허락 명단(cto_readers)에 자기 이메일 자리가 있을 때만
-// 원본 화면(board.js)을 띄운다. 그 밖의 계정에게는 안내만 보이고, 판 자료(cto_items 등)는 한 번도 읽지 않는다.
+// 보고판(board/Board.tsx)을 띄운다. 그 밖의 계정에게는 안내만 보이고, 판 자료(cto_items 등)는 한 번도 읽지 않는다.
 // 가입 화면은 없다. 계정은 고객 현황판(board.kahnco.me)에서 만든 것을 그대로 쓴다(같은 Firebase 프로젝트).
 import {
   onAuthStateChanged,
@@ -11,9 +11,9 @@ import {
 } from "firebase/auth";
 import { MSG_LATER, resetRequestOutcome, signInMessage } from "../../board/app/authErrors.ts";
 import { sendWithContinue } from "../../board/app/sendMail.ts";
-// @ts-expect-error 원본 화면 코드는 그대로 둔 JS 다.
-import { startBoard } from "./board.js";
-import { ctoDb, isReader, mediaUrl } from "./data.ts";
+import { mountBoard } from "./board/mount.tsx";
+import "./cto.css";
+import { isReader } from "./data.ts";
 import { auth } from "./firebase.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -21,7 +21,6 @@ const emailBox = $("gate-email") as HTMLInputElement;
 const passwordBox = $("gate-password") as HTMLInputElement;
 const mainButton = $("gate-in") as HTMLButtonElement;
 const altButton = $("gate-alt") as HTMLButtonElement;
-const boardParts = () => [$("ask"), document.querySelector(".board") as HTMLElement, document.querySelector(".bar") as HTMLElement];
 /** 메일의 링크를 처리한 뒤 돌아올 주소: 지금 열려 있는 보고판. */
 const backHere = { url: `${window.location.origin}/` };
 let started = false;
@@ -64,8 +63,7 @@ function note(text: string, bad = false) {
 function gate(next: Mode, email = "") {
   mode = next;
   const look = LOOK[next];
-  boardParts().forEach((n) => (n.hidden = true));
-  $("status").textContent = "";
+  $("root").hidden = true;
   $("gate").hidden = false;
   $("gate-msg").textContent = look.msg(email);
   $("gate-email-row").hidden = emailBox.disabled = next !== "login" && next !== "forgot";
@@ -134,7 +132,10 @@ altButton.addEventListener("click", () => {
     emailBox.focus();
   } else void busy(mode === "verify" ? resendVerification : toLogin);
 });
-$("signout").addEventListener("click", async () => { await signOut(auth); location.reload(); });
+async function leave() {
+  await signOut(auth);
+  location.reload();
+}
 
 /**
  * 이메일 인증을 마쳤나. 로그인한 뒤에 메일의 링크를 눌렀으면 이 브라우저는 아직 모르므로 서버에 다시 묻고,
@@ -150,7 +151,6 @@ async function isVerified(user: User): Promise<boolean> {
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
     if (started) { location.reload(); return; }
-    $("signout").hidden = true;
     gate("login");
     return;
   }
@@ -163,16 +163,14 @@ onAuthStateChanged(auth, async (user) => {
   }
   if (auth.currentUser !== user) return; // 기다리는 사이 로그아웃했거나 다른 계정으로 바뀌었다
   if (next !== "board") {
-    $("signout").hidden = true; // 문의 큰 단추가 로그아웃을 겸한다
     gate(next, user.email ?? "");
     return;
   }
-  $("signout").hidden = false;
   passwordBox.value = "";
   $("gate").hidden = true;
-  boardParts().forEach((n) => (n.hidden = false));
+  $("root").hidden = false;
   if (!started) {
     started = true;
-    startBoard({ db: async () => ctoDb, mediaUrl });
+    mountBoard($("root"), leave);
   }
 });
