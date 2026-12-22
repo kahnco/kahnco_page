@@ -63,7 +63,7 @@ test("(가-2) 목록에서 프로젝트를 누르면 현황판 첫 화면이 실
   await expect(page).toHaveURL(`/p/${PROJECT_A1}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("지금은 예약 시간을 고르는 화면을 만들고 있습니다");
   await expect(page.getByText("6주 가운데 3주차")).toBeVisible();
-  await expect(page.locator("#you .colh")).toHaveText(["정해 주실 것 2", "준비해 주실 것 1 / 3"]);
+  await expect(page.locator("#you .blkh")).toHaveText(["결정해 주실 사항 2개 답 기다림", "진행해 주실 절차 1 / 3"]);
   await unfoldBoard(page);
   await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
   await expect(page.locator(".reel .cell h4")).toHaveText([
@@ -95,8 +95,8 @@ test("(나) 프로젝트가 하나뿐이면 목록 없이 바로 그 현황판�
   await expect(page.locator(".hero .pjn")).toHaveText("느루서점 예약 앱 · 느루서점");
   await expect(page.getByRole("link", { name: "내 프로젝트 목록으로" })).toHaveCount(0);
   await expect(page.getByText("맡기신 프로젝트입니다")).toHaveCount(0);
-  // 하실 일이 없으면 「고객님 차례」는 한 줄이다.
-  await expect(page.locator("#you")).toHaveText("고객님 차례지금은 하실 일이 없습니다");
+  // 하실 일이 없으면 「고객님께서 해 주실 일」은 한 줄이다.
+  await expect(page.locator("#you")).toHaveText("지금은 해 주실 일이 없습니다");
   await expect(page.locator("#ask")).toHaveCount(0);
 
   // 고객 B 에게는 고객 A 의 것이 없다.

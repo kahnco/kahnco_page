@@ -6,6 +6,8 @@ import { Shot } from "./Shot";
 
 interface QuestionProps {
   q: ItemView;
+  /** 질문의 차례(1부터). 제목 앞에 「Q1」로 보인다. */
+  no: number;
   media: Record<string, MediaView>;
   /** 이 질문의 지금 답(가장 나중 답). 아직 없으면 undefined. */
   current?: AnswerView;
@@ -30,7 +32,7 @@ const PROBLEMS = {
 } as const;
 
 /**
- * 질문 하나. 제목을 누르면 선택지(한 줄에 하나)가 펼쳐진다. 고르면 그 아래에 글 칸과 「보내기」가 열린다.
+ * 질문 하나. 제목을 누르면 선택지(한 줄에 하나)가 펼쳐진다. 고르면 그 아래에 글 칸이 열리고 「보내기」를 누를 수 있게 된다(고르기 전에는 흐린 버튼).
  * 맨 끝의 「다른 의견」은 화면이 붙인다. 이것을 고르면 글을 꼭 적어야 하고, 나머지는 메모를 안 써도 된다.
  * 선택지가 없는 질문은 처음부터 글 칸이 열려 있다.
  * 한 번 열린 칸은 다른 질문을 손대도 접지 않는다: 접으면 누르던 자리가 밀린다.
@@ -38,7 +40,7 @@ const PROBLEMS = {
  * 추천하는 선택지는 표시만 하고 미리 골라 두지 않는다.
  * 보낸 뒤에는 그 자리에서 무엇을 보냈는지 보여 주고, 「다시 고르기」는 새 답을 하나 더 만든다(답은 고칠 수 없다).
  */
-export function Question({ q, media, current, active, onActive, open, onOpen, canAnswer, myEmail, onSend }: QuestionProps) {
+export function Question({ q, no, media, current, active, onActive, open, onOpen, canAnswer, myEmail, onSend }: QuestionProps) {
   const [choice, setChoice] = useState("");
   const [memo, setMemo] = useState("");
   const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
@@ -96,10 +98,12 @@ export function Question({ q, media, current, active, onActive, open, onOpen, ca
   return (
     <details className={current ? "fold q ok" : "fold q"} data-item={q.id} open={open} onToggle={(e) => e.currentTarget.open !== open && onOpen(e.currentTarget.open)}>
       <summary>
-        {current && (
-          <span className="n" role="img" aria-label="답함">
+        {current ? (
+          <span className="qn" role="img" aria-label="답함">
             ✓
           </span>
+        ) : (
+          <span className="qn tnum">Q{no}</span>
         )}
         <h4>{q.title}</h4>
       </summary>
@@ -161,16 +165,14 @@ export function Question({ q, media, current, active, onActive, open, onOpen, ca
               </label>
             )}
             {q.due && <p className="due tnum">{q.due}까지 답을 주시면 일정은 그대로입니다.</p>}
-            {writing && (
-              <div className="act">
-                <button className={active ? "btn" : "btn2"} type="submit" disabled={sending}>
-                  보내기
-                </button>
-                <span className="err" role="alert">
-                  {problem && PROBLEMS[problem]}
-                </span>
-              </div>
-            )}
+            <div className="act">
+              <span className="err" role="alert">
+                {problem && PROBLEMS[problem]}
+              </span>
+              <button className={!writing ? "btn2 off" : active ? "btn" : "btn2"} type="submit" disabled={!writing || sending}>
+                보내기
+              </button>
+            </div>
           </form>
         ) : (
           <>

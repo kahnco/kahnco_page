@@ -53,8 +53,9 @@ function firstViewThisSession(uid: string, projectId: string): boolean {
 }
 
 /**
- * 현황판(12-22 시안 「B 간결판」). 연회색 바탕에 맨 위 이름 · 지금 상태 · 단계 줄, 그 아래 흰 카드: 왼쪽 「진행」(우리가 하는 일), 오른쪽 「고객님 차례」(고객이 하실 일).
- * 좁은 화면에서는 진행 → 고객님 차례로 쌓인다. 「정한 것 기록」과 「자주 묻는 질문」 카드는 그 아래 전체 폭.
+ * 현황판(12-22 시안 「F」). 연회색 바탕에 맨 위 이름 · 지금 상태 · 단계 줄, 그 아래 흰 카드를 한 줄로 쌓는다(PC · 폰 같음):
+ * 고객님께서 해 주실 일 → 칸코테크 작업 현황 → 정한 것 기록 → 자주 묻는 질문.
+ * 해 주실 일이 0개면 그 카드는 한 줄로 접히고 작업 현황이 맨 위로 온다.
  * 처음에는 지금 할 것만 보이고 나머지는 「… 보기」로 펼친다.
  * 관리자가 「고객 화면 보기」로 들어오면 같은 화면을 읽기만 한다(답 보내기 · 열람 기록 없음).
  */
@@ -147,8 +148,12 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   const answers = [...board.answers, ...sent];
   const questions = done ? [] : openQuestions(items);
   const current = currentAnswers(answers);
-  // 「정해 주실 것 N건」: 아직 아무도 답하지 않은 질문. 프로젝트 문서의 askOpen 이 아니라 항목과 답으로 센다.
+  // 「N개 답 기다림」의 N: 아직 아무도 답하지 않은 질문. 프로젝트 문서의 askOpen 이 아니라 항목과 답으로 센다.
   const waiting = done ? 0 : unansweredCount(items, answers);
+  const steps = done ? [] : board.guide;
+  // 카드의 순서는 화면을 열 때의 자료로 한 번 정한다. 보는 동안 마지막 답을 보내도 누르던 카드가 자리를 옮기지 않는다.
+  const settled = done || (unansweredCount(items, board.answers) === 0 && steps.every((s) => s.done));
+  const had = !done && (steps.length > 0 || items.some((it) => it.kind === "ask"));
   const myEmail = emailKey(email);
 
   const say = done
@@ -168,6 +173,23 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
     if (!admin && uid) recordEvent(projectId, uid, "media").catch(() => undefined);
   };
 
+  const work = <Progress key="work" board={board} onZoom={setZoomed} onFile={fileOpened} />;
+  const yours = (
+    <YourTurn
+      key="yours"
+      questions={questions}
+      media={media}
+      current={current}
+      waiting={waiting}
+      steps={steps}
+      settled={settled}
+      had={had}
+      canAnswer={!admin}
+      myEmail={myEmail}
+      onSend={send}
+    />
+  );
+
   return (
     <div className="board">
       <Header back={!single} backTo={backTo} who={who} onSignOut={signOut} onBoard />
@@ -179,21 +201,8 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
           <Stages stages={board.stages} finished={done} />
         </section>
 
-        <div className="cols">
-          <Progress board={board} onZoom={setZoomed} onFile={fileOpened} />
-          <YourTurn
-            questions={questions}
-            media={media}
-            current={current}
-            waiting={waiting}
-            steps={done ? [] : board.guide}
-            canAnswer={!admin}
-            myEmail={myEmail}
-            onSend={send}
-          />
-        </div>
-
-        <div className="wide">
+        <div className="cards">
+          {settled ? [work, yours] : [yours, work]}
           <Records lines={recordLines(items, answers)} />
           <Faq />
         </div>

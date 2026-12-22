@@ -16,7 +16,7 @@ export interface LineProps {
 }
 
 /**
- * 「진행」의 한 줄(언제 · 무엇). 상세 글이나 첨부가 있으면 줄 전체가 버튼이고, 누르면 바로 아래에 펼쳐진다.
+ * 「칸코테크 작업 현황」의 한 줄(언제 · 무엇). 상세 글이나 첨부가 있으면 줄 전체가 버튼이고, 누르면 바로 아래에 펼쳐진다.
  * 둘 다 없으면 화살표 없는 글자 줄이다. 접힌 동안 안의 그림은 받지 않는다.
  */
 export function Line({ item, when, media, onZoom, onFile }: LineProps) {

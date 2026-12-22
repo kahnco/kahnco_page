@@ -96,7 +96,7 @@ export interface BoardView {
   media: Record<string, MediaView>;
   /** 받은 답 전부, 보낸 순서대로. */
   answers: AnswerView[];
-  /** 「준비해 주실 것」. 프로젝트 문서에 들어 있다. 없으면 빈 목록. */
+  /** 「진행해 주실 절차」. 프로젝트 문서에 들어 있다. 없으면 빈 목록. */
   guide: GuideStep[];
   /** 맨 위의 단계 줄. 없으면 빈 목록. */
   stages: Stage[];
@@ -169,7 +169,7 @@ export async function loadProjects(person: PersonView): Promise<ProjectView[]> {
 }
 
 /**
- * 아직 아무도 답하지 않은 질문의 수를 서버의 자료로 센다. 현황판의 「정해 주실 것 N건」과 같은 셈이다(answers.ts 의 unansweredCount).
+ * 아직 아무도 답하지 않은 질문의 수를 서버의 자료로 센다. 현황판의 「결정해 주실 사항 N건」과 같은 셈이다(answers.ts 의 unansweredCount).
  * 읽는 것: 그 프로젝트의 질문(ask) 항목 + 답 전부. 질의는 둘이고 둘 다 이 프로젝트 아래다.
  * 읽지 못하면 프로젝트 문서의 값(fallback)을 그대로 쓴다. 목록이 이것 때문에 막히지 않게 한다.
  */

@@ -278,7 +278,7 @@ describe("판 올리기 — 여러 번 올려도 같다", () => {
     // 일정을 파일에서 빼면 프로젝트 문서에서도 사라진다(그 칸을 그리지 않는다).
     expect(fake.docs.get(BASE)).not.toHaveProperty("nextUpdate");
     expect(fake.docs.get(BASE)).not.toHaveProperty("deliveryDue");
-    // 준비해 주실 것도 같다.
+    // 진행해 주실 절차도 같다.
     expect(fake.docs.get(BASE)).not.toHaveProperty("guide");
     expect(fake.docs.get(BASE)).not.toHaveProperty("stages");
     // 답은 그대로다.
