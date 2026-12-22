@@ -116,6 +116,10 @@ describe("그 밖의 사람은 아무것도 못 읽는다", () => {
   });
 });
 
+test("이메일 인증을 마치지 않으면 자기 명단 자리도 못 본다", async () => {
+  await assertFails(getDoc(doc(fs(as(READER, false)), "cto_readers", READER.email)));
+});
+
 describe("답 쓰기는 허락 필드만", () => {
   test("새 답 만들기 · 덮어쓰기(원본 화면처럼 set)", async () => {
     const db = fs(as(READER));

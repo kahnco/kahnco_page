@@ -55,4 +55,6 @@ next-env.d.ts
 /board/test-results
 /board/playwright-report
 /cto-board/dist
+/cto-board/dist-smoke
+/cto-board/test-results
 /cto-board/tools/__pycache__

@@ -152,6 +152,15 @@ button.save:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px }
 /* [cto-board] 옮긴 판에만 있는 것: 로그인 문 · 옛 보고판에만 있는 파일 한 줄 */
 .gate { margin-top: 18px; display: grid; gap: 12px; justify-items: start }
 .gate p { color: var(--muted) }
+.gate form { width: 100%; max-width: 360px; display: grid; gap: 14px; justify-items: start }
+.gate form > div { width: 100% }
+.gate label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px }
+.gate input { width: 100%; padding: 10px 12px; font: inherit; color: var(--fg); background: var(--surface);
+  border: 1.5px solid var(--line); border-radius: 10px }
+.gate input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.gate #gate-note:empty { display: none }
+.gate #gate-note.bad { color: var(--warn) }
+.gate .signout { margin-left: 0; font-size: 14px; padding: 6px 0 }
 .gone { font-size: 14px; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px }
 .signout { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; padding: 0; margin-left: 8px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px }
 @media (max-width: 760px) {
@@ -179,8 +188,14 @@ button.save:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px }
     <div class="status"><span id="status">불러오는 중입니다.</span><button class="signout" id="signout" type="button" hidden>로그아웃</button></div>
     <div class="notice" id="notice" hidden></div>
     <div class="gate" id="gate" hidden>
-      <p id="gate-msg">불러오는 중입니다.</p>
-      <button class="save" id="gate-in" type="button" hidden>Google 로 로그인</button>
+      <p id="gate-msg" aria-live="polite">불러오는 중입니다.</p>
+      <form id="gate-form">
+        <div id="gate-email-row"><label for="gate-email">이메일</label><input id="gate-email" type="email" autocomplete="username" required></div>
+        <div id="gate-password-row"><label for="gate-password">비밀번호</label><input id="gate-password" type="password" autocomplete="current-password" required></div>
+        <p id="gate-note" role="status"></p>
+        <button class="save" id="gate-in" type="submit">로그인</button>
+        <button class="signout" id="gate-alt" type="button">비밀번호를 잊었어요</button>
+      </form>
     </div>
   </header>
 

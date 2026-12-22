@@ -2,7 +2,6 @@
 import { initializeApp } from "firebase/app";
 import {
   browserLocalPersistence,
-  browserPopupRedirectResolver,
   connectAuthEmulator,
   indexedDBLocalPersistence,
   initializeAuth,
@@ -26,10 +25,7 @@ const config = __CTO_EMULATOR__
 
 // 고객 현황판과 같은 브라우저에서 열려도 로그인이 섞이지 않게 앱 이름을 따로 둔다(주소도 다르다).
 export const app = initializeApp(config, "cto-board");
-export const auth = initializeAuth(app, {
-  persistence: [indexedDBLocalPersistence, browserLocalPersistence],
-  popupRedirectResolver: browserPopupRedirectResolver,
-});
+export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 auth.languageCode = "ko";
 export const db = getFirestore(app);
 export const storage = getStorage(app);

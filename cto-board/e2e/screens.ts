@@ -2,11 +2,12 @@
 //   node cto-board/e2e/screens.ts <plan.json> <출력 폴더>
 // 원본: board-export-1222/index.html 을 가짜 주소(http://orig.test)에 올리고, window.claude.use("db") 자리에
 //       data.json 을 돌려주는 가짜 저장소를 넣는다. 그림 · 영상은 plan.json 이 찾은 로컬 파일을 준다(못 찾은 것은 404).
-// 새것: http://127.0.0.1:5951 에 에뮬레이터 전용 문(__ctoEmuSignIn)으로 지어낸 허락 계정으로 들어간다.
+// 새것: http://127.0.0.1:5951 에 지어낸 허락 계정의 이메일 · 비밀번호로 들어간다.
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { chromium, type Page } from "@playwright/test";
+import { ensureAccount, signIn } from "./helpers.ts";
 
 const [planPath, outDir] = process.argv.slice(2);
 if (!planPath || !outDir) throw new Error("쓰는 법: node cto-board/e2e/screens.ts <plan.json> <출력 폴더>");
@@ -42,6 +43,7 @@ async function settle(page: Page) {
   await page.waitForTimeout(500);
 }
 
+await ensureAccount(READER);
 const browser = await chromium.launch({ channel: "chrome" });
 const shots: Record<string, Buffer> = {};
 for (const [name, vp] of [["wide", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]] as const) {
@@ -64,8 +66,7 @@ for (const [name, vp] of [["wide", { width: 1440, height: 1000 }], ["phone", { w
   const ctxB = await browser.newContext({ viewport: vp, deviceScaleFactor: name === "phone" ? 2 : 1 });
   const b = await ctxB.newPage();
   await b.goto("http://127.0.0.1:5951/");
-  await b.waitForFunction(() => "__ctoEmuSignIn" in window);
-  await b.evaluate((e) => (window as unknown as { __ctoEmuSignIn: (x: string) => Promise<unknown> }).__ctoEmuSignIn(e), READER);
+  await signIn(b, READER);
   console.log(name, "new"); await settle(b);
   shots[`${name}-new`] = await b.screenshot();
   await ctxB.close();
