@@ -269,6 +269,15 @@ export function firestoreRequests(net: { requests: string[] }): string[] {
 /** 어느 고객의 것이든, 프로젝트 자료임을 알 수 있는 글자 전부. */
 export const ALL_PROJECT_MARKERS = PROJECTS.flatMap((p) => [p.id, p.title, p.headline]);
 
+/** 접힌 「진행」의 나머지와 모든 질문을 펼친다(처음에는 지금 할 것만 보인다). 이미 펼친 것은 그대로 둔다. */
+export async function unfoldBoard(page: Page) {
+  await expect(page.locator("#progress")).toBeVisible();
+  for (const d of await page.locator("#progress > .more, #ask > .q").all()) {
+    if (!(await d.evaluate((el: HTMLDetailsElement) => el.open))) await d.locator("> summary").click();
+    await expect(d).toHaveAttribute("open", "");
+  }
+}
+
 /** 「이번에 만든 화면」 줄을 끝까지 밀었다가 돌아온다. 가려진 그림은 가까이 와야 받는다. */
 export async function slideReel(page: Page) {
   await page.locator(".reel .strip").scrollIntoViewIfNeeded();

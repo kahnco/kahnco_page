@@ -14,3 +14,9 @@ export function toGuide(value: unknown): GuideStep[] {
     return [{ title: s.title, body: s.body, ...(s.done === true ? { done: true as const } : {}), ...(filled(list?.title) && items.length > 0 ? { list: { title: list.title, items } } : {}) }];
   });
 }
+
+/** 처음에 보일 두 단계: 아직 안 끝난 첫 단계(펼쳐 둔다)와 그다음 안 끝난 단계(제목만). 없으면 -1. */
+export function firstLook(steps: readonly GuideStep[]): { now: number; next: number } {
+  const now = steps.findIndex((s) => !s.done);
+  return { now, next: steps.findIndex((s, i) => i > now && !s.done) };
+}

@@ -18,10 +18,12 @@ export function Reel({ cells, onZoom }: { cells: ReelCell[]; onZoom: (z: Zoomed)
     };
     cue();
     el.addEventListener("scroll", cue, { passive: true });
-    window.addEventListener("resize", cue);
+    // 접힌 칸 안에서 처음 그려지면 폭이 0이다. 펼쳐지거나 창의 폭이 바뀔 때 다시 잰다.
+    const size = new ResizeObserver(cue);
+    size.observe(el);
     return () => {
       el.removeEventListener("scroll", cue);
-      window.removeEventListener("resize", cue);
+      size.disconnect();
     };
   }, [cells.length]);
 

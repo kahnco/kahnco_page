@@ -8,7 +8,7 @@ import {
   PROJECT_B1,
   STRANGER,
 } from "../scripts/fixtures.ts";
-import { ALL_PROJECT_MARKERS, passwordBox, signIn, watch } from "./helpers.ts";
+import { ALL_PROJECT_MARKERS, passwordBox, signIn, watch, unfoldBoard } from "./helpers.ts";
 
 test("(가) 고객 A 의 사람은 A 의 프로젝트 둘만 본다. B 의 것은 화면에도 응답에도 없다", async ({ page }) => {
   const net = watch(page);
@@ -63,7 +63,8 @@ test("(가-2) 목록에서 프로젝트를 누르면 현황판 첫 화면이 실
   await expect(page).toHaveURL(`/p/${PROJECT_A1}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("지금은 예약 시간을 고르는 화면을 만들고 있습니다");
   await expect(page.getByText("6주 가운데 3주차")).toBeVisible();
-  await expect(page.locator("#you .sub")).toHaveText("정해 주실 것 2건 · 준비해 주실 것 2단계");
+  await expect(page.locator("#you .colh")).toHaveText(["정해 주실 것 2", "준비해 주실 것 1 / 3"]);
+  await unfoldBoard(page);
   await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
   await expect(page.locator(".reel .cell h4")).toHaveText([
     "장바구니 수량 버튼고치기 전 · 후",

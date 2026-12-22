@@ -12,6 +12,9 @@ interface QuestionProps {
   /** 지금 손대고 있는 질문인가. 그 질문의 「보내기」만 채운 버튼으로 그린다. */
   active: boolean;
   onActive: () => void;
+  /** 펼쳐져 있는가. 접히면 제목만 보인다(고른 것과 적은 글은 남는다). */
+  open: boolean;
+  onOpen: (open: boolean) => void;
   /** 답을 보낼 수 있는 사람인가. 관리자는 아니다(규칙도 거절한다). */
   canAnswer: boolean;
   /** 로그인한 사람의 이메일(소문자). 지금 답이 내 것인지 가린다. */
@@ -27,14 +30,15 @@ const PROBLEMS = {
 } as const;
 
 /**
- * 질문 하나. 처음에는 질문과 선택지(한 줄에 하나)만 보인다. 고르면 그 아래에 글 칸과 「보내기」가 열린다.
+ * 질문 하나. 제목을 누르면 선택지(한 줄에 하나)가 펼쳐진다. 고르면 그 아래에 글 칸과 「보내기」가 열린다.
  * 맨 끝의 「다른 의견」은 화면이 붙인다. 이것을 고르면 글을 꼭 적어야 하고, 나머지는 메모를 안 써도 된다.
  * 선택지가 없는 질문은 처음부터 글 칸이 열려 있다.
  * 한 번 열린 칸은 다른 질문을 손대도 접지 않는다: 접으면 누르던 자리가 밀린다.
+ * 선택지의 설명(desc)과 질문의 이유(why)는 자료에만 두고 화면에는 보이지 않는다(12-22 「글씨가 너무 많다」).
  * 추천하는 선택지는 표시만 하고 미리 골라 두지 않는다.
  * 보낸 뒤에는 그 자리에서 무엇을 보냈는지 보여 주고, 「다시 고르기」는 새 답을 하나 더 만든다(답은 고칠 수 없다).
  */
-export function Question({ q, media, current, active, onActive, canAnswer, myEmail, onSend }: QuestionProps) {
+export function Question({ q, media, current, active, onActive, open, onOpen, canAnswer, myEmail, onSend }: QuestionProps) {
   const [choice, setChoice] = useState("");
   const [memo, setMemo] = useState("");
   const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
@@ -90,13 +94,20 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
   const mustWrite = choice === OTHER || options.length === 0;
 
   return (
-    <div className="q" data-item={q.id}>
-      <h4>{q.title}</h4>
+    <details className={current ? "fold q ok" : "fold q"} data-item={q.id} open={open} onToggle={(e) => e.currentTarget.open !== open && onOpen(e.currentTarget.open)}>
+      <summary>
+        {current && (
+          <span className="n" role="img" aria-label="답함">
+            ✓
+          </span>
+        )}
+        <h4>{q.title}</h4>
+      </summary>
+      <div className="in">
         {showForm ? (
           <form className="askf" noValidate onSubmit={submit}>
             <fieldset>
               <legend className="sr">{q.title}</legend>
-              {q.why && <p className="why">{q.why}</p>}
               {options.length > 0 && (
                 <div className="opts">
                   {options.map((o) => (
@@ -115,7 +126,6 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
                       <span className="ot">
                         <b>{o.label}</b>
                         {o.recommended && <i className="rec">추천</i>}
-                        {o.desc && <span className="od">{o.desc}</span>}
                       </span>
                       {o.mediaId && media[o.mediaId] && <Shot media={media[o.mediaId]} label={o.label} bare />}
                     </label>
@@ -164,7 +174,6 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
           </form>
         ) : (
           <>
-            {!current && q.why && <p className="why">{q.why}</p>}
             {!current && options.length > 0 && (
               <ul className="opts ro">
                 {options.map((o) => (
@@ -172,7 +181,6 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
                     <span className="ot">
                       <b>{o.label}</b>
                       {o.recommended && <i className="rec">추천</i>}
-                      {o.desc && <span className="od">{o.desc}</span>}
                     </span>
                     {o.mediaId && media[o.mediaId] && <Shot media={media[o.mediaId]} label={o.label} bare />}
                   </li>
@@ -201,6 +209,7 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
             {!canAnswer && <p className="ro-note">관리자는 답을 보낼 수 없습니다</p>}
           </>
         )}
-    </div>
+      </div>
+    </details>
   );
 }

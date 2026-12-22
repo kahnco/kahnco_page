@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { CSP_ORIGIN } from "../playwright.csp.config.ts";
-import { passwordBox, signIn, signUp, slideReel } from "../e2e/helpers.ts";
+import { passwordBox, signIn, signUp, slideReel, unfoldBoard } from "../e2e/helpers.ts";
 import { SMOKE_ENV } from "../scripts/csp-smoke.ts";
 import { baseUrl, bucketOf, continueUrlOf, latestMail, latestResetCode, latestVerifyCode, readTarget } from "../scripts/emulator.ts";
 import { ADMIN, INVITED, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
@@ -125,6 +125,7 @@ test("고객: 로그인 → 목록 → 현황판의 그림 · 영상 · 크게 �
   await expect(h1(page)).toHaveText("맡기신 프로젝트입니다");
   await expect(page.locator("ol.list > li").first()).toContainText("확인해 주실 것 2건");
   await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
+  await unfoldBoard(page);
   await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
 
   // 그림: 로그인 표를 실어 받은 것을 이 탭 안의 주소(blob:)로 그린다. 실제로 그려졌는지(가로가 0이 아닌지) 본다.
@@ -146,7 +147,7 @@ test("고객: 로그인 → 목록 → 현황판의 그림 · 영상 · 크게 �
   const q = page.locator('[data-item="ask-slot"]');
   await q.getByRole("radio", { name: /30분 간격/ }).check();
   await q.getByRole("button", { name: "보내기" }).click();
-  await expect(page.locator("#you .sub")).toContainText("정해 주실 것 1건");
+  await expect(page.locator("#ask .cnt")).toHaveText("1");
 
   // 글꼴: 스타일시트(style-src)와 글꼴 파일(font-src)이 막히지 않았다. CDN 에 닿지 않는 환경이면 이 줄은 건너뛴다.
   const sheet = await page.evaluate(() => Array.from(document.styleSheets).some((s) => (s.href ?? "").includes("cdn.jsdelivr.net")));
@@ -218,6 +219,7 @@ test("관리자: 로그인 → 고객사 → 프로젝트(지우기 확인 줄�
   await expect(ask.getByRole("button", { name: "프로젝트 지우기" })).toBeEnabled();
   await ask.getByRole("button", { name: "취소" }).click();
   await page.getByRole("link", { name: "고객 화면 보기" }).click();
+  await unfoldBoard(page);
   await slideReel(page);
   await expect(page.locator(".reel img")).toHaveCount(6);
   expect(violations).toEqual([]);
@@ -242,6 +244,7 @@ test("일부러 풀어 보기: connect-src 에서 저장소 주소를 빼면 그
     await page.setViewportSize({ width: 1280, height: 800 });
     await signIn(page, PEOPLE.seojin, `http://127.0.0.1:5943/p/${PROJECT_A1}`);
     // 글과 질문은 그대로 나오지만(Firestore 는 허용), 그림은 한 장도 오지 않는다.
+    await unfoldBoard(page);
     await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
     await expect.poll(() => violations.length).toBeGreaterThan(0);
     expect(violations.every((v) => v.startsWith("connect-src https://firebasestorage.googleapis.com"))).toBe(true);
