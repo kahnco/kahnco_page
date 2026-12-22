@@ -154,7 +154,7 @@ for (const width of WIDTHS) {
     await expectNoSideScroll(page);
     await signUp(page, { email: long, password: NEW_PASSWORD });
     await expectNoSideScroll(page);
-    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.getByRole("button", { name: "로그인 화면으로" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("로그인");
 
     await signIn(page, PEOPLE.seojin);

@@ -42,11 +42,10 @@ export function VerifyNoticeScreen({ email, after, onResend, onLogin }: VerifyNo
       {after === "signup" ? (
         <>
           <p className="say">
-            <b>{email}</b>로 인증 메일을 보냈습니다. 메일의 링크를 누른 뒤 로그인해 주세요.
+            <b>{email}</b> 주소로 메일을 보냈습니다. 받은 메일의 링크를 누른 뒤 로그인해 주세요.
           </p>
           <p className="say">
-            이미 가입된 주소라면 인증 메일 대신 <b>비밀번호 재설정 메일</b>이 갑니다. 그 링크에서 비밀번호를 정한 뒤, 새
-            비밀번호로 로그인해 주세요.
+            이미 가입된 주소라면 <b>비밀번호 재설정 메일</b>이 갑니다. 메일에서 비밀번호를 다시 정한 뒤 로그인해 주세요.
           </p>
         </>
       ) : (
@@ -55,14 +54,14 @@ export function VerifyNoticeScreen({ email, after, onResend, onLogin }: VerifyNo
         </p>
       )}
       <button type="button" className="btn" onClick={onLogin}>
-        로그인
+        로그인 화면으로
       </button>
       <p className="auth-links">
         {state === "sent" ? (
           <span role="status">{after === "signup" ? "메일을 다시 보냈습니다." : "인증 메일을 보냈습니다."}</span>
         ) : (
           <button type="button" className="tlink" onClick={resend} disabled={state === "busy"}>
-            {after === "signup" ? "메일 다시 보내기" : "인증 메일 다시 받기"}
+            {after === "signup" ? "메일 다시 받기" : "인증 메일 다시 받기"}
           </button>
         )}
       </p>

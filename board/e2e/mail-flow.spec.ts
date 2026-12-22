@@ -32,9 +32,9 @@ async function linkInOurApp(email: string, kind: MailKind): Promise<string> {
 async function expectBothMailsExplained(page: Page, email: string) {
   await expect(h1(page)).toHaveText("이메일 인증");
   const main = page.locator("main");
-  await expect(main).toContainText(`${email}로 인증 메일을 보냈습니다. 메일의 링크를 누른 뒤 로그인해 주세요.`);
+  await expect(main).toContainText(`${email} 주소로 메일을 보냈습니다. 받은 메일의 링크를 누른 뒤 로그인해 주세요.`);
   await expect(main).toContainText(
-    "이미 가입된 주소라면 인증 메일 대신 비밀번호 재설정 메일이 갑니다. 그 링크에서 비밀번호를 정한 뒤, 새 비밀번호로 로그인해 주세요.",
+    "이미 가입된 주소라면 비밀번호 재설정 메일이 갑니다. 메일에서 비밀번호를 다시 정한 뒤 로그인해 주세요.",
   );
 }
 
@@ -104,7 +104,7 @@ test("(퍼) 인증 전의 관리자 이메일로 다시 가입 → 재설정 메
 test("(허) 인증하지 않은 채 로그인하면 「보냈다」고 하지 않고, 거기서 받은 인증 메일로 끝까지 이어진다", async ({ page }) => {
   const who = { email: "later@elsewhere.example.com", password: NEW_PASSWORD };
   await signUp(page, who);
-  await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await page.getByRole("button", { name: "로그인 화면으로" }).click();
   await expect(h1(page)).toHaveText("로그인");
   const before = await mailCount(target, who.email, "VERIFY_EMAIL");
 

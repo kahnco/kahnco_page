@@ -45,8 +45,8 @@ test("(커) 인증 메일 · 재설정 메일의 링크에는 돌아올 주소(�
   await signUp(page, { email: fresh, password: NEW_PASSWORD });
   expect(await continueUrlOfNext(fresh, "VERIFY_EMAIL", 0)).toBe(LOGIN);
 
-  // 2) 「메일 다시 보내기」.
-  await page.getByRole("button", { name: "메일 다시 보내기" }).click();
+  // 2) 「메일 다시 받기」.
+  await page.getByRole("button", { name: "메일 다시 받기" }).click();
   await expect(page.getByRole("status")).toHaveText("메일을 다시 보냈습니다.");
   expect(await continueUrlOfNext(fresh, "VERIFY_EMAIL", 1)).toBe(LOGIN);
 
@@ -72,7 +72,7 @@ test("(커) 인증 메일 · 재설정 메일의 링크에는 돌아올 주소(�
   // 4) 이미 가입된 이메일로 회원가입 → 인증 메일 대신 재설정 메일. 그 「다시 보내기」도.
   await signUp(other, { email: known, password: NEW_PASSWORD });
   expect(await continueUrlOfNext(known, "PASSWORD_RESET", resets + 2)).toBe(LOGIN);
-  await other.getByRole("button", { name: "메일 다시 보내기" }).click();
+  await other.getByRole("button", { name: "메일 다시 받기" }).click();
   await expect(other.getByRole("status")).toHaveText("메일을 다시 보냈습니다.");
   expect(await continueUrlOfNext(known, "PASSWORD_RESET", resets + 3)).toBe(LOGIN);
 
@@ -112,14 +112,14 @@ for (const reason of ["UNAUTHORIZED_DOMAIN", "INVALID_CONTINUE_URI"]) {
     // 회원가입: 안내 화면은 그대로이고 인증 메일이 실제로 갔다(돌아올 주소만 없다).
     const fresh = `continue-${reason.toLowerCase().split("_").join("-")}@elsewhere.example.com`;
     await signUp(page, { email: fresh, password: NEW_PASSWORD });
-    await expect(page.locator("main")).toContainText(`${fresh}로 인증 메일을 보냈습니다.`);
+    await expect(page.locator("main")).toContainText(`${fresh} 주소로 메일을 보냈습니다.`);
     expect(await continueUrlOfNext(fresh, "VERIFY_EMAIL", 0)).toBeNull();
 
     // 다시 보내기.
-    await page.getByRole("button", { name: "메일 다시 보내기" }).click();
+    await page.getByRole("button", { name: "메일 다시 받기" }).click();
     await expect(page.getByRole("status")).toHaveText("메일을 다시 보냈습니다.");
     expect(await continueUrlOfNext(fresh, "VERIFY_EMAIL", 1)).toBeNull();
-    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.getByRole("button", { name: "로그인 화면으로" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("로그인");
 
     // 비밀번호 찾기: 계정이 있는 이메일에는 메일이 가고, 없는 이메일과 화면이 글자 하나 다르지 않다.
