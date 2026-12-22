@@ -6,7 +6,7 @@ import { baseUrl, bucketOf, getDocumentFields, listDocuments, readTarget } from 
 import { ADMIN, CLIENT_A, NEW_PASSWORD } from "../scripts/fixtures.ts";
 import { publishDir } from "../scripts/publish.ts";
 import { EXAMPLE_DIR } from "../scripts/seed.ts";
-import { listProjects, readStatus, signIn, signUp, tokenFor, verifyLinkFor, waitForQuiet, watch, slideReel } from "./helpers.ts";
+import { listProjects, readStatus, signIn, signUp, tokenFor, verifyLinkFor, waitForQuiet, watch, slideReel, unfoldBoard } from "./helpers.ts";
 
 // 관리 화면의 지우기: 프로젝트(지움 표시) · 사람 · 고객사.
 // 관리자가 만들고 → 배정하고 → 고객이 보고 → 관리자가 지우면 → 고객이 바로 보지 못한다(글 · 기록 · 그림 파일).
@@ -122,6 +122,7 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   await expect(person.locator(".pj")).toHaveCount(2);
   await person.locator(".pj", { hasText: P1 }).click();
   await expect(person).toHaveURL(new RegExp(`/p/${p1}$`));
+  await unfoldBoard(person);
   await expect(person.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
   await expect(person.locator(".reel img").first()).toHaveAttribute("src", /^blob:/);
   const slot = person.locator('[data-item="ask-slot"]');
@@ -198,6 +199,7 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   expect(refused.every((s) => s === 403)).toBe(true);
   // 거절된 그림을 되풀이해 달라고 하지 않는다(파일 하나에 요청 한 번. 올린 파일은 14개다).
   expect(refused.length).toBeLessThanOrEqual(14);
+  await unfoldBoard(person);
   await expect(person.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
   expect(crashes).toEqual([]);
   expect(pnet.errors.filter((e) => !e.startsWith("Failed to load resource"))).toEqual([]);

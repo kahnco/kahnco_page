@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { expect, test, type Page } from "./test.ts";
 import { ADMIN, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
-import { signIn, slideReel } from "./helpers.ts";
+import { signIn, slideReel, unfoldBoard } from "./helpers.ts";
 import { makeSheet, takeShot } from "./shot-helpers.ts";
 
 // 돌아가는 현황판을 그림으로 남긴다. 평소 시험에서는 건너뛴다.
@@ -39,6 +39,7 @@ async function visitAll(page: Page) {
 
 async function open(page: Page, who: { email: string; password: string }) {
   await signIn(page, who, `/p/${PROJECT_A1}`);
+  await unfoldBoard(page);
   await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
   await expect(page.locator(".reel img").first()).toBeVisible();
 }

@@ -23,7 +23,7 @@ import {
   tokenFor,
   verifyLinkFor,
   watch,
-  writeMembers,
+  writeMembers, unfoldBoard,
 } from "./helpers.ts";
 
 const target = readTarget();
@@ -368,6 +368,7 @@ test("(버) 관리자는 어느 프로젝트든 고객이 보는 화면 그대�
   await page.getByRole("link", { name: "고객 화면 보기" }).click();
   await expect(page).toHaveURL(new RegExp(`/p/${PROJECT_A1}$`));
   await expect(h1(page)).toHaveText("지금은 예약 시간을 고르는 화면을 만들고 있습니다");
+  await unfoldBoard(page);
   await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
   await expect(page.getByText("관리자로 보고 있습니다. 고객에게 보이는 화면과 같습니다.")).toBeVisible();
   await net.settle();

@@ -4,11 +4,8 @@ import { emailKey } from "../../model";
 import { getClient } from "../admin/data";
 import { currentAnswers, openQuestions, recordLines, unansweredCount, type AnswerView } from "../answers";
 import { Faq } from "../board/Faq";
-import { Past } from "../board/Past";
+import { Progress } from "../board/Progress";
 import { Records } from "../board/Records";
-import { Reel } from "../board/Reel";
-import { Rows } from "../board/Rows";
-import { Schedule } from "../board/Schedule";
 import type { Zoomed } from "../board/Shot";
 import { Stages } from "../board/Stages";
 import { Viewer } from "../board/Viewer";
@@ -16,9 +13,7 @@ import { YourTurn } from "../board/YourTurn";
 import { Header } from "../components/Header";
 import {
   loadBoard,
-  pastCells,
   recordView,
-  reelCells,
   sendAnswer,
   type AnswerDraft,
   type BoardView,
@@ -58,8 +53,9 @@ function firstViewThisSession(uid: string, projectId: string): boolean {
 }
 
 /**
- * 현황판(12-22 시안 B). 맨 위에 이름 · 지금 상태 · 단계 줄, 그 아래 두 칸: 왼쪽 「진행」(우리가 하는 일), 오른쪽 「고객님 차례」(고객이 하실 일).
- * 좁은 화면에서는 진행 → 고객님 차례로 쌓인다. 「정한 것 기록」과 「자주 묻는 질문」은 그 아래 전체 폭.
+ * 현황판(12-22 시안 「B 간결판」). 연회색 바탕에 맨 위 이름 · 지금 상태 · 단계 줄, 그 아래 흰 카드: 왼쪽 「진행」(우리가 하는 일), 오른쪽 「고객님 차례」(고객이 하실 일).
+ * 좁은 화면에서는 진행 → 고객님 차례로 쌓인다. 「정한 것 기록」과 「자주 묻는 질문」 카드는 그 아래 전체 폭.
+ * 처음에는 지금 할 것만 보이고 나머지는 「… 보기」로 펼친다.
  * 관리자가 「고객 화면 보기」로 들어오면 같은 화면을 읽기만 한다(답 보내기 · 열람 기록 없음).
  */
 export function BoardScreen({ who, email, clientName, single, admin, onWaiting }: BoardScreenProps) {
@@ -117,7 +113,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
 
   if (state.step !== "ready") {
     return (
-      <>
+      <div className="board">
         <Header who={who} onSignOut={signOut} />
         <main aria-busy={state.step === "loading"}>
           {state.step !== "loading" && (
@@ -141,7 +137,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
             </div>
           )}
         </main>
-      </>
+      </div>
     );
   }
 
@@ -153,7 +149,6 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   const current = currentAnswers(answers);
   // 「정해 주실 것 N건」: 아직 아무도 답하지 않은 질문. 프로젝트 문서의 askOpen 이 아니라 항목과 답으로 센다.
   const waiting = done ? 0 : unansweredCount(items, answers);
-  const cells = reelCells(board);
   const myEmail = emailKey(email);
 
   const say = done
@@ -168,7 +163,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   };
 
   return (
-    <>
+    <div className="board">
       <Header back={!single} backTo={backTo} who={who} onSignOut={signOut} onBoard />
       <main>
         <section className="hero">
@@ -179,19 +174,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
         </section>
 
         <div className="cols">
-          <section className="prog" id="progress" aria-labelledby="progress-h">
-            <h2 id="progress-h">진행</h2>
-            {items.every((it) => it.kind === "ask") && (
-              <p className="none">{done ? "남겨 둔 진행 내용이 없습니다." : "아직 올린 진행 내용이 없습니다. 작업을 시작하면 여기에 올려 드립니다."}</p>
-            )}
-            <Rows title="만드는 중" kind="doing" items={items.filter((it) => it.kind === "doing")} />
-            {cells.length > 0 && <Reel cells={cells} onZoom={setZoomed} />}
-            <Rows title="남은 일" kind="todo" items={items.filter((it) => it.kind === "todo")} />
-            {!done && <Schedule project={project} />}
-            <Rows title="끝난 일" kind="done" items={items.filter((it) => it.kind === "done").reverse()}>
-              <Past cells={pastCells(board)} onZoom={setZoomed} />
-            </Rows>
-          </section>
+          <Progress board={board} onZoom={setZoomed} />
           <YourTurn
             questions={questions}
             media={media}
@@ -204,16 +187,13 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
           />
         </div>
 
-        <Records lines={recordLines(items, answers)} />
-        <Faq />
+        <div className="wide">
+          <Records lines={recordLines(items, answers)} />
+          <Faq />
+        </div>
       </main>
       <footer className="foot on-board tnum">
-        {project.updatedAt > 0 && (
-          <p>
-            마지막 갱신은 {monthDayWeek(new Date(project.updatedAt))}입니다.
-            {Object.keys(media).length > 0 && " 화면 그림을 누르면 크게 볼 수 있습니다."}
-          </p>
-        )}
+        {project.updatedAt > 0 && <p>마지막 갱신은 {monthDayWeek(new Date(project.updatedAt))}입니다.</p>}
         <p>
           {admin
             ? "관리자로 보고 있습니다. 고객에게 보이는 화면과 같습니다."
@@ -221,6 +201,6 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
         </p>
       </footer>
       <Viewer zoomed={zoomed} onClose={() => setZoomed(null)} />
-    </>
+    </div>
   );
 }

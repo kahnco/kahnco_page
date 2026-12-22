@@ -9,7 +9,7 @@ interface RecordsProps {
 export function Records({ lines }: RecordsProps) {
   if (lines.length === 0) return null;
   return (
-    <section className="grp" id="log">
+    <section className="card" id="log">
       <h2>정한 것 기록</h2>
       <ol className="log">
         {lines.map((l) => (
