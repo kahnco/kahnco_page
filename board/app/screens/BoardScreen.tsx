@@ -181,7 +181,7 @@ export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScree
         )}
 
         {!done && <Guide steps={board.guide} />}
-        <Faq entries={board.faq} />
+        <Faq />
         <Rows title="만드는 중" items={items.filter((it) => it.kind === "doing")} />
         <Rows title="끝난 일" items={items.filter((it) => it.kind === "done").reverse()}>
           <Past cells={pastCells(board)} onZoom={setZoomed} />

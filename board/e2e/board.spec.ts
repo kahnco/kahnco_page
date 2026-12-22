@@ -10,6 +10,8 @@ import {
   setDocument,
   stringOf,
 } from "../scripts/emulator.ts";
+import { FAQ } from "../app/faq.ts";
+import { proseBlocks } from "../app/prose.ts";
 import { ADMIN, CLIENT_B_MARKERS, PAST_ANSWERS, PEOPLE, PROJECT_A1, PROJECT_A2, PROJECT_B1 } from "../scripts/fixtures.ts";
 import { publishDir } from "../scripts/publish.ts";
 import { EXAMPLE_DIR, seed } from "../scripts/seed.ts";
@@ -806,15 +808,16 @@ test("(두) 배정된 고객은 「준비해 주실 것」을 순서대로 보�
   await expect(steps.nth(1).locator("ul li")).toHaveText(["사업자등록증", "해외 결제가 되는 카드"]);
 
   const entries = page.locator("#faq details");
-  await expect(entries).toHaveCount(3);
+  await expect(page.locator("#faq .faqg > h3")).toHaveText(FAQ.map((g) => g.title));
+  await expect(page.locator("#faq summary")).toHaveText(FAQ.flatMap((g) => g.entries.map((e) => e.q)));
   await expect(page.locator("#faq details[open]")).toHaveCount(0);
-  const answer = page.getByText("앱의 주인이 가게가 되기 때문입니다.");
+  const answer = page.getByText(FAQ[0].entries[0].a);
   await expect(answer).toBeHidden();
   await entries.nth(0).locator("summary").click();
   await expect(answer).toBeVisible();
   await entries.nth(1).locator("summary").focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("가게용 화면에서 직접 바꾸실 수 있습니다.")).toBeVisible();
+  await expect(page.getByText(FAQ[0].entries[1].a)).toBeVisible();
   // 다른 질문을 열어도 앞의 답은 그대로 있고, 다시 누르면 접힌다.
   await expect(answer).toBeVisible();
   await entries.nth(0).locator("summary").click();
@@ -824,13 +827,13 @@ test("(두) 배정된 고객은 「준비해 주실 것」을 순서대로 보�
   expect(net.errors).toEqual([]);
 });
 
-test("(루) 다른 고객사의 사람은 그 준비 목록 · 질문을 화면에서도 응답에서도 받지 못한다. 넣지 않은 프로젝트에는 두 칸이 없다", async ({ page }) => {
+test("(루) 다른 고객사의 사람은 그 준비 목록을 화면에서도 응답에서도 받지 못한다. 넣지 않은 프로젝트에는 그 칸이 없다", async ({ page }) => {
   const net = watch(page);
-  const markers = ["가게 태블릿", "신청에 필요한 것", "스토어 계정은 왜", "앱의 주인이 가게가"];
+  const markers = ["가게 태블릿", "신청에 필요한 것"];
   await signIn(page, PEOPLE.maru);
   await expect(page).toHaveURL(`/p/${PROJECT_B1}`);
   await expect(page.getByRole("heading", { name: "만드는 중" })).toBeVisible();
-  await expect(page.locator("#guide, #faq")).toHaveCount(0);
+  await expect(page.locator("#guide")).toHaveCount(0);
 
   await page.goto(`/p/${PROJECT_A1}`);
   await expect(h1(page)).toHaveText("프로젝트를 찾을 수 없습니다");
@@ -845,12 +848,42 @@ test("(루) 다른 고객사의 사람은 그 준비 목록 · 질문을 화면�
 test("(무) 끝난 프로젝트에는 「준비해 주실 것」이 없고 「자주 묻는 질문」은 남는다", async ({ page }) => {
   await patchDocument(target, `boardProjects/${PROJECT_A2}`, {
     guide: [{ title: "가게 사진", body: "보내 주십시오." }],
-    faq: [{ q: "고칠 곳이 있으면 어디로 말하나요?", a: "메시지로 주십시오." }],
   });
   await signIn(page, PEOPLE.seojin, `/p/${PROJECT_A2}`);
   await expect(h1(page)).toHaveText("끝난 프로젝트입니다");
-  await expect(page.locator("#faq details")).toHaveCount(1);
+  await expect(page.locator("#faq details")).toHaveCount(FAQ.flatMap((g) => g.entries).length);
   await expect(page.locator("#guide")).toHaveCount(0);
+});
+
+test("(부) 「자주 묻는 질문」은 공용: 두 고객사가 글자까지 같은 글을 본다. 예전 문서에 남은 faq 는 그리지 않는다. 서로의 판은 여전히 보지 못한다", async ({ browser }) => {
+  // 예전 판 올리기가 남긴 값. 다시 올리기 전에도 화면에 나오면 안 된다.
+  await patchDocument(target, A1, { faq: [{ q: "모퉁이빵집만의 질문인가요?", a: "모퉁이빵집만의 답입니다." }] });
+  const wanted = FAQ.map((g) => ({ title: g.title, entries: g.entries.map((e) => ({ q: e.q, a: proseBlocks(e.a).flatMap((b) => (b.kind === "list" ? b.lines : [b.lines.join("\n")])) })) }));
+
+  for (const [who, mine, other] of [
+    [PEOPLE.dohyun, PROJECT_A1, PROJECT_B1],
+    [PEOPLE.maru, PROJECT_B1, PROJECT_A1],
+  ] as const) {
+    const ctx = await browser.newContext({ locale: "ko-KR", timezoneId: "Asia/Seoul" });
+    trackRequests(ctx);
+    const page = await ctx.newPage();
+    await signIn(page, who, `/p/${mine}`);
+    await expect(page.locator("#faq")).toBeVisible();
+    const seen = await page.locator("#faq .faqg").evaluateAll((groups) =>
+      groups.map((g) => ({
+        title: g.querySelector("h3")!.textContent,
+        entries: Array.from(g.querySelectorAll("details")).map((d) => ({ q: d.querySelector("h4")!.textContent, a: Array.from(d.querySelectorAll("p, li")).map((x) => x.textContent) })),
+      })),
+    );
+    expect(seen).toEqual(wanted);
+
+    await page.goto(`/p/${other}`);
+    await expect(h1(page)).toHaveText("프로젝트를 찾을 수 없습니다");
+    await expect(page.locator("#faq")).toHaveCount(0);
+    expect(await readStatus(await tokenFor(who.email, who.password), `boardProjects/${other}`)).toBe(403);
+    await waitForQuiet(ctx, 5_000);
+    await ctx.close();
+  }
 });
 
 for (const width of [320, 390, 768, 1280]) {

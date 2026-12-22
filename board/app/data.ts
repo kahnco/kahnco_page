@@ -10,10 +10,10 @@ import {
   where,
   type DocumentData,
 } from "firebase/firestore/lite";
-import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, SUBCOLLECTIONS, type FaqEntry, type GuideStep, type ItemKind, type ProjectState } from "../model";
+import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, SUBCOLLECTIONS, type GuideStep, type ItemKind, type ProjectState } from "../model";
 import { freshAt, needsRecount, unansweredCount, type AnswerView } from "./answers";
 import { db } from "./firebase";
-import { toFaq, toGuide } from "./guide";
+import { toGuide } from "./guide";
 import { projectListQuery } from "./queries";
 
 // 화면이 쓰는 모양. Firestore 의 값을 그대로 들고 다니지 않는다.
@@ -86,9 +86,8 @@ export interface BoardView {
   media: Record<string, MediaView>;
   /** 받은 답 전부, 보낸 순서대로. */
   answers: AnswerView[];
-  /** 「준비해 주실 것」 · 「자주 묻는 질문」. 프로젝트 문서에 들어 있다. 없으면 빈 목록. */
+  /** 「준비해 주실 것」. 프로젝트 문서에 들어 있다. 없으면 빈 목록. */
   guide: GuideStep[];
-  faq: FaqEntry[];
 }
 
 function millis(value: unknown): number {
@@ -258,7 +257,7 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
       };
     });
     const d = snap.data();
-    return { project: toProject(snap.id, d), items, media, answers, guide: toGuide(d.guide), faq: toFaq(d.faq) };
+    return { project: toProject(snap.id, d), items, media, answers, guide: toGuide(d.guide) };
   } catch (err) {
     if (isDenied(err)) return null;
     throw err;

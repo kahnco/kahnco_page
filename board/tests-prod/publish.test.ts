@@ -30,7 +30,7 @@ async function wipeBoard(): Promise<void> {
     for (const d of snap.docs) await d.ref.delete();
   }
   await conn.bucket().deleteFiles({ prefix: `${A1}/media/` });
-  await patchDocument(emu, A1, { headline: "지워 둔 문장", week: 0, weeksTotal: 0, askOpen: 9, nextUpdate: undefined, deliveryDue: undefined, guide: undefined, faq: undefined, updatedAt: new Date(0) });
+  await patchDocument(emu, A1, { headline: "지워 둔 문장", week: 0, weeksTotal: 0, askOpen: 9, nextUpdate: undefined, deliveryDue: undefined, guide: undefined, faq: [{ q: "예전 판의 질문", a: "올리면 지워진다" }], updatedAt: new Date(0) });
 }
 
 /** 예시 폴더에서 영상 하나(멈춘 그림 포함)와 항목 둘을 뺀 폴더. */

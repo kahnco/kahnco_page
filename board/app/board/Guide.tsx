@@ -1,4 +1,5 @@
 import type { GuideStep } from "../../model";
+import { Prose } from "./Prose";
 
 /** 「준비해 주실 것」 — 고객이 할 일을 순서대로. 왼쪽에 번호와 이름, 오른쪽에 설명. 없으면 그리지 않는다. */
 export function Guide({ steps }: { steps: readonly GuideStep[] }) {
@@ -14,7 +15,7 @@ export function Guide({ steps }: { steps: readonly GuideStep[] }) {
               {s.title}
             </h3>
             <div className="tx">
-              <p>{s.body}</p>
+              <Prose text={s.body} />
               {s.list && (
                 <>
                   <h4>{s.list.title}</h4>
