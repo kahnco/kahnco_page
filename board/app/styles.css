@@ -194,29 +194,30 @@ h1:focus-visible { outline: 0; }
 .you .guide > .colh { margin-top: 24px; }
 .you .lead { margin-top: 2px; font-size: 15px; color: var(--text-2); }
 
-/* 질문 하나 — 질문, 이유, 나란히 놓인 선택지. 고르면 아래에 메모와 보내기 */
+/* 질문 하나 — 질문, 이유, 한 줄에 하나씩 놓인 선택지. 고르면 아래에 글 칸과 보내기 */
 .ask .q { padding: 14px 0 16px; border-bottom: 1px solid var(--line); }
 .ask .q:last-child { border-bottom: 0; }
 .ask h4 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.5; }
 .askf fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .ask .why { margin-top: 2px; font-size: 14px; line-height: 1.6; color: var(--text-3); }
-.opts { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
-.opt { position: relative; display: flex; align-items: flex-start; gap: 12px; max-width: 100%; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 14.5px; line-height: 1.55; }
+.opts { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.opt { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; line-height: 22px; }
 label.opt { cursor: pointer; }
-label.opt:hover { border-color: var(--text-3); }
-/* 고르는 동그라미는 감추고 칸 전체가 눌린다 */
+@media (hover: hover) { label.opt:hover { border-color: var(--text-3); } }
+/* 동그라미는 그려 넣고, 진짜 라디오는 투명하게 줄 전체를 덮어 어디를 눌러도 골라진다 */
+.opt::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 2px; border: 1.5px solid var(--text-3); border-radius: 50%; background: var(--bg); }
+.opt:has(input:checked)::before { border: 5.5px solid var(--link); }
 .opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.opt:has(input:checked) { border-color: var(--btn); outline: 1px solid var(--btn); outline-offset: -2px; background: var(--bg); }
+/* 고른 줄은 테두리와 바탕의 색만 바뀐다(굵기 · 그림자 그대로) */
+.opt:has(input:checked) { border-color: var(--link); background: var(--bg); }
 .opt:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
-.ot { min-width: 0; }
+.ot { flex: 1; min-width: 0; }
 .ot b { font-weight: 500; }
-.opt:has(input:checked) .ot b { font-weight: 600; }
 .rec { font-style: normal; font-size: 13px; font-weight: 600; color: var(--text-3); margin-left: 8px; }
-.od { display: block; font-size: 13.5px; color: var(--text-3); }
+.od { display: block; font-size: 13.5px; line-height: 1.5; color: var(--text-3); }
 .op { display: block; width: 48px; flex: none; margin: 3px 0; }
 .op .scr { border-radius: 6px; background: #fff; }
 .ro-note { margin-top: 10px; font-size: 14px; color: var(--text-3); }
-.askf .bymemo { display: inline-block; margin-top: 10px; font-size: 14px; }
 .memo { display: block; margin-top: 14px; }
 .memo > span { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
 .memo em { font-style: normal; font-weight: 400; color: var(--text-3); }

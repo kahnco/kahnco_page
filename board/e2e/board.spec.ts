@@ -274,6 +274,7 @@ test("(모) 선택지를 골라 답한다: 추천은 표시만 있고 미리 골
   await expect(q.getByRole("radio")).toHaveCount(3);
   for (const r of await q.getByRole("radio").all()) await expect(r).not.toBeChecked();
   await expect(q.locator(".opt").nth(0)).toContainText("30분 간격추천");
+  await expect(q.locator(".opt").last()).toHaveText("다른 의견");
   await expect(q.locator(".rec")).toHaveCount(1);
   // 선택지 옆의 작은 그림도 보일 때 받는다.
   await q.locator(".opts").scrollIntoViewIfNeeded();
@@ -320,17 +321,18 @@ test("(모) 선택지를 골라 답한다: 추천은 표시만 있고 미리 골
   expect(net.errors).toEqual([]);
 });
 
-test("(보) 메모만 적어도 답이 된다", async ({ page }) => {
+test("(보) 「다른 의견」을 고르면 글 칸이 열리고, 적은 글이 답이 된다", async ({ page }) => {
   const net = watch(page);
   await openBoard(page, PEOPLE.seojin);
   const q = question(page, "ask-soldout");
-  await q.getByRole("button", { name: "메모로 답하기" }).click();
-  await expect(q.getByRole("textbox")).toBeFocused();
+  await expect(q.getByRole("textbox")).toHaveCount(0);
+  await q.getByRole("radio", { name: "다른 의견" }).check();
+  await expect(q.getByRole("textbox", { name: "직접 적어 주세요" })).toBeVisible();
   await q.getByRole("textbox").fill("  품절이어도 내일 나오는 시간은 보였으면 해요  ");
   await q.getByRole("button", { name: "보내기" }).click();
 
-  await expect(q.locator(".sent-b")).toHaveText("선택지 대신 메모로 답함메모: 품절이어도 내일 나오는 시간은 보였으면 해요");
-  await expect(records(page).first()).toHaveText("방금 · 윤서진다 팔린 빵 표시메모: 품절이어도 내일 나오는 시간은 보였으면 해요");
+  await expect(q.locator(".sent-b")).toHaveText("다른 의견품절이어도 내일 나오는 시간은 보였으면 해요");
+  await expect(records(page).first()).toHaveText("방금 · 윤서진다 팔린 빵 표시다른 의견: 품절이어도 내일 나오는 시간은 보였으면 해요");
   await expect(band(page)).toContainText("1건");
 
   await net.settle();
@@ -338,33 +340,35 @@ test("(보) 메모만 적어도 답이 된다", async ({ page }) => {
   expect(docs).toHaveLength(1);
   expect([stringOf(docs[0].fields.itemId), stringOf(docs[0].fields.choice), stringOf(docs[0].fields.memo)]).toEqual([
     "ask-soldout",
-    "",
+    "다른 의견",
     "품절이어도 내일 나오는 시간은 보였으면 해요",
   ]);
   expect(net.errors).toEqual([]);
 });
 
-test("(소) 아무것도 고르지 않고 보내면 그 자리에서 안내하고, 서버에는 아무것도 가지 않는다", async ({ page }) => {
+test("(소) 「다른 의견」을 고르고 글을 비운 채 보내면 그 자리에서 안내하고, 서버에는 아무것도 가지 않는다", async ({ page }) => {
   const net = watch(page);
   await openBoard(page, PEOPLE.seojin);
   const q = question(page, "ask-slot");
   const alert = q.getByRole("alert");
-  await q.getByRole("button", { name: "메모로 답하기" }).click();
+  await q.getByRole("radio", { name: "다른 의견" }).check();
   await expect(alert).toHaveText("");
 
   await q.getByRole("button", { name: "보내기" }).click();
-  await expect(alert).toHaveText("선택지를 하나 고르거나 메모를 적어 주세요.");
-  // 빈칸만 적은 메모도 빈 것이다.
+  await expect(alert).toHaveText("내용을 적어 주세요.");
+  await expect(q.getByRole("textbox")).toBeFocused();
+  // 빈칸만 적은 글도 빈 것이다.
   await q.getByRole("textbox").fill("   ");
   await expect(alert).toHaveText("");
   await q.getByRole("button", { name: "보내기" }).click();
-  await expect(alert).toHaveText("선택지를 하나 고르거나 메모를 적어 주세요.");
+  await expect(alert).toHaveText("내용을 적어 주세요.");
   await expect(q.locator("form")).toBeVisible();
   await expect(band(page)).toContainText("2건");
 
-  // 고르면 안내가 사라진다.
+  // 다른 선택지로 바꾸면 안내가 사라지고, 글은 안 써도 되는 메모가 된다.
   await q.getByRole("radio", { name: /1시간 간격/ }).check();
   await expect(alert).toHaveText("");
+  await expect(q.getByRole("textbox")).toHaveAccessibleName(/메모 \(안 쓰셔도 됩니다\)/);
 
   await net.settle();
   expect(writes(net).filter((r) => r.includes("/answers/"))).toEqual([]);
@@ -444,10 +448,11 @@ test("(조) 모두 답하면 건수에서 빠진다. 같은 고객사의 다른 
   await expect(records(p2).nth(1)).toContainText("30분 간격");
   // 이 사람이 다시 고르면 그 사람의 이름으로 새 답이 쌓인다.
   await q.getByRole("button", { name: "다시 고르기" }).click();
-  await q.getByRole("radio", { name: /다른 방식/ }).check();
+  await q.getByRole("radio", { name: "다른 의견" }).check();
+  await q.getByRole("textbox").fill("15분 간격");
   await q.getByRole("button", { name: "보내기" }).click();
   await expect(q.locator(".sent-h")).toHaveText("보냈습니다");
-  await expect(records(p2).first()).toHaveText("방금 · 한도현받으러 오는 시간 간격다른 방식");
+  await expect(records(p2).first()).toHaveText("방금 · 한도현받으러 오는 시간 간격다른 의견: 15분 간격");
   await net2.settle();
   expect(net2.errors).toEqual([]);
   await other.close();
@@ -985,6 +990,9 @@ test("(투) 빈 상태: 빈 프로젝트, 질문만 있는 프로젝트, 다 끝
   await expect(page.locator("#progress")).toHaveText(`진행${empty}`);
   await expect(band(page)).toHaveText("정해 주실 것 1건");
   const only = question(page, "ask-only");
+  await expect(only.getByRole("radio")).toHaveCount(0);
+  await only.getByRole("button", { name: "보내기" }).click();
+  await expect(only.getByRole("alert")).toHaveText("내용을 적어 주세요.");
   await only.getByRole("textbox").fill("느루서점");
   await only.getByRole("button", { name: "보내기" }).click();
   // 모두 답하면 한 줄로 줄고, 보낸 답은 다시 고를 수 있게 남는다.
@@ -1008,6 +1016,53 @@ test("(투) 빈 상태: 빈 프로젝트, 질문만 있는 프로젝트, 다 끝
   await expect(page.locator(".stages .now")).toHaveCount(0);
 });
 
+for (const width of [400, 1280]) {
+  test(`(주) 폭 ${width}px: 선택지는 한 줄에 하나씩 전체 폭으로 놓이고, 줄의 어디를 눌러도 골라진다. 「기타」 자리는 「다른 의견」이 맡는다`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await setDocument(readTarget(), `boardProjects/${PROJECT_A1}/items/ask-print`, {
+      kind: "ask", title: "어디에 인쇄하나요?", when: "", order: 30, mediaIds: [],
+      options: [{ label: "A4 프린터", desc: "", recommended: false }, { label: "영수증 프린터", desc: "폭 80mm", recommended: false }, { label: "기타", desc: "메모에 적어 주세요", recommended: false }],
+    });
+    await openBoard(page, PEOPLE.seojin);
+    const q = question(page, "ask-print");
+    const rows = q.locator(".opt");
+    await expect(rows).toHaveText(["A4 프린터", "영수증 프린터폭 80mm", "다른 의견"]);
+    await q.scrollIntoViewIfNeeded();
+    const list = (await q.locator(".opts").boundingBox())!;
+    let bottom = list.y - 1;
+    for (const row of await rows.all()) {
+      const b = (await row.boundingBox())!;
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(b.width - list.width)).toBeLessThan(1);
+      expect(b.y).toBeGreaterThan(bottom);
+      bottom = b.y + b.height;
+    }
+
+    // 줄의 오른쪽 끝을 눌러도 골라진다. 고른 줄은 색만 바뀌고 크기 · 그림자는 그대로다.
+    const look = (i: number) => rows.nth(i).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { border: s.borderColor, back: s.backgroundColor, shadow: s.boxShadow, h: el.getBoundingClientRect().height };
+    });
+    const before = await look(1);
+    const second = (await rows.nth(1).boundingBox())!;
+    await rows.nth(1).click({ position: { x: second.width - 6, y: 6 } });
+    await expect(q.getByRole("radio").nth(1)).toBeChecked();
+    const after = await look(1);
+    expect(after.border).not.toBe(before.border);
+    expect(after.back).not.toBe(before.back);
+    expect([after.shadow, after.h]).toEqual(["none", before.h]);
+
+    // 하나만 골라진다. 「다른 의견」의 글 칸은 그 줄 바로 아래에 열린다.
+    await rows.last().click();
+    await expect(q.getByRole("radio", { checked: true })).toHaveCount(1);
+    const last = (await rows.last().boundingBox())!;
+    const box = (await q.getByRole("textbox").boundingBox())!;
+    expect(box.y).toBeGreaterThan(last.y + last.height);
+    expect(box.y - last.y - last.height).toBeLessThan(60);
+    await expectNoSideScroll(page);
+  });
+}
+
 for (const width of [320, 400, 768, 1280]) {
   test(`(누) 폭 ${width}px: 현황판 전체가 가로로 넘치지 않는다(질문을 펼친 채, 답한 뒤, 크게 보기). 콘솔 오류 없음`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -1021,15 +1076,15 @@ for (const width of [320, 400, 768, 1280]) {
 
     // 긴 메모를 보낸 뒤
     const q = question(page, "ask-slot");
-    await q.getByRole("radio", { name: /다른 방식/ }).check();
+    await q.getByRole("radio", { name: "다른 의견" }).check();
     await q.getByRole("textbox").fill(`${"평일에는 30분 간격, 주말에는 1시간 간격으로 해 주세요. ".repeat(6)}https://a-very-long-address.example.com/with/a/long/path/that/does/not/wrap/easily`);
     await q.getByRole("button", { name: "보내기" }).click();
     await expect(q.locator(".sent")).toBeVisible();
     await expectNoSideScroll(page);
     await q.getByRole("button", { name: "다시 고르기" }).click();
-    await q.getByRole("button", { name: "메모로 답하기" }).click();
+    await q.getByRole("radio", { name: "다른 의견" }).check();
     await q.getByRole("button", { name: "보내기" }).click();
-    await expect(q.getByRole("alert")).toHaveText("선택지를 하나 고르거나 메모를 적어 주세요.");
+    await expect(q.getByRole("alert")).toHaveText("내용을 적어 주세요.");
     await expectNoSideScroll(page);
 
     // 크게 보기

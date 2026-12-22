@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ANSWER_LIMITS } from "../../model";
-import { draftProblem, MEMO_ONLY, type AnswerView } from "../answers";
+import { draftProblem, MEMO_ONLY, OTHER, ownOptions, type AnswerView } from "../answers";
 import type { AnswerDraft, ItemView, MediaView } from "../data";
 import { Shot } from "./Shot";
 
@@ -21,14 +21,16 @@ interface QuestionProps {
 }
 
 const PROBLEMS = {
-  empty: "선택지를 하나 고르거나 메모를 적어 주세요.",
-  long: `메모는 ${ANSWER_LIMITS.memo}자까지 적을 수 있습니다.`,
+  empty: "내용을 적어 주세요.",
+  long: `${ANSWER_LIMITS.memo}자까지 적을 수 있습니다.`,
   failed: "보내지 못했습니다. 잠시 후 다시 보내 주세요. 적으신 내용은 그대로 있습니다.",
 } as const;
 
 /**
- * 질문 하나. 처음에는 질문과 선택지만 보인다. 선택지를 고르거나 「메모로 답하기」를 누르면 그 아래에 메모 칸과 「보내기」가 열린다
- * (고르거나 적거나 둘 가운데 하나면 된다). 한 번 열린 칸은 다른 질문을 손대도 접지 않는다: 접으면 누르던 자리가 밀린다.
+ * 질문 하나. 처음에는 질문과 선택지(한 줄에 하나)만 보인다. 고르면 그 아래에 글 칸과 「보내기」가 열린다.
+ * 맨 끝의 「다른 의견」은 화면이 붙인다. 이것을 고르면 글을 꼭 적어야 하고, 나머지는 메모를 안 써도 된다.
+ * 선택지가 없는 질문은 처음부터 글 칸이 열려 있다.
+ * 한 번 열린 칸은 다른 질문을 손대도 접지 않는다: 접으면 누르던 자리가 밀린다.
  * 추천하는 선택지는 표시만 하고 미리 골라 두지 않는다.
  * 보낸 뒤에는 그 자리에서 무엇을 보냈는지 보여 주고, 「다시 고르기」는 새 답을 하나 더 만든다(답은 고칠 수 없다).
  */
@@ -38,9 +40,7 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
   const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
   const [sending, setSending] = useState(false);
   const [again, setAgain] = useState(false);
-  const [opened, setOpened] = useState(false);
   const memoBox = useRef<HTMLTextAreaElement>(null);
-  const toMemo = useRef(false);
   // 버튼을 잇달아 눌러도 답이 두 번 가지 않게 한다. 상태(sending)는 다음 그리기에야 바뀌므로 따로 든다.
   const busy = useRef(false);
   const sent = useRef<HTMLDivElement>(null);
@@ -54,14 +54,6 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
     }
   }, [current, again]);
 
-  useEffect(() => {
-    // 「메모로 답하기」를 눌러 열었으면 바로 적을 수 있게 한다.
-    if (opened && toMemo.current) {
-      toMemo.current = false;
-      memoBox.current?.focus();
-    }
-  }, [opened]);
-
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy.current) return;
@@ -69,6 +61,7 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
     const found = draftProblem(choice, memo);
     if (found) {
       setProblem(found);
+      memoBox.current?.focus();
       return;
     }
     busy.current = true;
@@ -78,7 +71,6 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
       await onSend({ itemId: q.id, choice, memo });
       justSent.current = true;
       setAgain(false);
-      setOpened(false);
       setChoice("");
       setMemo("");
     } catch {
@@ -92,7 +84,10 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
 
   const showForm = canAnswer && (!current || again);
   const mine = current?.byEmail === myEmail;
-  const writing = opened || q.options.length === 0;
+  const own = ownOptions(q.options);
+  const options = own.length > 0 ? [...own, { label: OTHER, desc: "", recommended: false }] : [];
+  const writing = choice !== "" || options.length === 0;
+  const mustWrite = choice === OTHER || options.length === 0;
 
   return (
     <div className="q" data-item={q.id}>
@@ -102,9 +97,9 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
             <fieldset>
               <legend className="sr">{q.title}</legend>
               {q.why && <p className="why">{q.why}</p>}
-              {q.options.length > 0 && (
+              {options.length > 0 && (
                 <div className="opts">
-                  {q.options.map((o) => (
+                  {options.map((o) => (
                     <label className="opt" key={o.label}>
                       <input
                         type="radio"
@@ -113,7 +108,6 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
                         checked={choice === o.label}
                         onChange={() => {
                           setChoice(o.label);
-                          setOpened(true);
                           onActive();
                           setProblem(null);
                         }}
@@ -129,54 +123,51 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
                 </div>
               )}
             </fieldset>
+            {writing && (
+              <label className="memo">
+                <span>
+                  {mustWrite ? (
+                    "직접 적어 주세요"
+                  ) : (
+                    <>
+                      메모 <em>(안 쓰셔도 됩니다)</em>
+                    </>
+                  )}
+                </span>
+                <textarea
+                  ref={memoBox}
+                  onFocus={onActive}
+                  rows={2}
+                  maxLength={ANSWER_LIMITS.memo}
+                  placeholder={q.memoHint}
+                  required={mustWrite}
+                  aria-invalid={problem === "empty" || undefined}
+                  value={memo}
+                  onChange={(e) => {
+                    setMemo(e.target.value);
+                    setProblem(null);
+                  }}
+                />
+              </label>
+            )}
             {q.due && <p className="due tnum">{q.due}까지 답을 주시면 일정은 그대로입니다.</p>}
-            {writing ? (
-              <>
-                <label className="memo">
-                  <span>
-                    메모 <em>(안 쓰셔도 됩니다)</em>
-                  </span>
-                  <textarea
-                    ref={memoBox}
-                    onFocus={onActive}
-                    rows={2}
-                    maxLength={ANSWER_LIMITS.memo}
-                    placeholder={q.memoHint}
-                    value={memo}
-                    onChange={(e) => {
-                      setMemo(e.target.value);
-                      setProblem(null);
-                    }}
-                  />
-                </label>
-                <div className="act">
-                  <button className={active ? "btn" : "btn2"} type="submit" disabled={sending}>
-                    보내기
-                  </button>
-                  <span className="err" role="alert">
-                    {problem && PROBLEMS[problem]}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="tbtn bymemo"
-                onClick={() => {
-                  toMemo.current = true;
-                  setOpened(true);
-                }}
-              >
-                메모로 답하기
-              </button>
+            {writing && (
+              <div className="act">
+                <button className={active ? "btn" : "btn2"} type="submit" disabled={sending}>
+                  보내기
+                </button>
+                <span className="err" role="alert">
+                  {problem && PROBLEMS[problem]}
+                </span>
+              </div>
             )}
           </form>
         ) : (
           <>
             {!current && q.why && <p className="why">{q.why}</p>}
-            {!current && q.options.length > 0 && (
+            {!current && options.length > 0 && (
               <ul className="opts ro">
-                {q.options.map((o) => (
+                {options.map((o) => (
                   <li className="opt" key={o.label}>
                     <span className="ot">
                       <b>{o.label}</b>
@@ -193,7 +184,7 @@ export function Question({ q, media, current, active, onActive, canAnswer, myEma
                 <p className="sent-h">{mine ? "보냈습니다" : `${current.byName} 님이 보냈습니다`}</p>
                 <p className="sent-b">
                   <b>{current.choice || MEMO_ONLY}</b>
-                  {current.memo && <span>메모: {current.memo}</span>}
+                  {current.memo && <span>{current.choice === OTHER ? current.memo : `메모: ${current.memo}`}</span>}
                 </p>
                 {canAnswer && (
                   <>

@@ -181,7 +181,6 @@ export const PROJECTS: SeedProject[] = [
         options: [
           { label: "30분 간격", desc: "손님이 고르기 쉽고, 한 시간대에 주문이 몰리는 것을 나눌 수 있습니다.", recommended: true },
           { label: "1시간 간격", desc: "칸이 적어 화면이 단순합니다. 대신 같은 시간에 주문이 몰릴 수 있습니다.", recommended: false },
-          { label: "다른 방식", desc: "원하시는 방식을 아래 메모에 적어 주세요.", recommended: false },
         ],
         due: "11월 24일(화)",
       },

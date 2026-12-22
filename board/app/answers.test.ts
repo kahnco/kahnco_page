@@ -3,6 +3,8 @@ import {
   answerLine,
   currentAnswers,
   draftProblem,
+  OTHER,
+  ownOptions,
   freshAt,
   needsRecount,
   openQuestions,
@@ -125,6 +127,7 @@ describe("정한 것 기록", () => {
     expect(answerLine({ choice: "30분 간격", memo: "" })).toBe("30분 간격");
     expect(answerLine({ choice: "30분 간격", memo: "주말에는 1시간" })).toBe("30분 간격 · 메모: 주말에는 1시간");
     expect(answerLine({ choice: "", memo: "버튼이 작다" })).toBe("메모: 버튼이 작다");
+    expect(answerLine({ choice: OTHER, memo: "15분 간격" })).toBe("다른 의견: 15분 간격");
   });
 });
 
@@ -132,6 +135,18 @@ describe("보내기 전에 보는 것", () => {
   it("선택지도 메모도 없으면(빈칸만 있어도) 보내지 않는다", () => {
     expect(draftProblem("", "")).toBe("empty");
     expect(draftProblem("", "   \n ")).toBe("empty");
+  });
+
+  it("「다른 의견」은 글이 있어야 보낸다", () => {
+    expect(draftProblem(OTHER, "")).toBe("empty");
+    expect(draftProblem(OTHER, "  \n ")).toBe("empty");
+    expect(draftProblem(OTHER, "15분 간격")).toBeNull();
+  });
+
+  it("판에 적힌 「기타」 같은 선택지는 빼고, 이름만 비슷한 것은 남긴다", () => {
+    const left = (...labels: string[]) => ownOptions(labels.map((label) => ({ label }))).map((o) => o.label);
+    expect(left("A4 프린터", "기타", "기타(직접 입력)", "기타 · 메모", "다른 의견", "직접 입력")).toEqual(["A4 프린터"]);
+    expect(left("기타 연주", "기타리스트", "다른 의견 받기")).toEqual(["기타 연주", "기타리스트", "다른 의견 받기"]);
   });
 
   it("선택지만, 메모만, 둘 다 — 어느 것이든 된다", () => {
