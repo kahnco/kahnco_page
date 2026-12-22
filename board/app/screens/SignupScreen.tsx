@@ -23,6 +23,7 @@ import { VerifyNoticeScreen } from "./VerifyNoticeScreen";
  * 가입에 성공하면 App 이 로그인 상태(인증 전)를 보고 안내 화면으로 바꾼다.
  * 이미 가입된 이메일이면 서버가 가입을 거절하는데, 화면은 그 사실을 따로 말하지 않고
  * 같은 안내를 보여 주며, 그 이메일로 비밀번호 재설정 메일을 보낸다(계정의 주인만 받는다).
+ * 안내는 언제나 두 가지 메일을 다 말하므로, 어느 쪽이 가든 화면의 말과 받은 메일이 맞는다.
  *
  * 메일에는 돌아올 주소(이 현황판의 /login)를 실어 보낸다. 서버가 그 주소를 거절하면 주소 없이 다시 보낸다(sendMail.ts).
  */
@@ -73,6 +74,7 @@ export function SignupScreen() {
     return (
       <VerifyNoticeScreen
         email={existing}
+        after="signup"
         onResend={async () => {
           try {
             await sendWithContinue((settings) => sendPasswordResetEmail(auth, existing, settings));
