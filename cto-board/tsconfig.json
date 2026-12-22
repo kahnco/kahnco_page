@@ -8,9 +8,11 @@
     "isolatedModules": true,
     "noEmit": true,
     "strict": true,
+    "jsx": "react-jsx",
+    "noUnusedLocals": true,
     "allowJs": false,
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["app", "scripts", "tests", "e2e", "playwright.config.ts", "vite.config.ts", "vitest.config.ts", "vitest.board.config.ts"]
+  "include": ["app", "scripts", "tests", "e2e", "playwright.config.ts", "vite.config.ts", "vitest.config.ts", "vitest.board.config.ts", "vitest.unit.config.ts"]
 }

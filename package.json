@@ -39,6 +39,7 @@
     "cto:merge-rules": "node cto-board/scripts/merge-rules.ts",
     "test:cto:rules": "node cto-board/scripts/merge-rules.ts --check && node cto-board/scripts/emulators.ts exec firestore,storage \"vitest run --config cto-board/vitest.config.ts\"",
     "test:cto:board-rules": "node cto-board/scripts/merge-rules.ts --check && node board/scripts/emulators.ts exec firestore,storage \"vitest run --config cto-board/vitest.board.config.ts\"",
+    "test:cto:unit": "vitest run --config cto-board/vitest.unit.config.ts",
     "typecheck:cto": "tsc -p cto-board/tsconfig.json",
     "test:cto:e2e": "node cto-board/scripts/emulators.ts exec auth,firestore,storage \"playwright test --config cto-board/playwright.config.ts\"",
     "dev:cto": "vite --config cto-board/vite.config.ts --mode emulator",

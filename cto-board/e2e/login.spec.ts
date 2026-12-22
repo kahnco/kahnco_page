@@ -21,7 +21,7 @@ test.beforeEach(async () => {
 
 const msg = (page: Page) => page.locator("#gate-msg");
 const note = (page: Page) => page.locator("#gate-note");
-const board = (page: Page) => page.locator("#plist .pitem").first();
+const board = (page: Page) => page.locator("#projects button").first();
 
 /** 이 화면이 Firestore · Storage 에 무엇을 물었는지 모은다. */
 function dataRequests(page: Page): string[] {
@@ -65,7 +65,7 @@ test("명단에 없는 계정 → 「볼 수 없는 계정」, 판 자료는 묻
   await page.goto("/");
   await signIn(page, OTHER);
   await expect(msg(page)).toHaveText("볼 수 없는 계정입니다.");
-  await expect(page.locator(".board")).toBeHidden();
+  await expect(page.locator("#board")).toBeHidden();
   await expect(page.getByLabel("이메일")).toBeHidden();
   expect(asked.some((a) => a.includes("cto_readers"))).toBe(true);
   expect(asked.filter((a) => BOARD_DATA.test(a))).toEqual([]);
@@ -80,7 +80,7 @@ test("명단에 있어도 인증 전이면 → 인증 안내와 다시 받기 �
   await page.goto("/");
   await signIn(page, LATER);
   await expect(msg(page)).toContainText("이메일 인증을 마쳐 주세요.");
-  await expect(page.locator(".board")).toBeHidden();
+  await expect(page.locator("#board")).toBeHidden();
   expect(asked).toEqual([]);
   expect(await mailCount(target, LATER, "VERIFY_EMAIL")).toBe(0);
 

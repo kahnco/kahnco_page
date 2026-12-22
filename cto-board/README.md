@@ -29,15 +29,16 @@ claude.ai 아티팩트로 쓰던 CTO 보고판을 Firebase 로 옮긴 것입니�
 | `firestore.rules` · `storage.rules` | **만든 파일**(고치지 말 것). 이 프로젝트에 올릴 규칙 전체 |
 | `firebase.json` · `.firebaserc` | 호스팅 대상 `cto` → 사이트 `kahnco-cto`, 응답 머리(CSP 등), 규칙, 에뮬레이터 포트(4951 · 4952 · 8951 · 9951 · 9952 — 고객 현황판과 안 겹침) |
 | `storage.cors.json` | 저장소 CORS. **고객 현황판 주소 둘 + CTO 주소 둘**(설정은 덮어쓰기라 넷을 함께 적음) |
-| `app/index.html` | 원본 보고판의 머리 · 스타일 · 뼈대를 글자 그대로 + 로그인 문 · 로그아웃 단추 · 「옛 보고판에 있음」 줄 스타일 |
-| `app/board.js` | 원본 보고판 스크립트를 글자 그대로 옮긴 것. 바꾼 줄에는 `[cto-board]` 표시 |
-| `app/data.ts` | 원본이 쓰던 `window.claude.use("db")` 와 같은 모양의 껍데기(→ Firestore `cto_*`), 파일 주소(`cto/<경로>` 의 내려받기 주소) |
-| `app/main.ts` · `app/firebase.ts` | 이메일 · 비밀번호 로그인(재설정 메일 · 인증 메일 다시 받기) → 인증 확인 → 명단 확인 → 원본 화면 시작. 오류 문구와 메일 보내기는 고객 현황판 것(`board/app/authErrors.ts` · `sendMail.ts`)을 함께 씀 |
+| `app/index.html` · `app/cto.css` | 로그인 문의 뼈대, 보고판에만 있는 모양. 토큰 · 카드 · 질문 · 줄의 모양은 고객 현황판의 `board/app/styles.css` 를 그대로 불러 씀(거기를 고치면 여기도 바뀜) |
+| `app/items.ts` | 자료 가다듬기: 빠진 칸 채우기, 파일 경로, 어느 카드에 놓이나, 탭 순서, 긴 글 자르기(단위 시험 `items.test.ts`) |
+| `app/data.ts` | `cto_*` 지켜보기, 답 쓰기(네 칸), 파일 주소(`cto/<경로>`) |
+| `app/board/` | 화면(React). `Board` 카드 셋과 탭 · `Question` · `AnswerBox` 답 보내기 · `Row` · `Detail` · `Media` · `Viewer` · `Embed`. `Header` 와 `More` 는 고객 현황판 것을 함께 씀 |
+| `app/main.ts` · `app/firebase.ts` | 이메일 · 비밀번호 로그인(재설정 메일 · 인증 메일 다시 받기) → 인증 확인 → 명단 확인 → 보고판 시작. 오류 문구와 메일 보내기는 고객 현황판 것(`board/app/authErrors.ts` · `sendMail.ts`)을 함께 씀 |
 | `tools/ctoboard.py` | CTO 쓰기 도구(아래) |
 | `tools/import_export.py` | 옛 보고판 내보내기(`board-export-1222`) → `cto_*` · `cto/` |
 | `tests/` | 규칙 시험 · 합치기 시험 · 고객 현황판 시험을 합친 규칙으로 돌리는 끼움 파일 |
-| `e2e/login.spec.ts` · `e2e/csp.spec.ts` | 화면 시험(`yarn test:cto:e2e`): 로그인 문 / 빌드한 묶음을 올라갈 응답 머리 아래에서(`scripts/serve-smoke.ts` 가 `dist-smoke` 로 빌드해 내어 줌) |
-| `e2e/screens.ts` · `e2e/check.ts` | 맥 크롬으로 원본과 나란히 찍기 · 동작 확인(에뮬레이터) |
+| `e2e/login.spec.ts` · `e2e/board.spec.ts` · `e2e/csp.spec.ts` | 화면 시험(`yarn test:cto:e2e`): 로그인 문 / 보고판(순서 · 접힘 · 답 · 그림) / 빌드한 묶음을 올라갈 응답 머리 아래에서(`scripts/serve-smoke.ts` 가 `dist-smoke` 로 빌드해 내어 줌) |
+| `e2e/sample.ts` · `e2e/seed.ts` | 지어낸 예시 자료와 그것을 에뮬레이터에 넣는 스크립트 |
 
 ## 규칙 합치기 — 이 프로젝트의 규칙은 이제 여기서 올립니다
 
@@ -55,12 +56,8 @@ Firestore · Storage 규칙은 프로젝트에 **하나씩**뿐이라, 고객 �
 ```bash
 yarn cto:emulators                         # 터미널 1 — Auth 9952 · Firestore 8951 · Storage 9951
 # 터미널 2
-python3 -I cto-board/tools/ctoboard.py --emulator set cto_readers/reader@cto.example - <<< '{}'   # 지어낸 허락 계정
-python3 -I cto-board/tools/import_export.py docs  --emulator
-python3 -I cto-board/tools/import_export.py plan  --out /tmp/cto-plan.json
-python3 -I cto-board/tools/import_export.py media --emulator --plan /tmp/cto-plan.json
+node cto-board/e2e/seed.ts                 # 에뮬레이터를 비우고 예시 자료 · 계정을 넣는다(계정은 끝에 찍힌다)
 yarn dev:cto                               # http://127.0.0.1:5951
-node cto-board/e2e/check.ts /tmp           # 거절 화면 · 저장소 그림 · 답 저장 확인. 계정도 만든다: reader@cto.example / reader-password-2026
 ```
 
 ## 시험
@@ -69,7 +66,8 @@ node cto-board/e2e/check.ts /tmp           # 거절 화면 · 저장소 그림 �
 | --- | --- | --- |
 | `yarn test:cto:rules` | CTO 규칙 15개 + 합치기 5개 (CTO 에뮬레이터) | 20 통과 |
 | `yarn test:cto:board-rules` | 고객 현황판 규칙 시험 **전부를 합친 규칙으로** + 바꿔 읽기 확인 1개 (고객 현황판 에뮬레이터) | 122 통과 (121 + 1) |
-| `yarn test:cto:e2e` | 로그인 문 6개(명단 + 인증 · 명단 아님 · 인증 전 2 · 재설정 · 틀린 비밀번호) + CSP 1개. 그림용 1개는 `CTO_SHOTS_DIR` 를 줄 때만 | 7 통과 |
+| `yarn test:cto:unit` | 자료 가다듬기 단위 시험 | 12 통과 |
+| `yarn test:cto:e2e` | 로그인 문 6 + 보고판 11 + CSP 1. 그림용 2개는 `CTO_SHOTS_DIR` 를 줄 때만 | 18 통과 |
 | `yarn typecheck:cto` | 형 검사 | 통과 |
 | `yarn test:rules` | 고객 현황판 규칙 시험(원래 그대로) | 121 통과 |
 | `python3 -I -m unittest discover -s cto-board/tools` | 쓰기 도구 단위 시험 | 8 통과 |
@@ -108,18 +106,19 @@ python3 -I $T status --running "덕아웃 담당: 시험 중" "밤지기 담당:
   이름만 같은 다른 폴더의 파일(예: 다른 보고서의 `after.png`)은 쓰지 않습니다. 「자료 펼쳐 보기」 HTML 안의 상대 경로 그림과, 자료 링크의 상대 경로(`dg38/report.html` 등 — `media-paths.txt` 에 없음)도 같은 규칙으로 찾습니다.
 - `media` — 찾은 파일을 `cto/<경로>` 로 올립니다.
 - 12-22 결과: 목록 368개 중 **찾음 249 · 못 찾음 119**, 링크 파일 4개 중 2개 찾음, 자료 HTML 안 그림 16개 추가 → **올릴 파일 267개 · 160,329,603바이트(약 153MiB)**.
-- 못 찾은 파일은 화면에서 그 자리에 「옛 보고판에 있음 · <경로>」 한 줄로 보입니다(깨진 그림 대신). 에뮬레이터 화면에서 이 줄 73종이 전부 「못 찾음」 목록에 든 것(1개는 링크 파일 — 지금은 찾아서 올림)이고, 찾은 파일이 잘못 이 줄로 나온 것은 0개였습니다.
+- 못 찾은 파일은 화면에서 「저장소에 없는 파일 N개 보기」 한 줄로 보입니다(깨진 그림 대신). 아래 수는 옛 화면에서 센 것입니다. 에뮬레이터 화면에서 이 줄 73종이 전부 「못 찾음」 목록에 든 것(1개는 링크 파일 — 지금은 찾아서 올림)이고, 찾은 파일이 잘못 이 줄로 나온 것은 0개였습니다.
 
-## 화면 — 원본에서 바뀐 곳
+## 화면 (12-22 부터 고객 현황판 「F」 모양)
 
-모양 · 글 · 동작은 원본 그대로입니다. 바뀐 곳(전부 `[cto-board]` 표시):
-1. 자료를 읽고 쓰는 자리: `window.claude.use("db")` → `api.db()`(같은 모양의 Firestore 껍데기). 실패 안내 글에서 「claude.ai 에 로그인한 상태로」를 뺐습니다.
-2. 파일 주소: 그림 · 영상 · 포스터 · 대표 그림 · 크게 보기 · 자료 HTML(과 그 안의 그림) · 상대 경로 링크를 `cto/<경로>` 의 내려받기 주소로 바꿔 넣습니다(한 번 받은 주소는 기억).
-3. 저장소에 없는 파일: 그 자리를 「옛 보고판에 있음 · <경로>」 한 줄로.
-4. 머리에 「로그아웃」 작은 단추, 로그인 문(이메일 · 비밀번호, 재설정 메일, 인증 안내, 「볼 수 없는 계정입니다」 + 「다른 계정으로 로그인」).
-5. `claude:viewport-fit-sides` 메타 한 줄 삭제(claude.ai 전용).
+연회색 바탕에 흰 카드를 한 줄로(본문 폭 760) 쌓습니다. 열 때마다 「전체」가 먼저입니다.
+1. **사장님께서 정해 주실 것** — 끝나지 않았고 답이 없는 질문(선택지가 있거나 `status` 가 `waiting` · `ask`). `rank` 순서, 첫 항목만 펼침. 0개면 한 줄로 접힙니다.
+   고르면 메모 칸과 「보내기」가 열립니다. 「다른 의견」은 화면이 붙이는 것으로, `choice` 는 빈 글자이고 `note` 에 글이 갑니다. 보내기 전 내용은 그 브라우저에 남습니다.
+2. **진행 중** — 나머지 가운데 끝나지 않은 것. 답하셨고 CTO 가 처리하는 질문도 여기 있고, 펼치면 다시 고를 수 있습니다. 답할 것 없는 일이 사흘 넘게 그대로면 「3일 넘게 그대로」.
+3. **끝난 일** — `done` 과 옛 보고(`cto_entries`). 최근 5개, 나머지는 「N개 더 보기」.
 
-원본에 있던 버릇도 그대로 옮겼습니다: 이미 답한 질문의 선택을 바꾸면 그 프로젝트에 「답 대기」가 없을 때 저장 막대가 다음에 다시 그릴 때(프로젝트를 다시 누를 때)까지 숨어 있습니다.
+- 탭은 답 기다림이 있는 프로젝트가 앞입니다. 이름을 모르는 프로젝트(`kahnco` · `CTO` · 새 기획 …)는 「공통」에 모입니다(`app/items.ts` 의 `NAMES` · `ALIAS`).
+- **파일 경로**: `images: ["dg99/a.png"]` 와 `["cto/dg99/a.png"]` 를 같은 파일로 읽습니다. 한글 · 빈칸이 든 이름, `{src, label}` 모양도 됩니다. 앞의 것만 되던 때에 `cto/` 를 붙여 적은 그림이 안 떴습니다.
+- 저장소에 없는 파일은 「저장소에 없는 파일 N개 보기」 한 줄로 모읍니다.
 
 ## 올리는 순서 (사장님께 여쭌 뒤 — 이번 회차에서는 하나도 하지 않음)
 

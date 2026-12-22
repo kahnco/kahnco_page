@@ -1,41 +1,8 @@
-// 원본 보고판이 쓰던 claude.ai 저장소(window.claude.use("db"))와 같은 모양의 작은 껍데기.
-//   db.collection("items").onSnapshot(next, fail)    → Firestore cto_items
-//   db.doc("meta/status").onSnapshot(next, fail)      → cto_meta/status
-//   db.doc("answers/<id>").set({...})                 → cto_answers/<id>
-// 원본 화면 코드(board.js)는 이 모양만 알면 된다. 이름 앞에 cto_ 를 붙이는 일은 여기서만 한다.
+// 판 자료를 읽고 답을 쓰는 자리. 컬렉션 이름(cto_*)과 파일 자리(cto/)는 여기에만 적는다.
 import { collection, doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
-import { getDownloadURL, ref } from "firebase/storage";
+import { getBlob, getDownloadURL, ref } from "firebase/storage";
 import { db, storage } from "./firebase.ts";
-
-const PART = /^[\w-]{1,200}$/;
-function ctoPath(path: string): string[] {
-  const parts = path.split("/");
-  if (!parts.every((p) => PART.test(p))) throw new Error("bad path");
-  return ["cto_" + parts[0], ...parts.slice(1)];
-}
-
-type Next<T> = (v: T) => void;
-interface Snap { docs: { id: string; data: () => Record<string, unknown> }[] }
-interface DocSnap { exists: boolean; data: () => Record<string, unknown> | undefined }
-
-export const ctoDb = {
-  collection(name: string) {
-    const [c] = ctoPath(name);
-    return {
-      onSnapshot: (next: Next<Snap>, fail: Next<unknown>) =>
-        onSnapshot(collection(db, c), (s) => next({ docs: s.docs.map((d) => ({ id: d.id, data: () => d.data() })) }), fail),
-    };
-  },
-  doc(path: string) {
-    const [c, ...rest] = ctoPath(path);
-    const r = doc(db, c, ...rest);
-    return {
-      onSnapshot: (next: Next<DocSnap>, fail: Next<unknown>) =>
-        onSnapshot(r, (s) => next({ exists: s.exists(), data: () => s.data() }), fail),
-      set: (v: Record<string, unknown>) => setDoc(r, v),
-    };
-  },
-};
+import { toAnswer, toEntry, toItem, type Answer, type Entry, type Item } from "./items.ts";
 
 /** 들어갈 수 있는 계정인가: 허락 명단의 자기 자리 하나만 본다(남의 자리 · 판 자료는 읽지 않는다). */
 export async function isReader(email: string): Promise<boolean> {
@@ -46,23 +13,56 @@ export async function isReader(email: string): Promise<boolean> {
   }
 }
 
-export interface MediaResult { url?: string; missing?: boolean }
-const cache = new Map<string, Promise<MediaResult>>();
-const REL = /^[\w][\w\-./]*$/;
+export interface Status { lastCheck: string; running: string[] }
+interface Watch {
+  items: (v: Item[]) => void;
+  answers: (v: Record<string, Answer>) => void;
+  entries: (v: Entry[]) => void;
+  status: (v: Status) => void;
+  failed: () => void;
+}
+/** 판 자료를 지켜본다. 바뀌면 다시 부른다. 돌려주는 것을 부르면 멈춘다. */
+export function watchBoard(on: Watch): () => void {
+  const stops = [
+    onSnapshot(collection(db, "cto_items"), (s) => on.items(s.docs.map((d) => toItem(d.id, d.data()))), on.failed),
+    onSnapshot(collection(db, "cto_answers"), (s) => on.answers(Object.fromEntries(s.docs.map((d) => [d.id, toAnswer(d.data())]))), on.failed),
+    onSnapshot(collection(db, "cto_entries"), (s) => on.entries(s.docs.map((d) => toEntry(d.id, d.data()))), on.failed),
+    // 상태 한 줄은 없어도 판을 보는 데 지장이 없다.
+    onSnapshot(doc(db, "cto_meta", "status"), (s) => {
+      const d = s.data() ?? {};
+      const run = Array.isArray(d.running) ? d.running : d.running ? [d.running] : [];
+      on.status({ lastCheck: String(d.lastCheck ?? ""), running: run.map(String) });
+    }, () => {}),
+  ];
+  return () => stops.forEach((stop) => stop());
+}
 
-/** 원본의 상대 경로(예: dg31/kr.mp4)를 저장소 cto/<경로> 의 내려받기 주소로. 없는 파일은 missing. */
-export function mediaUrl(path: string): Promise<MediaResult> {
-  if (!REL.test(path) || path.split("/").includes("..")) return Promise.resolve({ missing: true });
-  let p = cache.get(path);
-  if (!p) {
-    p = getDownloadURL(ref(storage, "cto/" + path)).then(
-      (url) => ({ url }),
-      (e: { code?: string }) => {
+/** 답을 보낸다. 필드 넷은 규칙이 정한 모양 그대로다. */
+export function sendAnswer(id: string, choice: string, note: string): Promise<void> {
+  return setDoc(doc(db, "cto_answers", id), { choice, note, savedAt: new Date().toISOString(), seenByCto: false });
+}
+
+export type FileResult = { url: string } | "missing" | "failed";
+const cache = new Map<string, Promise<FileResult>>();
+/** 저장소 cto/<경로> 의 주소. 받은 주소는 기억하고, 못 받은 것은 다음에 다시 묻는다. */
+export function fileUrl(path: string): Promise<FileResult> {
+  if (path.startsWith("https://")) return Promise.resolve({ url: path });
+  const known = cache.get(path);
+  if (known) return known;
+  const file = ref(storage, `cto/${path}`);
+  const asked = getDownloadURL(file)
+    .catch(async (e: { code?: string }) => {
+      // 내려받기 표(token) 없이 올라간 파일은 주소가 없다. 로그인한 자격으로 직접 받는다.
+      if (e?.code !== "storage/no-download-url") throw e;
+      return URL.createObjectURL(await getBlob(file));
+    })
+    .then(
+      (url): FileResult => ({ url }),
+      (e: { code?: string }): FileResult => {
         cache.delete(path);
-        return e?.code === "storage/object-not-found" ? { missing: true } : {};
+        return e?.code === "storage/object-not-found" ? "missing" : "failed";
       },
     );
-    cache.set(path, p);
-  }
-  return p;
+  cache.set(path, asked);
+  return asked;
 }

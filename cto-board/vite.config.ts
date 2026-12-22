@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
 // CTO 보고판 전용 빌드. 소스 cto-board/app → 결과 cto-board/dist. 사이트 · 고객 현황판 빌드와 따로 돈다.
@@ -30,6 +31,7 @@ export default defineConfig(({ mode, command }) => {
     envDir: ctoDir,
     envPrefix: "VITE_CTO_",
     base: "/",
+    plugins: [react()],
     css: { postcss: { plugins: [] } },
     define: { __CTO_EMULATOR__: JSON.stringify(emu) },
     server: { host: "127.0.0.1", port: 5951, strictPort: true },
