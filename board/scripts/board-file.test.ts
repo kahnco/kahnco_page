@@ -59,6 +59,30 @@ describe("판 파일(board.json) 확인", () => {
     expect(withIt.ok && [withIt.board.nextUpdate, withIt.board.deliveryDue]).toEqual(["11월 24일(화)", "12월 11일(금)"]);
   });
 
+  it("준비해 주실 것 · 자주 묻는 질문은 없어도 되고, 있으면 적힌 순서 그대로 실린다", () => {
+    const without = validateBoardFile({ ...base(), guide: [], faq: [] });
+    expect(without.ok && [without.board.guide, without.board.faq]).toEqual([undefined, undefined]);
+    const guide = [{ title: "나", body: "둘" }, { title: "가", body: "하나", list: { title: "자료", items: ["로고", "사진"] } }];
+    const faq = [{ q: "나?", a: "둘" }, { q: "가?", a: "하나" }];
+    const withIt = validateBoardFile({ ...base(), guide, faq });
+    expect(withIt.ok && [withIt.board.guide, withIt.board.faq]).toEqual([guide, faq]);
+  });
+
+  it.each([
+    ["guide 가 목록이 아님", { guide: "글" }, /^guide: \[ \] 로 감싼 목록/],
+    ["guide 줄이 글자", { guide: ["글"] }, /guide\[0\]: \{ \} 로/],
+    ["guide 설명 없음", { guide: [{ title: "가" }] }, /guide\[0\]\.body: 값이 없습니다/],
+    ["guide 모르는 이름", { guide: [{ title: "가", body: "나", when: "1주차" }] }, /guide\[0\]\.when: 알 수 없는 이름/],
+    ["guide 작은 목록이 빔", { guide: [{ title: "가", body: "나", list: { title: "다", items: [] } }] }, /guide\[0\]\.list\.items: /],
+    ["guide 작은 목록의 빈 줄", { guide: [{ title: "가", body: "나", list: { title: "다", items: ["라", " "] } }] }, /guide\[0\]\.list\.items\.1: 비어/],
+    ["faq 답이 빔", { faq: [{ q: "가?", a: " " }] }, /faq\[0\]\.a: 비어 있습니다/],
+    ["faq 가 너무 많음", { faq: Array.from({ length: 41 }, () => ({ q: "가?", a: "나" })) }, /^faq: .*40개까지/],
+  ])("준비 · 질문이 틀리면 알려 준다: %s", (_, extra, message) => {
+    const errors = errorsOf({ ...base(), ...extra });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(message);
+  });
+
   it("JSON 문법이 틀리면 한국어로 알려 준다", () => {
     const r = parseBoardFile('{ "headline": "쉼표가 남음", }');
     expect(r.ok).toBe(false);

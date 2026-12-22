@@ -784,6 +784,75 @@ test("(구) 정할 것이 없는 판: 남색 줄도 「정해 주실 것」도 �
   await expect(page.locator(".rows h2")).toHaveText(["끝난 일"]);
 });
 
+test("(두) 배정된 고객은 「준비해 주실 것」을 순서대로 보고, 「자주 묻는 질문」은 눌러서(키보드로도) 답을 펼친다", async ({ page }) => {
+  const net = watch(page);
+  await openBoard(page, PEOPLE.dohyun);
+
+  // 자리: 정해 주실 것 다음, 만드는 중 앞.
+  await expect(page.locator("main h2")).toHaveText([
+    "이번에 만든 화면",
+    "정해 주실 것",
+    "준비해 주실 것",
+    "자주 묻는 질문",
+    "만드는 중",
+    "끝난 일",
+    "남은 일",
+    "일정",
+    "정한 것 기록",
+  ]);
+  const steps = page.locator("#guide > ol > li");
+  await expect(steps.locator("h3")).toHaveText(["1가게 사진", "2스토어 계정", "3가게 태블릿"]);
+  await expect(steps.nth(1).locator("h4")).toHaveText("신청에 필요한 것");
+  await expect(steps.nth(1).locator("ul li")).toHaveText(["사업자등록증", "해외 결제가 되는 카드"]);
+
+  const entries = page.locator("#faq details");
+  await expect(entries).toHaveCount(3);
+  await expect(page.locator("#faq details[open]")).toHaveCount(0);
+  const answer = page.getByText("앱의 주인이 가게가 되기 때문입니다.");
+  await expect(answer).toBeHidden();
+  await entries.nth(0).locator("summary").click();
+  await expect(answer).toBeVisible();
+  await entries.nth(1).locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("가게용 화면에서 직접 바꾸실 수 있습니다.")).toBeVisible();
+  // 다른 질문을 열어도 앞의 답은 그대로 있고, 다시 누르면 접힌다.
+  await expect(answer).toBeVisible();
+  await entries.nth(0).locator("summary").click();
+  await expect(answer).toBeHidden();
+
+  await net.settle();
+  expect(net.errors).toEqual([]);
+});
+
+test("(루) 다른 고객사의 사람은 그 준비 목록 · 질문을 화면에서도 응답에서도 받지 못한다. 넣지 않은 프로젝트에는 두 칸이 없다", async ({ page }) => {
+  const net = watch(page);
+  const markers = ["가게 태블릿", "신청에 필요한 것", "스토어 계정은 왜", "앱의 주인이 가게가"];
+  await signIn(page, PEOPLE.maru);
+  await expect(page).toHaveURL(`/p/${PROJECT_B1}`);
+  await expect(page.getByRole("heading", { name: "만드는 중" })).toBeVisible();
+  await expect(page.locator("#guide, #faq")).toHaveCount(0);
+
+  await page.goto(`/p/${PROJECT_A1}`);
+  await expect(h1(page)).toHaveText("프로젝트를 찾을 수 없습니다");
+  await expect(page.locator("#guide, #faq")).toHaveCount(0);
+  await net.expectNowhere(markers);
+
+  // 화면을 거치지 않고 직접 물어도 거절된다. 같은 요청을 배정된 사람이 하면 온다.
+  expect(await readStatus(await tokenFor(PEOPLE.maru.email, PEOPLE.maru.password), A1)).toBe(403);
+  expect(await readStatus(await tokenFor(PEOPLE.dohyun.email, PEOPLE.dohyun.password), A1)).toBe(200);
+});
+
+test("(무) 끝난 프로젝트에는 「준비해 주실 것」이 없고 「자주 묻는 질문」은 남는다", async ({ page }) => {
+  await patchDocument(target, `boardProjects/${PROJECT_A2}`, {
+    guide: [{ title: "가게 사진", body: "보내 주십시오." }],
+    faq: [{ q: "고칠 곳이 있으면 어디로 말하나요?", a: "메시지로 주십시오." }],
+  });
+  await signIn(page, PEOPLE.seojin, `/p/${PROJECT_A2}`);
+  await expect(h1(page)).toHaveText("끝난 프로젝트입니다");
+  await expect(page.locator("#faq details")).toHaveCount(1);
+  await expect(page.locator("#guide")).toHaveCount(0);
+});
+
 for (const width of [320, 390, 768, 1280]) {
   test(`(누) 폭 ${width}px: 현황판 전체가 가로로 넘치지 않는다(질문을 펼친 채, 답한 뒤, 크게 보기). 콘솔 오류 없음`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -791,6 +860,7 @@ for (const width of [320, 390, 768, 1280]) {
     await openBoard(page, PEOPLE.seojin);
     await expectNoSideScroll(page);
     for (const q of await page.locator("#ask details:not([open])").all()) await q.locator("summary").click();
+    for (const q of await page.locator("#faq summary").all()) await q.click();
     await page.getByRole("heading", { name: "정한 것 기록" }).scrollIntoViewIfNeeded();
     await page.waitForLoadState("networkidle");
     await expectNoSideScroll(page);

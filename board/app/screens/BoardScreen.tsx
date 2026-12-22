@@ -3,6 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { emailKey } from "../../model";
 import { currentAnswers, openQuestions, recordLines, unansweredCount, type AnswerView } from "../answers";
 import { AskBand } from "../board/AskBand";
+import { Faq } from "../board/Faq";
+import { Guide } from "../board/Guide";
 import { Past } from "../board/Past";
 import { Records } from "../board/Records";
 import { Reel } from "../board/Reel";
@@ -54,7 +56,7 @@ function firstViewThisSession(uid: string, projectId: string): boolean {
 
 /**
  * 현황판(시안 E). 한 문장과 주차 → 정할 것이 있으면 남색 한 줄 → 「이번에 만든 화면」
- * → 「정해 주실 것」 → 만드는 중 · 끝난 일 · 남은 일 → 일정 → 정한 것 기록.
+ * → 「정해 주실 것」 → 「준비해 주실 것」 · 「자주 묻는 질문」 → 만드는 중 · 끝난 일 · 남은 일 → 일정 → 정한 것 기록.
  * 관리자가 「고객 화면 보기」로 들어오면 같은 화면을 읽기만 한다(답 보내기 · 열람 기록 없음).
  */
 export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScreenProps) {
@@ -178,6 +180,8 @@ export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScree
           />
         )}
 
+        {!done && <Guide steps={board.guide} />}
+        <Faq entries={board.faq} />
         <Rows title="만드는 중" items={items.filter((it) => it.kind === "doing")} />
         <Rows title="끝난 일" items={items.filter((it) => it.kind === "done").reverse()}>
           <Past cells={pastCells(board)} onZoom={setZoomed} />
