@@ -45,16 +45,16 @@ test("(커) 인증 메일 · 재설정 메일의 링크에는 돌아올 주소(�
   await signUp(page, { email: fresh, password: NEW_PASSWORD });
   expect(await continueUrlOfNext(fresh, "VERIFY_EMAIL", 0)).toBe(LOGIN);
 
-  // 2) 「인증 메일 다시 보내기」.
-  await page.getByRole("button", { name: "인증 메일 다시 보내기" }).click();
-  await expect(page.getByRole("status")).toHaveText("인증 메일을 다시 보냈습니다.");
+  // 2) 「메일 다시 보내기」.
+  await page.getByRole("button", { name: "메일 다시 보내기" }).click();
+  await expect(page.getByRole("status")).toHaveText("메일을 다시 보냈습니다.");
   expect(await continueUrlOfNext(fresh, "VERIFY_EMAIL", 1)).toBe(LOGIN);
 
-  // 인증하지 않은 채 다시 로그인한 뒤의 「다시 보내기」(App 의 것)도 같다.
-  await page.reload();
+  // 인증하지 않은 채 다른 주소로 다시 들어왔을 때의 「인증 메일 다시 받기」도 같다.
+  await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("이메일 인증");
-  await page.getByRole("button", { name: "인증 메일 다시 보내기" }).click();
-  await expect(page.getByRole("status")).toHaveText("인증 메일을 다시 보냈습니다.");
+  await page.getByRole("button", { name: "인증 메일 다시 받기" }).click();
+  await expect(page.getByRole("status")).toHaveText("인증 메일을 보냈습니다.");
   expect(await continueUrlOfNext(fresh, "VERIFY_EMAIL", 2)).toBe(LOGIN);
 
   // 3) 비밀번호 찾기 → 재설정 메일, 「메일 다시 보내기」.
@@ -72,8 +72,8 @@ test("(커) 인증 메일 · 재설정 메일의 링크에는 돌아올 주소(�
   // 4) 이미 가입된 이메일로 회원가입 → 인증 메일 대신 재설정 메일. 그 「다시 보내기」도.
   await signUp(other, { email: known, password: NEW_PASSWORD });
   expect(await continueUrlOfNext(known, "PASSWORD_RESET", resets + 2)).toBe(LOGIN);
-  await other.getByRole("button", { name: "인증 메일 다시 보내기" }).click();
-  await expect(other.getByRole("status")).toHaveText("인증 메일을 다시 보냈습니다.");
+  await other.getByRole("button", { name: "메일 다시 보내기" }).click();
+  await expect(other.getByRole("status")).toHaveText("메일을 다시 보냈습니다.");
   expect(await continueUrlOfNext(known, "PASSWORD_RESET", resets + 3)).toBe(LOGIN);
 
   // 보낸 요청마다 돌아올 주소가 실렸고, 「코드를 앱에서 처리」 표시는 달지 않았다(기본 화면이 처리한다).
@@ -116,8 +116,8 @@ for (const reason of ["UNAUTHORIZED_DOMAIN", "INVALID_CONTINUE_URI"]) {
     expect(await continueUrlOfNext(fresh, "VERIFY_EMAIL", 0)).toBeNull();
 
     // 다시 보내기.
-    await page.getByRole("button", { name: "인증 메일 다시 보내기" }).click();
-    await expect(page.getByRole("status")).toHaveText("인증 메일을 다시 보냈습니다.");
+    await page.getByRole("button", { name: "메일 다시 보내기" }).click();
+    await expect(page.getByRole("status")).toHaveText("메일을 다시 보냈습니다.");
     expect(await continueUrlOfNext(fresh, "VERIFY_EMAIL", 1)).toBeNull();
     await page.getByRole("button", { name: "로그인", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("로그인");

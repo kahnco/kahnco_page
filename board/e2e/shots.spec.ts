@@ -48,6 +48,12 @@ test("화면 그림", async ({ page, browser }) => {
   // 가입 → 이메일 인증 안내
   await signUp(page, { email: INVITED.email, password: NEW_PASSWORD });
   await shot(page, "verify-notice-390.png");
+  // 인증하지 않은 채 로그인했을 때의 안내
+  await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("로그인");
+  await signIn(page, { email: INVITED.email, password: NEW_PASSWORD });
+  await expect(page.getByText("아직 이메일 인증을 마치지 않았습니다")).toBeVisible();
+  await shot(page, "verify-notice-login-390.png");
 
   // 메일의 링크 → 인증 완료
   await page.goto(await verifyLinkFor(INVITED.email));

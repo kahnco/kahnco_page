@@ -37,8 +37,8 @@ async function resendVerification(): Promise<boolean> {
  *   /login       로그인 (로그인하지 않았으면 다른 어느 주소로 와도 이 화면)
  *   /signup      회원가입
  *   /forgot      비밀번호 찾기
- *   /reset?mode=resetPassword&oobCode=…   새 비밀번호 정하기  ┐ 지금 메일의 링크는 이 주소로 오지 않는다.
- *   /reset?mode=verifyEmail&oobCode=…     이메일 인증         ┘ Firebase 의 기본 화면에서 열린다(README 「메일의 링크」).
+ *   /reset?mode=resetPassword&oobCode=…   새 비밀번호 정하기  ┐ 콘솔의 「작업 URL」을 이 주소로 바꾸면 메일의 링크가 온다.
+ *   /reset?mode=verifyEmail&oobCode=…     이메일 인증         ┘ 바꾸기 전에는 Firebase 의 기본 화면에서 열린다(README 「메일의 링크」).
  *   /            내 프로젝트(하나뿐이면 바로 현황판)
  *   /p/{번호}    현황판
  *   /admin, /admin/c/{고객사 번호}, /admin/p/{프로젝트 번호}   관리 (관리자만. 다른 사람에게는 없는 주소다)
@@ -49,8 +49,8 @@ export function App() {
   const { session, retry, setAskOpen } = useSession();
   const toLogin = useSignOut(false);
 
-  // 메일 속 코드를 이 앱에서 처리하는 화면. 지금 실제 메일의 링크는 Firebase 의 기본 화면으로 가므로 여기로 오지 않는다
-  // (메일의 링크 주소를 바꾸는 설정을 Google 이 막아 두었다). 막힘이 풀리면 다시 쓸 수 있게 남겨 둔다.
+  // 메일 속 코드를 이 앱에서 처리하는 화면. 콘솔의 「작업 URL」이 <현황판>/reset 일 때 메일의 링크가 여기로 온다.
+  // 12-08 에는 Google 이 그 설정을 막아 두어 실제 메일의 링크는 Firebase 의 기본 화면으로 갔다(README 「메일의 링크」).
   // 로그인 상태와 상관없이 먼저 처리한다.
   if (location.pathname === "/reset") {
     const params = new URLSearchParams(location.search);
@@ -69,7 +69,15 @@ export function App() {
       if (location.pathname === "/forgot") return <FindPasswordScreen />;
       return <LoginScreen signedOut={(location.state as { out?: boolean } | null)?.out === true} />;
     case "unverified":
-      return <VerifyNoticeScreen email={session.email} onResend={resendVerification} onLogin={toLogin} />;
+      // 가입 직후에는 주소가 아직 /signup 이다. 로그인해서 온 사람에게는 메일을 보낸 적이 없으므로 말이 다르다.
+      return (
+        <VerifyNoticeScreen
+          email={session.email}
+          after={location.pathname === "/signup" ? "signup" : "login"}
+          onResend={resendVerification}
+          onLogin={toLogin}
+        />
+      );
     case "noProjects":
       return <NoProjectsScreen email={session.email} />;
     case "failed":

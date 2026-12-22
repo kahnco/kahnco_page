@@ -47,7 +47,7 @@ test("(자) 미리 등록된 이메일로 가입 → 인증 → 로그인하면 
 
   // 가입 직후: 「이메일 인증」 안내. 프로젝트 자료는 오지 않았고 Firestore 에는 묻지도 않았다.
   await expect(page.locator("main")).toContainText(
-    `${INVITED.email}로 인증 메일을 보냈습니다. 메일의 링크를 누르면 인증 완료 안내가 나옵니다. 그 뒤 다시 로그인해 주세요.`,
+    `${INVITED.email}로 인증 메일을 보냈습니다. 메일의 링크를 누른 뒤 로그인해 주세요.`,
   );
   await net.expectNowhere(ALL_PROJECT_MARKERS);
   expect(firestoreRequests(net)).toEqual([]);
@@ -122,7 +122,7 @@ test("(차) 남의 등록 이메일로 먼저 가입한 사람은 인증하지 �
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("로그인");
   await signIn(page, squatter);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("이메일 인증");
-  await expect(page.locator("main")).toContainText(`${INVITED_B.email}로 인증 메일을 보냈습니다.`);
+  await expect(page.locator("main")).toContainText(`${INVITED_B.email} 계정은 아직 이메일 인증을 마치지 않았습니다.`);
   // 프로젝트 주소로 직접 가도 같다.
   await page.goto(`/p/${PROJECT_B1}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("이메일 인증");
@@ -242,7 +242,7 @@ test("(타) 이미 가입된 이메일로 가입해도 화면은 새로 가입�
   await signUp(other, { email: taken, password: NEW_PASSWORD });
   const seenTaken = (await other.locator("body").innerText()).split(taken).join("<이메일>");
   expect(seenTaken).toBe(seenFresh);
-  expect(seenTaken).toContain("이미 가입된 이메일이면 인증 메일 대신 비밀번호 재설정 메일이 갑니다.");
+  expect(seenTaken).toContain("이미 가입된 주소라면 인증 메일 대신 비밀번호 재설정 메일이 갑니다.");
 
   // 인증 메일 대신 비밀번호 재설정 메일이 계정의 주인에게 갔다. 원래 비밀번호는 그대로다.
   await expect.poll(() => latestResetCode(target, taken)).not.toBeNull();
@@ -252,8 +252,8 @@ test("(타) 이미 가입된 이메일로 가입해도 화면은 새로 가입�
 
   // 「다시 보내기」와 「로그인」도 같은 모양으로 움직인다.
   const resets = await mailCount(target, taken, "PASSWORD_RESET");
-  await other.getByRole("button", { name: "인증 메일 다시 보내기" }).click();
-  await expect(other.getByRole("status")).toHaveText("인증 메일을 다시 보냈습니다.");
+  await other.getByRole("button", { name: "메일 다시 보내기" }).click();
+  await expect(other.getByRole("status")).toHaveText("메일을 다시 보냈습니다.");
   expect(await mailCount(target, taken, "PASSWORD_RESET")).toBe(resets + 1);
   await other.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(other).toHaveURL("/login");
@@ -262,8 +262,8 @@ test("(타) 이미 가입된 이메일로 가입해도 화면은 새로 가입�
   // 새로 가입한 쪽의 「다시 보내기」는 인증 메일을 한 통 더 보낸다.
   await expect.poll(() => latestVerifyCode(target, fresh)).not.toBeNull();
   const verifies = await mailCount(target, fresh, "VERIFY_EMAIL");
-  await page.getByRole("button", { name: "인증 메일 다시 보내기" }).click();
-  await expect(page.getByRole("status")).toHaveText("인증 메일을 다시 보냈습니다.");
+  await page.getByRole("button", { name: "메일 다시 보내기" }).click();
+  await expect(page.getByRole("status")).toHaveText("메일을 다시 보냈습니다.");
   expect(await mailCount(target, fresh, "VERIFY_EMAIL")).toBe(verifies + 1);
 });
 
