@@ -441,7 +441,7 @@ for (const width of [320, 390, 768, 1280]) {
     // 맨 아래 「프로젝트 지우기」: 함께 지워질 것을 센 뒤에야 지우는 버튼이 눌린다.
     await page.getByRole("button", { name: "프로젝트 지우기" }).click();
     const ask = page.getByRole("group", { name: "프로젝트 지우기" });
-    await expect(ask).toContainText("항목 17개 · 그림과 영상 13개");
+    await expect(ask).toContainText("항목 17개 · 그림과 파일 13개");
     await expect(ask.getByRole("button", { name: "프로젝트 지우기" })).toBeEnabled();
     await expectNoSideScroll(page);
     await expectOnePrimaryAtMost(page);

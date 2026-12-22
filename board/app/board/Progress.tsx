@@ -1,4 +1,5 @@
 import { pastCells, reelCells, type BoardView } from "../data";
+import { Line, type LineProps } from "./Line";
 import { More } from "./More";
 import { Past } from "./Past";
 import { Reel } from "./Reel";
@@ -8,9 +9,11 @@ import type { Zoomed } from "./Shot";
 
 /**
  * 「진행」 카드. 처음에는 「지금」(만드는 중의 첫째)과 「다음」(남은 일의 첫째) 두 줄만 보인다.
+ * 상세 글이나 첨부가 있는 줄은 누르면 그 자리에서 펼쳐진다.
  * 나머지(더 만드는 중인 것 · 이번에 만든 화면 · 남은 일 · 일정 · 끝난 일)는 「… 보기」를 누르면 펼쳐진다.
  */
-export function Progress({ board, onZoom }: { board: BoardView; onZoom: (z: Zoomed) => void }) {
+export function Progress({ board, onZoom, onFile }: { board: BoardView; onZoom: (z: Zoomed) => void; onFile: () => void }) {
+  const open: Pick<LineProps, "media" | "onZoom" | "onFile"> = { media: board.media, onZoom, onFile };
   const { project, items } = board;
   const finished = project.state === "끝남";
   const [now, ...doing] = items.filter((it) => it.kind === "doing");
@@ -37,25 +40,23 @@ export function Progress({ board, onZoom }: { board: BoardView; onZoom: (z: Zoom
         <ol className="nx">
           {now && (
             <li className="now">
-              <span className="when">지금</span>
-              <span className="t">{now.title}</span>
+              <Line item={now} when="지금" {...open} />
             </li>
           )}
           {next && (
             <li>
-              <span className="when tnum">{["다음", next.when].filter(Boolean).join(" · ")}</span>
-              <span className="t">{next.title}</span>
+              <Line item={next} when={["다음", next.when].filter(Boolean).join(" · ")} {...open} />
             </li>
           )}
         </ol>
       )}
       {label && (
         <More label={label}>
-          <Rows title="만드는 중" kind="doing" items={doing} />
+          <Rows title="만드는 중" kind="doing" items={doing} {...open} />
           {cells.length > 0 && <Reel cells={cells} onZoom={onZoom} />}
-          <Rows title="남은 일" kind="todo" items={todo} />
+          <Rows title="남은 일" kind="todo" items={todo} {...open} />
           {schedule && <Schedule project={project} />}
-          <Rows title="끝난 일" kind="done" items={done}>
+          <Rows title="끝난 일" kind="done" items={done} {...open}>
             <Past cells={pastCells(board)} onZoom={onZoom} />
           </Rows>
         </More>

@@ -13,7 +13,7 @@ import { YourTurn } from "../board/YourTurn";
 import { Header } from "../components/Header";
 import {
   loadBoard,
-  recordView,
+  recordEvent,
   sendAnswer,
   type AnswerDraft,
   type BoardView,
@@ -80,7 +80,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
         // 열람 기록. 고객만, 탭마다 프로젝트당 한 번. 실패해도 화면은 달라지지 않는다.
         const uid = auth.currentUser?.uid;
         if (board && !admin && uid && firstViewThisSession(uid, projectId)) {
-          recordView(projectId, uid).catch(() => undefined);
+          recordEvent(projectId, uid, "view").catch(() => undefined);
         }
       },
       () => alive && setState({ step: "failed" }),
@@ -162,6 +162,12 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
     setSent((prev) => [...prev, answer]);
   };
 
+  // 첨부를 미리 보거나 내려받은 기록. 고객만. 실패해도 화면은 달라지지 않는다.
+  const fileOpened = () => {
+    const uid = auth.currentUser?.uid;
+    if (!admin && uid) recordEvent(projectId, uid, "media").catch(() => undefined);
+  };
+
   return (
     <div className="board">
       <Header back={!single} backTo={backTo} who={who} onSignOut={signOut} onBoard />
@@ -174,7 +180,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
         </section>
 
         <div className="cols">
-          <Progress board={board} onZoom={setZoomed} />
+          <Progress board={board} onZoom={setZoomed} onFile={fileOpened} />
           <YourTurn
             questions={questions}
             media={media}

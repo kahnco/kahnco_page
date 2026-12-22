@@ -39,6 +39,12 @@ export function monthDayWeek(date: Date): string {
   return `${monthDay(date)}(${seoulWeekday.format(date)})`;
 }
 
+/** 파일 크기. 482760 → 「471KB」, 3500000 → 「3.3MB」. */
+export function fileSize(bytes: number): string {
+  const kb = Math.max(1, Math.round(bytes / 1024));
+  return kb < 1024 ? `${kb}KB` : `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+}
+
 /** 영상 길이. 12 → 「0:12」, 75 → 「1:15」. */
 export function clipLength(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));

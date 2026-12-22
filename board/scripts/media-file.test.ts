@@ -104,7 +104,7 @@ describe("그림의 부가 정보 지우기", () => {
 });
 
 describe("받지 않는 파일", () => {
-  it.each(["a.svg", "a.gif", "a.mov", "a.heic", "a.html", "a", "a.png.exe"])("종류가 다른 %s", (name) => {
+  it.each(["a.svg", "a.gif", "a.mov", "a.heic", "a.html", "a", "a.png.exe", "a.js", "a.apk", "a.xlsm", "a.docm", "a.doc", "a.pdf.exe"])("종류가 다른 %s", (name) => {
     expect(() => checkMedia(name, solidPng(1, 1, [0, 0, 0]))).toThrow(/받지 않는 파일 종류입니다/);
   });
 
@@ -124,6 +124,26 @@ describe("받지 않는 파일", () => {
   it("빈 파일 · 잘린 파일", () => {
     expect(() => checkMedia("a.png", new Uint8Array(0))).toThrow(/빈 파일입니다/);
     expect(() => checkMedia("a.png", solidPng(4, 4, [0, 0, 0]).subarray(0, 50))).toThrow(/중간에 잘렸습니다/);
+  });
+});
+
+describe("첨부 파일", () => {
+  const pdf = Buffer.from("%PDF-1.4\n%%EOF");
+  const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2]);
+
+  it("PDF 와 그 밖의 파일을 종류에 맞게, 바이트는 그대로 받는다", () => {
+    expect(checkMedia("a.PDF", pdf)).toEqual({ kind: "pdf", contentType: "application/pdf", bytes: pdf, stripped: 0 });
+    for (const name of ["a.zip", "a.xlsx", "a.docx", "a.pptx", "a.hwpx"]) expect(checkMedia(name, zip), name).toMatchObject({ kind: "file", bytes: zip });
+    expect(checkMedia("a.hwp", Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])).kind).toBe("file");
+    expect(checkMedia("a.csv", Buffer.from("이름,수\n빵,3")).contentType).toBe("text/csv");
+  });
+
+  it("이름만 바꾼 파일과 한도(20MB)를 넘는 파일은 받지 않는다", () => {
+    expect(() => checkMedia("a.pdf", zip)).toThrow(/pdf 파일이 아닙니다/);
+    for (const name of ["a.zip", "a.docx", "a.hwp"]) expect(() => checkMedia(name, pdf), name).toThrow(/내용이 확장자와 다릅니다/);
+    expect(() => checkMedia("a.txt", Buffer.from([0x4d, 0x5a, 0, 1]))).toThrow(/txt 파일이 아닙니다/);
+    expect(() => checkMedia("a.pdf", new Uint8Array(SIZE_LIMIT.pdf + 1))).toThrow(/PDF는 20MB 까지/);
+    expect(() => checkMedia("a.zip", new Uint8Array(SIZE_LIMIT.file + 1))).toThrow(/첨부 파일은 20MB 까지/);
   });
 });
 

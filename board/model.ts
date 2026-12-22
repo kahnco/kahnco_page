@@ -187,10 +187,13 @@ export interface AskOption {
 export interface BoardItem {
   kind: ItemKind;
   title: string;
+  /** 「진행」 줄을 누르면 펼쳐지는 상세 글. 없으면 빈 글자. 줄바꿈과 「- 」 목록을 살려 그린다. */
   body: string;
   when: string;
   order: number;
   mediaIds: string[];
+  /** 줄을 펼치면 보이는 첨부(mediaId). 그림 · 영상 · PDF · 그 밖의 파일. 예전에 올린 판에는 없다. */
+  fileIds?: string[];
   /** 고친 전 · 후 그림의 mediaId. */
   before?: string;
   after?: string;
@@ -228,16 +231,21 @@ export interface BoardAnswer {
   at: Timestamp;
 }
 
-export type MediaType = "image" | "video";
+/** pdf 는 새 탭에서 미리 보고, file(zip · xlsx · docx …)은 내려받기만 한다. */
+export type MediaType = "image" | "video" | "pdf" | "file";
 
 /** boardProjects/{projectId}/media/{mediaId} — 파일 자체는 Storage 에 있다. */
 export interface BoardMedia {
   /** Storage 경로. mediaFilePath() 로 만든다. */
   path: string;
   type: MediaType;
-  w: number;
-  h: number;
+  /** 그림 · 영상의 가로 · 세로. pdf · file 에는 없다. */
+  w?: number;
+  h?: number;
   caption: string;
+  /** pdf · file 일 때: 화면에 보이고 내려받을 때 붙는 이름(확장자 포함)과 크기(바이트). */
+  name?: string;
+  size?: number;
   /** 영상일 때 길이(초). */
   seconds?: number;
   /** 영상일 때, 누르기 전에 보여 줄 멈춘 그림의 Storage 경로. 없으면 빈 틀에 재생 표시만 보인다. */

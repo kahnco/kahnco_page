@@ -2,7 +2,7 @@ import { getBlob, ref } from "firebase/storage";
 import { useEffect, useRef, useState } from "react";
 import { storage } from "./firebase";
 
-// 그림 · 영상 파일을 받는 길은 이것 하나다.
+// 그림 · 영상 · 첨부 파일을 받는 길은 이것 하나다.
 //
 // SDK 의 getBlob 은 로그인 표를 요청 머리(Authorization)에 실어 파일을 받는다. 주소에는 아무 표시도 붙지 않는다.
 // 받은 내용은 이 탭 안에서만 통하는 주소(blob:)로 바꿔 <img> · <video> 에 건다.
@@ -18,6 +18,7 @@ const TYPES: Record<string, string> = {
   webp: "image/webp",
   mp4: "video/mp4",
   webm: "video/webm",
+  pdf: "application/pdf",
 };
 
 /** 파일 이름의 확장자로 정한 종류. 서버가 알려 준 종류보다 이것을 믿는다. */
@@ -44,6 +45,32 @@ export function mediaUrl(path: string): Promise<string> {
 export function releaseMedia(): void {
   for (const pending of urls.values()) pending.then(URL.revokeObjectURL, () => undefined);
   urls.clear();
+}
+
+/** 첨부를 이 기기에 내려받는다. 정해 둔 이름으로 저장된다. */
+export async function saveFile(path: string, name: string): Promise<void> {
+  const a = document.createElement("a");
+  a.href = await mediaUrl(path);
+  a.download = name;
+  a.click();
+}
+
+/**
+ * PDF 를 새 탭에서 연다(브라우저의 PDF 보기). 새 탭의 주소도 이 브라우저 안에서만 통하는 blob: 이다.
+ * 탭은 누른 순간 바로 연다. 파일을 받은 뒤에 열면 브라우저가 팝업으로 보고 막는다.
+ * 새 탭을 열 수 없는 브라우저에서는 내려받는다.
+ */
+export async function openPdf(path: string, name: string): Promise<void> {
+  const tab = window.open("", "_blank");
+  if (!tab) return saveFile(path, name);
+  tab.document.title = name;
+  tab.document.body.textContent = "불러오는 중입니다.";
+  try {
+    tab.location.replace(await mediaUrl(path));
+  } catch (err) {
+    tab.close();
+    throw err;
+  }
 }
 
 export type MediaState = "idle" | "loading" | "ready" | "failed";

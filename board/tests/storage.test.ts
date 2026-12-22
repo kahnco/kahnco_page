@@ -12,6 +12,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { COLLECTIONS, mediaFilePath } from "../model";
 import {
+  ADMIN,
   ALL_PROJECTS,
   asAdmin,
   createEnv,
@@ -78,6 +79,21 @@ describe("6. 그림 · 영상은 그 프로젝트를 볼 수 있는 사람만 �
     await assertFails(getBytes(ref(a1, file(PROJECT_B1))));
     await assertFails(getMetadata(ref(a1, file(PROJECT_B1))));
     await assertFails(getBytes(ref(storageAs(env, PEOPLE.b1), file(PROJECT_A1))));
+  });
+
+  it("첨부(PDF · 압축 파일)도 그림과 같다: 배정된 고객과 관리자만 받고, 다른 고객사 · 등록되지 않은 사람 · 로그인 없음은 거절된다", async () => {
+    for (const [name, contentType] of [["f-contract.pdf", "application/pdf"], ["f-source.zip", "application/zip"]]) {
+      const path = mediaFilePath(PROJECT_A1, name);
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await uploadBytes(ref(ctx.storage(), path), bytes, { contentType });
+      });
+      await assertSucceeds(getBytes(ref(storageAs(env, PEOPLE.a1), path)));
+      await assertSucceeds(getBytes(ref(storageAs(env, ADMIN), path)));
+      for (const s of [storageAs(env, PEOPLE.b1), storageAs(env, STRANGER), storageAnon(env)]) {
+        await assertFails(getBytes(ref(s, path)));
+        await assertFails(getMetadata(ref(s, path)));
+      }
+    }
   });
 
   it("같은 고객사여도 목록에 없는 프로젝트의 파일은 받지 못한다", async () => {

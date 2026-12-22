@@ -77,6 +77,8 @@ export interface PublishPlan {
     itemsRemoved: number;
     media: number;
     mediaRemoved: number;
+    /** 첨부(pdf · 그 밖의 파일)의 이름과 크기. 엉뚱한 파일을 올리지 않게 하나씩 보여 준다. */
+    attached: { name: string; bytes: number }[];
     guide: number;
     /** 단계 줄의 칸 수와 지금 단계의 이름. 줄이 없으면 0 과 빈 글자. */
     stages: number;
@@ -155,6 +157,8 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
         w: m.kind === "video" ? m.w : main.w,
         h: m.kind === "video" ? m.h : main.h,
         caption: m.caption,
+        name: m.name,
+        size: m.name === undefined ? undefined : main.bytes.length,
         seconds: m.seconds,
         poster: posterPath,
       },
@@ -167,10 +171,11 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
       data: {
         kind: it.kind,
         title: it.title,
-        body: "",
+        body: it.body ?? "",
         when: it.when,
         order: it.order,
         mediaIds: it.mediaIds,
+        fileIds: it.fileIds,
         before: it.before,
         after: it.after,
         why: it.why,
@@ -238,6 +243,7 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
       itemsRemoved: removedItems.length,
       media: board.media.length,
       mediaRemoved: removedMedia.length,
+      attached: board.media.flatMap((m) => (m.name === undefined ? [] : [{ name: m.name, bytes: files.get(m.file)?.bytes.length ?? 0 }])),
       guide: board.guide?.length ?? 0,
       stages: board.stages?.length ?? 0,
       stageNow: board.stages?.find((s) => s.now)?.title ?? "",
@@ -381,7 +387,8 @@ export function summaryLines(title: string, plan: PublishPlan, dryRun: boolean, 
   return [
     `${title} (${plan.projectId}) ${dryRun ? "— 올리면 이렇게 됩니다(아무것도 쓰지 않았습니다)" : "에 올렸습니다"}`,
     `  항목 ${s.items}개 (새로 ${s.itemsNew} · 다시 씀 ${s.items - s.itemsNew} · 지움 ${s.itemsRemoved})`,
-    `  그림 · 영상 ${s.media}개 (파일 ${plan.uploads.length}개 ${size(s.bytes)}${dryRun ? "" : ` 가운데 바뀐 ${uploaded}개를 올림`}, 지운 부가 정보 ${s.stripped}바이트, 지움 ${s.mediaRemoved})`,
+    `  그림 · 영상 · 첨부 ${s.media}개 (파일 ${plan.uploads.length}개 ${size(s.bytes)}${dryRun ? "" : ` 가운데 바뀐 ${uploaded}개를 올림`}, 지운 부가 정보 ${s.stripped}바이트, 지움 ${s.mediaRemoved})`,
+    ...s.attached.map((a) => `    첨부 ${a.name} (${size(a.bytes)})`),
     s.stages > 0 ? `  단계 줄 ${s.stages}칸 (지금: ${s.stageNow})` : "  단계 줄 없음",
     `  준비해 주실 것 ${s.guide}단계`,
     ...(s.oldFaq ? ["  board.json 의 faq 는 올리지 않습니다. 자주 묻는 질문은 모든 프로젝트가 같은 글을 봅니다. 파일에서 빼 주세요."] : []),

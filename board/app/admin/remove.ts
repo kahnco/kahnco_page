@@ -12,7 +12,7 @@ export interface ProjectContents {
 export function projectDeleteQuestion(title: string, contents: ProjectContents, members: number): string {
   const parts = [
     contents.items > 0 ? `항목 ${contents.items}개` : "",
-    contents.media > 0 ? `그림과 영상 ${contents.media}개` : "",
+    contents.media > 0 ? `그림과 파일 ${contents.media}개` : "",
     contents.answers > 0 ? `답 ${contents.answers}건` : "",
   ].filter(Boolean);
   const what = parts.length > 0 ? `${parts.join(" · ")}${contents.answers > 0 ? "이" : "가"} 함께 지워집니다.` : "아직 올린 내용이 없는 프로젝트입니다.";

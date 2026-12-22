@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectView } from "./data";
-import { listSummary, monthDay, sortProjects, weekLine } from "./format";
+import { fileSize, listSummary, monthDay, sortProjects, weekLine } from "./format";
 import { emailKey, isUsableEmailKey } from "../model";
 import { confirmProblem, looksLikeEmail, PASSWORD_HINT, PASSWORD_MIN, passwordProblem } from "./password";
 
@@ -26,6 +26,10 @@ describe("글자 만들기", () => {
     expect(monthDay(new Date("2026-10-23T09:00:00+09:00"))).toBe("10월 23일");
     // UTC 로는 22일이지만 서울에서는 23일.
     expect(monthDay(new Date("2026-10-22T15:30:00Z"))).toBe("10월 23일");
+  });
+
+  it("파일 크기", () => {
+    expect([14, 482760, 1048000, 3500000].map(fileSize)).toEqual(["1KB", "471KB", "1023KB", "3.3MB"]);
   });
 
   it("목록 요약", () => {

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import type { ItemView } from "../data";
+import { Line, type LineProps } from "./Line";
 
-interface RowsProps {
+interface RowsProps extends Pick<LineProps, "media" | "onZoom" | "onFile"> {
   title: string;
   kind: "doing" | "todo" | "done";
   items: ItemView[];
@@ -10,7 +11,7 @@ interface RowsProps {
 }
 
 /** 「진행」 안의 「만드는 중」「남은 일」「끝난 일」 — 한 줄에 하나. 항목이 없으면 그리지 않는다. */
-export function Rows({ title, kind, items, children }: RowsProps) {
+export function Rows({ title, kind, items, children, ...open }: RowsProps) {
   if (items.length === 0) return null;
   return (
     <div className={`rows ${kind}`}>
@@ -18,8 +19,7 @@ export function Rows({ title, kind, items, children }: RowsProps) {
       <ol>
         {items.map((it) => (
           <li className="it" key={it.id}>
-            <span className="when tnum">{it.when}</span>
-            <span className="t">{it.title}</span>
+            <Line item={it} when={it.when} {...open} />
           </li>
         ))}
       </ol>
