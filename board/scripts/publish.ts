@@ -10,7 +10,7 @@
 // 하는 일
 //   1) board.json 을 확인한다(board-file.ts). 틀린 곳을 전부 한국어로 알려 주고 멈춘다.
 //   2) media/ 의 파일을 확인한다(media-file.ts): 종류, 크기 한도, 이름과 내용이 맞는지. 그림은 부가 정보를 지운다.
-//   3) 프로젝트 문서의 「판의 내용」만 고친다: headline, week, weeksTotal, askOpen, updatedAt, nextUpdate, deliveryDue, guide.
+//   3) 프로젝트 문서의 「판의 내용」만 고친다: headline, week, weeksTotal, askOpen, updatedAt, nextUpdate, deliveryDue, guide, stages.
 //      예전 판이 남긴 faq 는 지운다(「자주 묻는 질문」은 모든 프로젝트가 같아서 화면 app/faq.ts 에 들어 있다).
 //   4) 항목(items) · 그림 정보(media)를 이름(id) 그대로 다시 쓴다. 파일에서 빠진 것은 지운다. 그림 파일을 올린다.
 // 여러 번 돌려도 결과가 같다(이름이 같으면 같은 문서를 덮어쓴다). 내용이 같은 파일은 다시 올리지 않는다.
@@ -62,7 +62,7 @@ export interface PublishStore {
 }
 
 /** 프로젝트 문서에서 올리기가 고칠 수 있는 필드. faq 는 언제나 지우기만 한다. 이 밖의 것(memberEmails, clientId, title, state …)은 쓰지 않는다. */
-export const PROJECT_FIELDS = ["headline", "week", "weeksTotal", "askOpen", "updatedAt", "nextUpdate", "deliveryDue", "guide", "faq"] as const;
+export const PROJECT_FIELDS = ["headline", "week", "weeksTotal", "askOpen", "updatedAt", "nextUpdate", "deliveryDue", "guide", "stages", "faq"] as const;
 
 export interface PublishPlan {
   projectId: string;
@@ -78,6 +78,9 @@ export interface PublishPlan {
     media: number;
     mediaRemoved: number;
     guide: number;
+    /** 단계 줄의 칸 수와 지금 단계의 이름. 줄이 없으면 0 과 빈 글자. */
+    stages: number;
+    stageNow: string;
     /** 파일에 예전 faq 가 남아 있어 올리지 않고 뺐는가. */
     oldFaq: boolean;
     bytes: number;
@@ -222,6 +225,7 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
       nextUpdate: board.nextUpdate,
       deliveryDue: board.deliveryDue,
       guide: board.guide?.map(({ list, ...step }) => (list ? { ...step, list: { ...list } } : step)),
+      stages: board.stages?.map((s) => ({ ...s })),
       faq: undefined, // 예전 판이 남긴 값을 지운다
     },
     setDocs,
@@ -235,6 +239,8 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
       media: board.media.length,
       mediaRemoved: removedMedia.length,
       guide: board.guide?.length ?? 0,
+      stages: board.stages?.length ?? 0,
+      stageNow: board.stages?.find((s) => s.now)?.title ?? "",
       oldFaq: board.hasOldFaq === true,
       bytes,
       stripped,
@@ -376,6 +382,7 @@ export function summaryLines(title: string, plan: PublishPlan, dryRun: boolean, 
     `${title} (${plan.projectId}) ${dryRun ? "— 올리면 이렇게 됩니다(아무것도 쓰지 않았습니다)" : "에 올렸습니다"}`,
     `  항목 ${s.items}개 (새로 ${s.itemsNew} · 다시 씀 ${s.items - s.itemsNew} · 지움 ${s.itemsRemoved})`,
     `  그림 · 영상 ${s.media}개 (파일 ${plan.uploads.length}개 ${size(s.bytes)}${dryRun ? "" : ` 가운데 바뀐 ${uploaded}개를 올림`}, 지운 부가 정보 ${s.stripped}바이트, 지움 ${s.mediaRemoved})`,
+    s.stages > 0 ? `  단계 줄 ${s.stages}칸 (지금: ${s.stageNow})` : "  단계 줄 없음",
     `  준비해 주실 것 ${s.guide}단계`,
     ...(s.oldFaq ? ["  board.json 의 faq 는 올리지 않습니다. 자주 묻는 질문은 모든 프로젝트가 같은 글을 봅니다. 파일에서 빼 주세요."] : []),
     `  확인해 주실 것 ${s.askOpen}건이 답을 기다립니다`,

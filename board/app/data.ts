@@ -10,10 +10,11 @@ import {
   where,
   type DocumentData,
 } from "firebase/firestore/lite";
-import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, SUBCOLLECTIONS, type GuideStep, type ItemKind, type ProjectState } from "../model";
+import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, SUBCOLLECTIONS, type GuideStep, type Stage, type ItemKind, type ProjectState } from "../model";
 import { freshAt, needsRecount, unansweredCount, type AnswerView } from "./answers";
 import { db } from "./firebase";
 import { toGuide } from "./guide";
+import { toStages } from "./stages";
 import { projectListQuery } from "./queries";
 
 // 화면이 쓰는 모양. Firestore 의 값을 그대로 들고 다니지 않는다.
@@ -29,6 +30,7 @@ export interface PersonView {
 
 export interface ProjectView {
   id: string;
+  clientId: string;
   title: string;
   state: ProjectState;
   headline: string;
@@ -88,6 +90,8 @@ export interface BoardView {
   answers: AnswerView[];
   /** 「준비해 주실 것」. 프로젝트 문서에 들어 있다. 없으면 빈 목록. */
   guide: GuideStep[];
+  /** 맨 위의 단계 줄. 없으면 빈 목록. */
+  stages: Stage[];
 }
 
 function millis(value: unknown): number {
@@ -113,6 +117,7 @@ function toProject(id: string, d: DocumentData): ProjectView {
   const delivered = millis(d.deliveredAt);
   return {
     id,
+    clientId: String(d.clientId ?? ""),
     title: String(d.title ?? ""),
     state: d.state === "끝남" ? "끝남" : "진행 중",
     headline: String(d.headline ?? ""),
@@ -156,7 +161,7 @@ export async function loadProjects(person: PersonView): Promise<ProjectView[]> {
 }
 
 /**
- * 아직 아무도 답하지 않은 질문의 수를 서버의 자료로 센다. 현황판의 남색 줄과 같은 셈이다(answers.ts 의 unansweredCount).
+ * 아직 아무도 답하지 않은 질문의 수를 서버의 자료로 센다. 현황판의 「정해 주실 것 N건」과 같은 셈이다(answers.ts 의 unansweredCount).
  * 읽는 것: 그 프로젝트의 질문(ask) 항목 + 답 전부. 질의는 둘이고 둘 다 이 프로젝트 아래다.
  * 읽지 못하면 프로젝트 문서의 값(fallback)을 그대로 쓴다. 목록이 이것 때문에 막히지 않게 한다.
  */
@@ -257,7 +262,7 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
       };
     });
     const d = snap.data();
-    return { project: toProject(snap.id, d), items, media, answers, guide: toGuide(d.guide) };
+    return { project: toProject(snap.id, d), items, media, answers, guide: toGuide(d.guide), stages: toStages(d.stages) };
   } catch (err) {
     if (isDenied(err)) return null;
     throw err;

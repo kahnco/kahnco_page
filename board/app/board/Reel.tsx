@@ -28,7 +28,7 @@ export function Reel({ cells, onZoom }: { cells: ReelCell[]; onZoom: (z: Zoomed)
   return (
     <>
       <div className="reel-h">
-        <h2 id="reel-h">이번에 만든 화면</h2>
+        <h3 className="colh" id="reel-h">이번에 만든 화면</h3>
       </div>
       <div className="reel" role="group" aria-labelledby="reel-h" data-more={more ? "" : undefined}>
         <ol className="strip" ref={strip}>
@@ -51,10 +51,10 @@ export function Reel({ cells, onZoom }: { cells: ReelCell[]; onZoom: (z: Zoomed)
                   )}
                 </figure>
               )}
-              <h3>
+              <h4>
                 {c.label}
                 {c.pair && <span className="ba">고치기 전 · 후</span>}
-              </h3>
+              </h4>
               {c.doing && <p className="st">만드는 중</p>}
             </li>
           ))}

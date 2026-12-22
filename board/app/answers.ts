@@ -42,7 +42,7 @@ export function currentAnswers(answers: readonly AnswerView[]): Record<string, A
   return latest;
 }
 
-/** 아직 아무도 답하지 않은 질문의 수. 남색 줄의 「N건」. */
+/** 아직 아무도 답하지 않은 질문의 수. 「정해 주실 것 N건」의 N. */
 export function unansweredCount(items: readonly AskLike[], answers: readonly AnswerView[]): number {
   const answered = new Set(answers.map((a) => a.itemId));
   return openQuestions(items).filter((q) => !answered.has(q.id)).length;

@@ -128,6 +128,7 @@ const first = () =>
     ],
     todo: [{ id: "todo-a", title: "결제", when: "4주차" }],
     guide: [{ title: "사진", body: "보내 주십시오.", list: { title: "보내 주실 것", items: ["앞모습"] } }],
+    stages: [{ title: "설계", when: "1주차" }, { title: "만들기", now: true }],
     media: {
       "m-a": { file: "a.png", caption: "메뉴" },
       "m-b": { file: "b.png" },
@@ -174,8 +175,9 @@ describe("판 올리기 — 무엇을 쓰는가", () => {
       nextUpdate: "11월 24일(화)",
       deliveryDue: "12월 11일(금)",
       guide: [{ title: "사진", body: "보내 주십시오.", list: { title: "보내 주실 것", items: ["앞모습"] } }],
+      stages: [{ title: "설계", when: "1주차" }, { title: "만들기", now: true }],
     });
-    expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1, guide: 1, oldFaq: false });
+    expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1, guide: 1, stages: 2, stageNow: "만들기", oldFaq: false });
   });
 
   it("답 · 열람 기록 · 볼 수 있는 사람은 건드리지 않는다: 그쪽으로 가는 쓰기가 하나도 없다", async () => {
@@ -260,6 +262,7 @@ describe("판 올리기 — 여러 번 올려도 같다", () => {
     expect(fake.docs.get(BASE)).not.toHaveProperty("deliveryDue");
     // 준비해 주실 것도 같다.
     expect(fake.docs.get(BASE)).not.toHaveProperty("guide");
+    expect(fake.docs.get(BASE)).not.toHaveProperty("stages");
     // 답은 그대로다.
     expect(fake.docs.get(`${BASE}/answers/a1`)).toMatchObject({ itemId: "ask-a", choice: "가" });
   });

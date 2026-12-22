@@ -357,6 +357,7 @@ describe("17-2. 「준비해 주실 것」과 예전 faq 필드는 판 올리기
       for (const who of [PEOPLE.a1, PEOPLE.b1, ADMIN]) {
         const ref = doc(dbAs(env, who), P, PROJECT_A1);
         await assertFails(updateDoc(ref, { guide: [] }));
+        await assertFails(updateDoc(ref, { stages: [{ title: "계약", now: true }] }));
         await assertFails(updateDoc(ref, { faq: [{ q: "가?", a: "바꿈" }] }));
         await assertFails(updateDoc(ref, { faq: [], memberEmails: arrayUnion(INVITED.email) }));
       }

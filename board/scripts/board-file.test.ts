@@ -67,6 +67,16 @@ describe("판 파일(board.json) 확인", () => {
     expect(withIt.ok && withIt.board.guide).toEqual(guide);
   });
 
+  it("단계 줄은 없어도 되고, 있으면 적힌 순서 그대로 실린다. 준비 단계의 done 은 true 일 때만 실린다", () => {
+    const without = validateBoardFile({ ...base(), stages: [] });
+    expect(without.ok && without.board).not.toHaveProperty("stages");
+    const stages = [{ title: "계약", when: "12월" }, { title: "설계", now: true }, { title: "제출" }];
+    const guide = [{ title: "가", body: "나", done: true }, { title: "다", body: "라", done: false }];
+    const r = validateBoardFile({ ...base(), stages: [{ ...stages[0], now: false }, ...stages.slice(1)], guide });
+    expect(r.ok && r.board.stages).toEqual(stages);
+    expect(r.ok && r.board.guide).toEqual([guide[0], { title: "다", body: "라" }]);
+  });
+
   it("예전 faq 가 남아 있으면 싣지 않고 남아 있다는 것만 알린다(모양은 보지 않는다)", () => {
     for (const faq of [[{ q: "가?", a: "나" }], [], "글"]) {
       const r = validateBoardFile({ ...base(), faq });
@@ -79,6 +89,11 @@ describe("판 파일(board.json) 확인", () => {
     ["guide 가 목록이 아님", { guide: "글" }, /^guide: \[ \] 로 감싼 목록/],
     ["guide 줄이 글자", { guide: ["글"] }, /guide\[0\]: \{ \} 로/],
     ["guide 설명 없음", { guide: [{ title: "가" }] }, /guide\[0\]\.body: 값이 없습니다/],
+    ["guide 끝남 표시가 글자", { guide: [{ title: "가", body: "나", done: "끝" }] }, /guide\[0\]\.done: true 또는 false/],
+    ["단계 줄이 아홉 칸", { stages: Array.from({ length: 9 }, (_, i) => ({ title: `${i}`, now: i === 0 })) }, /^stages: \[ \] 로 감싼 목록이고 8개까지/],
+    ["단계 이름 없음", { stages: [{ when: "12월", now: true }] }, /stages\[0\]\.title: 값이 없습니다/],
+    ["지금 단계가 없음", { stages: [{ title: "계약" }] }, /^stages: 지금 단계 하나에만/],
+    ["지금 단계가 둘", { stages: [{ title: "가", now: true }, { title: "나", now: true }] }, /^stages: 지금 단계 하나에만/],
     ["guide 모르는 이름", { guide: [{ title: "가", body: "나", when: "1주차" }] }, /guide\[0\]\.when: 알 수 없는 이름/],
     ["guide 작은 목록이 빔", { guide: [{ title: "가", body: "나", list: { title: "다", items: [] } }] }, /guide\[0\]\.list\.items: /],
     ["guide 작은 목록의 빈 줄", { guide: [{ title: "가", body: "나", list: { title: "다", items: ["라", " "] } }] }, /guide\[0\]\.list\.items\.1: 비어/],

@@ -132,7 +132,7 @@ test("(거) 관리자가 고객사 · 사람 · 프로젝트를 만들고 배정
   // 프로젝트가 하나뿐이라 바로 그 현황판이다.
   await expect(person).toHaveURL(new RegExp(`/p/${projectId}$`));
   await expect(h1(person)).toHaveText("프로젝트를 준비하고 있습니다");
-  await expect(person.locator(".gn-brand")).toHaveText(NEW_PROJECT);
+  await expect(person.locator(".hero .pjn")).toContainText(NEW_PROJECT);
   // 정확히 그 프로젝트 하나. 다른 고객의 것은 화면에도 요청 · 응답에도 없다.
   const token = await tokenFor(NEW_PERSON.email, NEW_PERSON.password);
   const clientId = clientUrl.split("/").pop()!;

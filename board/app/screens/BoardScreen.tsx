@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { emailKey } from "../../model";
+import { getClient } from "../admin/data";
 import { currentAnswers, openQuestions, recordLines, unansweredCount, type AnswerView } from "../answers";
-import { AskBand } from "../board/AskBand";
 import { Faq } from "../board/Faq";
-import { Guide } from "../board/Guide";
 import { Past } from "../board/Past";
 import { Records } from "../board/Records";
 import { Reel } from "../board/Reel";
 import { Rows } from "../board/Rows";
 import { Schedule } from "../board/Schedule";
 import type { Zoomed } from "../board/Shot";
+import { Stages } from "../board/Stages";
 import { Viewer } from "../board/Viewer";
+import { YourTurn } from "../board/YourTurn";
 import { Header } from "../components/Header";
 import {
   loadBoard,
@@ -31,6 +32,8 @@ interface BoardScreenProps {
   /** 머리 줄 오른쪽에 보일 이름. 답에 적히는 이름이기도 하다(사람 문서의 이름). */
   who: string;
   email: string;
+  /** 고객사 이름. 맨 위에 프로젝트 이름과 나란히 보인다. 관리자로 들어오면 고객사 문서에서 읽는다. */
+  clientName?: string;
   /** 프로젝트가 하나뿐이면 「내 프로젝트」로 돌아가는 글자를 붙이지 않는다. */
   single: boolean;
   /** 관리자가 「고객 화면 보기」로 들어온 경우. 화면은 고객이 보는 것과 같고, 답은 보낼 수 없다. */
@@ -55,11 +58,11 @@ function firstViewThisSession(uid: string, projectId: string): boolean {
 }
 
 /**
- * 현황판(시안 E). 한 문장과 주차 → 정할 것이 있으면 남색 한 줄 → 「이번에 만든 화면」
- * → 「정해 주실 것」 → 「준비해 주실 것」 · 「자주 묻는 질문」 → 만드는 중 · 끝난 일 · 남은 일 → 일정 → 정한 것 기록.
+ * 현황판(12-22 시안 B). 맨 위에 이름 · 지금 상태 · 단계 줄, 그 아래 두 칸: 왼쪽 「진행」(우리가 하는 일), 오른쪽 「고객님 차례」(고객이 하실 일).
+ * 좁은 화면에서는 진행 → 고객님 차례로 쌓인다. 「정한 것 기록」과 「자주 묻는 질문」은 그 아래 전체 폭.
  * 관리자가 「고객 화면 보기」로 들어오면 같은 화면을 읽기만 한다(답 보내기 · 열람 기록 없음).
  */
-export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScreenProps) {
+export function BoardScreen({ who, email, clientName, single, admin, onWaiting }: BoardScreenProps) {
   const { projectId = "" } = useParams();
   const backTo = admin ? { to: `/admin/p/${projectId}`, label: "관리", aria: "관리 화면으로" } : undefined;
   const signOut = useSignOut();
@@ -67,6 +70,7 @@ export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScree
   // 이 화면에서 방금 보낸 답. 서버에서 읽은 답 뒤에 붙는다.
   const [sent, setSent] = useState<AnswerView[]>([]);
   const [zoomed, setZoomed] = useState<Zoomed | null>(null);
+  const [adminClient, setAdminClient] = useState<string>();
 
   useEffect(() => {
     let alive = true;
@@ -91,6 +95,17 @@ export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScree
       releaseMedia();
     };
   }, [projectId, admin]);
+
+  // 관리자에게도 고객이 보는 것과 같은 고객사 이름을 보인다. 읽지 못하면 이름만 빠진다.
+  const clientId = admin && state.step === "ready" ? state.board.project.clientId : "";
+  useEffect(() => {
+    let alive = true;
+    setAdminClient(undefined);
+    if (clientId) getClient(clientId).then((c) => alive && setAdminClient(c?.name), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [clientId]);
 
   // 지금 센 건수를 목록 쪽에 알린다. 답을 보내면 「내 프로젝트」로 돌아갔을 때 바로 줄어 있다.
   useEffect(() => {
@@ -136,10 +151,14 @@ export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScree
   const answers = [...board.answers, ...sent];
   const questions = done ? [] : openQuestions(items);
   const current = currentAnswers(answers);
-  // 남색 줄의 건수: 아직 아무도 답하지 않은 질문. 프로젝트 문서의 askOpen 이 아니라 항목과 답으로 센다.
+  // 「정해 주실 것 N건」: 아직 아무도 답하지 않은 질문. 프로젝트 문서의 askOpen 이 아니라 항목과 답으로 센다.
   const waiting = done ? 0 : unansweredCount(items, answers);
   const cells = reelCells(board);
   const myEmail = emailKey(email);
+
+  const say = done
+    ? project.deliveredAt && `${monthDay(project.deliveredAt)}에 넘겨 드렸습니다`
+    : project.weeksTotal > 0 && weekLine(project.week, project.weeksTotal);
 
   const send = async (draft: AnswerDraft) => {
     const uid = auth.currentUser?.uid;
@@ -150,45 +169,43 @@ export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScree
 
   return (
     <>
-      <Header brand={project.title} back={!single} backTo={backTo} who={who} onSignOut={signOut} onBoard />
+      <Header back={!single} backTo={backTo} who={who} onSignOut={signOut} onBoard />
       <main>
-        <section className={waiting > 0 ? "hero" : questions.length > 0 ? "hero answered" : "hero quiet"}>
+        <section className="hero">
+          <p className="pjn">{[project.title, admin ? adminClient : clientName].filter(Boolean).join(" · ")}</p>
           <h1>{done ? "끝난 프로젝트입니다" : project.headline}</h1>
-          <p className="say tnum">
-            {done
-              ? project.deliveredAt && `${monthDay(project.deliveredAt)}에 넘겨 드렸습니다`
-              : project.weeksTotal > 0 && weekLine(project.week, project.weeksTotal)}
-          </p>
-          {waiting > 0 && (
-            <a className="cta tnum" href="#ask">
-              <span>확인해 주실 것이 {waiting}건 있습니다</span>
-              <span className="btn">보러 가기</span>
-            </a>
-          )}
-          {cells.length > 0 && <Reel cells={cells} onZoom={setZoomed} />}
+          {say && <p className="say tnum">{say}</p>}
+          <Stages stages={board.stages} finished={done} />
         </section>
 
-        {questions.length > 0 && (
-          <AskBand
+        <div className="cols">
+          <section className="prog" id="progress" aria-labelledby="progress-h">
+            <h2 id="progress-h">진행</h2>
+            {items.every((it) => it.kind === "ask") && (
+              <p className="none">{done ? "남겨 둔 진행 내용이 없습니다." : "아직 올린 진행 내용이 없습니다. 작업을 시작하면 여기에 올려 드립니다."}</p>
+            )}
+            <Rows title="만드는 중" kind="doing" items={items.filter((it) => it.kind === "doing")} />
+            {cells.length > 0 && <Reel cells={cells} onZoom={setZoomed} />}
+            <Rows title="남은 일" kind="todo" items={items.filter((it) => it.kind === "todo")} />
+            {!done && <Schedule project={project} />}
+            <Rows title="끝난 일" kind="done" items={items.filter((it) => it.kind === "done").reverse()}>
+              <Past cells={pastCells(board)} onZoom={setZoomed} />
+            </Rows>
+          </section>
+          <YourTurn
             questions={questions}
             media={media}
             current={current}
             waiting={waiting}
+            steps={done ? [] : board.guide}
             canAnswer={!admin}
             myEmail={myEmail}
             onSend={send}
           />
-        )}
+        </div>
 
-        {!done && <Guide steps={board.guide} />}
+        <Records lines={recordLines(items, answers)} />
         <Faq />
-        <Rows title="만드는 중" items={items.filter((it) => it.kind === "doing")} />
-        <Rows title="끝난 일" items={items.filter((it) => it.kind === "done").reverse()}>
-          <Past cells={pastCells(board)} onZoom={setZoomed} />
-        </Rows>
-        <Rows title="남은 일" items={items.filter((it) => it.kind === "todo")} todo />
-        {!done && <Schedule project={project} />}
-        <Records lines={recordLines(items, answers)} nothingToAsk={questions.length === 0} />
       </main>
       <footer className="foot on-board tnum">
         {project.updatedAt > 0 && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAQ } from "./faq";
+import { FAQ, faqId } from "./faq";
 
 describe("공용 「자주 묻는 질문」", () => {
   const entries = FAQ.flatMap((g) => g.entries);
@@ -9,6 +9,13 @@ describe("공용 「자주 묻는 질문」", () => {
     for (const g of FAQ) expect(g.entries.length).toBeGreaterThan(0);
     for (const e of entries) expect([e.q.trim(), e.a.trim()]).not.toContain("");
     expect(new Set(entries.map((e) => e.q)).size).toBe(entries.length);
+  });
+
+  it("질문의 글로 화면의 자리(id)를 찾는다. 없는 질문이면 없다", () => {
+    const ids = entries.map((e) => faqId(e.q));
+    expect(new Set(ids).size).toBe(entries.length);
+    expect(ids[0]).toBe("faq-1");
+    expect(faqId("없는 질문")).toBeUndefined();
   });
 
   it("한 프로젝트에만 맞는 원화 금액이 없다(금액은 프로젝트의 「준비해 주실 것」에 적는다)", () => {

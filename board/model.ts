@@ -110,6 +110,16 @@ export interface GuideStep {
   body: string;
   /** 설명 아래에 붙는 작은 목록(「보내 주실 자료」). 없어도 된다. */
   list?: { title: string; items: string[] };
+  /** 끝난 단계. 흐리게 두고 「N단계 중 M단계 끝」에 센다. */
+  done?: true;
+}
+
+/** 맨 위 「단계 줄」의 한 칸. 순서대로 적고, 지금 단계 하나에만 now 를 적는다(그 앞은 끝난 단계로 그린다). */
+export interface Stage {
+  title: string;
+  /** 「1~3일차」처럼 때를 적은 글자. 없어도 된다. */
+  when?: string;
+  now?: true;
 }
 
 /** 「자주 묻는 질문」 하나. */
@@ -148,6 +158,8 @@ export interface BoardProject {
    * 규칙이 화면 쪽에서 고치게 해 주는 것은 memberEmails 와 지움 표시뿐이라, 관리자도 화면으로는 쓰지 못한다.
    */
   guide?: GuideStep[];
+  /** 맨 위의 단계 줄. 없으면 그리지 않는다. guide 와 같이 판 올리기만 넣는다. */
+  stages?: Stage[];
   /**
    * 「지움」 표시. 관리자가 화면에서 프로젝트를 지우면 서버 시각이 적히고 memberEmails 가 비워진다.
    * 이 필드가 있는 프로젝트는 어느 고객에게도 보이지 않고 관리 화면에도 나오지 않는다. 화면 쪽에서는 되돌릴 수 없다.

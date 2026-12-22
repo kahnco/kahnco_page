@@ -101,3 +101,9 @@ export const FAQ: readonly FaqGroup[] = [
     ],
   },
 ];
+
+/** 질문의 글 → 화면에서 그 질문의 번호(id). 그런 질문이 없으면 undefined. */
+export function faqId(q: string): string | undefined {
+  const at = FAQ.flatMap((g) => g.entries).findIndex((e) => e.q === q);
+  return at < 0 ? undefined : `faq-${at + 1}`;
+}
