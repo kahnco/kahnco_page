@@ -3,7 +3,7 @@
 // 올리기 스크립트(publish.ts)가 이 파일을 읽어 현황판에 반영한다. 모양이 틀리면 한국어 문장으로 무엇이 틀렸는지 알려 준다.
 // 예시: board/examples/motungi-order-app/board.json
 
-import { ANSWER_LIMITS, type ItemKind } from "../model.ts";
+import { ANSWER_LIMITS, type FaqEntry, type GuideStep, type ItemKind } from "../model.ts";
 import { extensionOf, FORMATS } from "./media-file.ts";
 
 /** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
@@ -46,6 +46,9 @@ export interface BoardFile {
   weeksTotal: number;
   nextUpdate?: string;
   deliveryDue?: string;
+  /** 「준비해 주실 것」 · 「자주 묻는 질문」. 적지 않았거나 빈 목록이면 undefined(올리면 그 칸이 사라진다). */
+  guide?: GuideStep[];
+  faq?: FaqEntry[];
   items: BoardFileItem[];
   media: BoardFileMedia[];
 }
@@ -63,10 +66,14 @@ const LISTS: { key: "done" | "doing" | "ask" | "todo"; label: string }[] = [
   { key: "todo", label: "남은 일" },
 ];
 
-const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "done", "doing", "ask", "todo", "media"];
+const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "guide", "faq", "done", "doing", "ask", "todo", "media"];
 const ITEM_KEYS = ["id", "title", "when", "media", "before", "after"];
 const ASK_KEYS = ["id", "title", "when", "short", "why", "options", "due", "memoHint", "closed"];
 const OPTION_KEYS = ["label", "desc", "recommended", "media"];
+const GUIDE_KEYS = ["title", "body", "list"];
+const FAQ_KEYS = ["q", "a"];
+/** 목록 하나에 적을 수 있는 수. 프로젝트 문서 하나에 들어가므로(문서 한도 1MB) 넉넉히 작게 둔다. */
+const MANY = { guide: 20, faq: 40, list: 20 } as const;
 const MEDIA_KEYS = ["file", "caption", "seconds", "w", "h", "poster"];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -142,6 +149,49 @@ export function validateBoardFile(input: unknown): BoardFileResult {
       deliveryDue = str(input.schedule, "delivery", "schedule", 40, false);
     }
   }
+
+  /** 없어도 되는 목록의 한 줄 한 줄. 목록이 아니거나 너무 길거나 { } 가 아닌 줄은 알리고 건너뛴다. */
+  const rows = (key: "guide" | "faq", allowed: string[]): { raw: Record<string, unknown>; where: string }[] => {
+    const list = input[key];
+    if (list === undefined) return [];
+    if (!Array.isArray(list) || list.length > MANY[key]) {
+      bad(key, `[ ] 로 감싼 목록이고 ${MANY[key]}개까지입니다.`);
+      return [];
+    }
+    return list.flatMap((raw: unknown, i: number) => {
+      const where = `${key}[${i}]`;
+      if (!isObject(raw)) {
+        bad(where, "{ } 로 감싼 한 덩이여야 합니다.");
+        return [];
+      }
+      onlyKeys(raw, allowed, where);
+      return [{ raw, where }];
+    });
+  };
+
+  // 준비해 주실 것(순서대로) · 자주 묻는 질문
+  const guide: GuideStep[] = rows("guide", GUIDE_KEYS).map(({ raw, where }) => {
+    const step: GuideStep = { title: str(raw, "title", where, 80) ?? "", body: str(raw, "body", where, 600) ?? "" };
+    if (raw.list === undefined) return step;
+    const at = `${where}.list`;
+    if (!isObject(raw.list)) {
+      bad(at, "{ title, items } 로 적습니다.");
+      return step;
+    }
+    const { list } = raw;
+    onlyKeys(list, ["title", "items"], at);
+    const title = str(list, "title", at, 60) ?? "";
+    if (!Array.isArray(list.items) || list.items.length === 0 || list.items.length > MANY.list) {
+      bad(`${at}.items`, `[ ] 로 감싼 글자 목록이고 1개에서 ${MANY.list}개까지입니다.`);
+      return step;
+    }
+    const items = list.items.map((v: unknown, j: number) => str({ [j]: v }, String(j), `${at}.items`, 200) ?? "");
+    return { ...step, list: { title, items } };
+  });
+  const faq: FaqEntry[] = rows("faq", FAQ_KEYS).map(({ raw, where }) => ({
+    q: str(raw, "q", where, 120) ?? "",
+    a: str(raw, "a", where, 1000) ?? "",
+  }));
 
   // 그림 · 영상 목록
   const media: BoardFileMedia[] = [];
@@ -307,6 +357,8 @@ export function validateBoardFile(input: unknown): BoardFileResult {
       weeksTotal: weeksTotal!,
       ...(nextUpdate ? { nextUpdate } : {}),
       ...(deliveryDue ? { deliveryDue } : {}),
+      ...(guide.length > 0 ? { guide } : {}),
+      ...(faq.length > 0 ? { faq } : {}),
       items,
       media,
     },

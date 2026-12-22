@@ -30,7 +30,7 @@ async function wipeBoard(): Promise<void> {
     for (const d of snap.docs) await d.ref.delete();
   }
   await conn.bucket().deleteFiles({ prefix: `${A1}/media/` });
-  await patchDocument(emu, A1, { headline: "지워 둔 문장", week: 0, weeksTotal: 0, askOpen: 9, nextUpdate: undefined, deliveryDue: undefined, updatedAt: new Date(0) });
+  await patchDocument(emu, A1, { headline: "지워 둔 문장", week: 0, weeksTotal: 0, askOpen: 9, nextUpdate: undefined, deliveryDue: undefined, guide: undefined, faq: undefined, updatedAt: new Date(0) });
 }
 
 /** 예시 폴더에서 영상 하나(멈춘 그림 포함)와 항목 둘을 뺀 폴더. */
@@ -83,7 +83,7 @@ describe("판 올리기 — 실제용(Admin SDK)과 에뮬레이터용이 같은
     for (const field of ["memberEmails", "clientId", "title", "state", "deliveredAt"]) {
       expect(after.project![field], field).toEqual(before.project![field]);
     }
-    // 고친 것은 판의 내용 7개 필드뿐이다.
+    // 고친 것은 판의 내용 9개 필드뿐이다.
     expect(Object.keys(after.project!).sort()).toEqual(Object.keys(before.project!).sort());
     expect(after.project!.updatedAt).toEqual({ timestampValue: "2026-12-08T03:00:00Z" });
   });

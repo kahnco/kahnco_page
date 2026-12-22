@@ -104,6 +104,20 @@ export interface BoardPerson {
 
 export type ProjectState = "진행 중" | "끝남";
 
+/** 「준비해 주실 것」의 한 단계. 번호는 적지 않는다(목록의 순서가 번호다). */
+export interface GuideStep {
+  title: string;
+  body: string;
+  /** 설명 아래에 붙는 작은 목록(「보내 주실 자료」). 없어도 된다. */
+  list?: { title: string; items: string[] };
+}
+
+/** 「자주 묻는 질문」 하나. */
+export interface FaqEntry {
+  q: string;
+  a: string;
+}
+
 /** boardProjects/{projectId} — 문서 번호는 추측할 수 없는 무작위 20자. */
 export interface BoardProject {
   clientId: string;
@@ -123,6 +137,12 @@ export interface BoardProject {
   nextUpdate?: string;
   /** 「일정」의 납품 예정 날짜 글자. 없으면 그 줄을 그리지 않는다. 판 올리기가 넣는다. */
   deliveryDue?: string;
+  /**
+   * 「준비해 주실 것」과 「자주 묻는 질문」. 없으면 그 칸을 그리지 않는다. 판 올리기만 넣는다:
+   * 규칙이 화면 쪽에서 고치게 해 주는 것은 memberEmails 와 지움 표시뿐이라, 관리자도 화면으로는 쓰지 못한다.
+   */
+  guide?: GuideStep[];
+  faq?: FaqEntry[];
   /**
    * 「지움」 표시. 관리자가 화면에서 프로젝트를 지우면 서버 시각이 적히고 memberEmails 가 비워진다.
    * 이 필드가 있는 프로젝트는 어느 고객에게도 보이지 않고 관리 화면에도 나오지 않는다. 화면 쪽에서는 되돌릴 수 없다.

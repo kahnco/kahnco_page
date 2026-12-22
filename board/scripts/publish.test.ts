@@ -127,6 +127,8 @@ const first = () =>
       { id: "ask-b", title: "나 질문", options: [{ label: "나", media: "m-b" }] },
     ],
     todo: [{ id: "todo-a", title: "결제", when: "4주차" }],
+    guide: [{ title: "사진", body: "보내 주십시오.", list: { title: "보내 주실 것", items: ["앞모습"] } }],
+    faq: [{ q: "언제 끝나나요?", a: "6주차입니다." }],
     media: {
       "m-a": { file: "a.png", caption: "메뉴" },
       "m-b": { file: "b.png" },
@@ -172,8 +174,10 @@ describe("판 올리기 — 무엇을 쓰는가", () => {
       updatedAt: NOW.toISOString(),
       nextUpdate: "11월 24일(화)",
       deliveryDue: "12월 11일(금)",
+      guide: [{ title: "사진", body: "보내 주십시오.", list: { title: "보내 주실 것", items: ["앞모습"] } }],
+      faq: [{ q: "언제 끝나나요?", a: "6주차입니다." }],
     });
-    expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1 });
+    expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1, guide: 1, faq: 1 });
   });
 
   it("답 · 열람 기록 · 볼 수 있는 사람은 건드리지 않는다: 그쪽으로 가는 쓰기가 하나도 없다", async () => {
@@ -239,6 +243,9 @@ describe("판 올리기 — 여러 번 올려도 같다", () => {
     // 일정을 파일에서 빼면 프로젝트 문서에서도 사라진다(그 칸을 그리지 않는다).
     expect(fake.docs.get(BASE)).not.toHaveProperty("nextUpdate");
     expect(fake.docs.get(BASE)).not.toHaveProperty("deliveryDue");
+    // 준비해 주실 것 · 자주 묻는 질문도 같다.
+    expect(fake.docs.get(BASE)).not.toHaveProperty("guide");
+    expect(fake.docs.get(BASE)).not.toHaveProperty("faq");
     // 답은 그대로다.
     expect(fake.docs.get(`${BASE}/answers/a1`)).toMatchObject({ itemId: "ask-a", choice: "가" });
   });

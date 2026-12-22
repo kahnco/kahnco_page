@@ -6,6 +6,7 @@ import {
   collection,
   collectionGroup,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -330,6 +331,53 @@ describe("17. 관리자는 고객사 · 사람 · 프로젝트를 정해진 모�
     await assertFails(updateDoc(doc(db, P, PROJECT_A1), { askOpen: 0 }));
     await assertFails(deleteDoc(doc(db, P, PROJECT_A1)));
     await assertFails(deleteDoc(doc(db, P, NEW_PID)));
+  });
+});
+
+describe("17-2. 「준비해 주실 것」 · 「자주 묻는 질문」은 판 올리기(서버)만 쓴다", () => {
+  const guide = [{ title: "서명", body: "링크를 열어 서명합니다." }];
+  const faq = [{ q: "언제 끝나나요?", a: "6주차입니다." }];
+
+  it("그 프로젝트의 고객과 관리자는 읽고, 다른 고객사 · 등록되지 않은 사람 · 인증 전 계정은 읽지 못한다", async () => {
+    await asAdmin(env, async (db) => {
+      await updateDoc(doc(db, P, PROJECT_A1), { guide, faq });
+    });
+    for (const who of [PEOPLE.a1, ADMIN]) {
+      const snap = await assertSucceeds(getDoc(doc(dbAs(env, who), P, PROJECT_A1)));
+      expect(snap.data()).toMatchObject({ guide, faq });
+    }
+    for (const who of [PEOPLE.b1, STRANGER, { ...PEOPLE.a1, verified: false }]) {
+      await assertFails(getDoc(doc(dbAs(env, who), P, PROJECT_A1)));
+    }
+  });
+
+  it("고객도 관리자도 화면 쪽에서는 넣거나 고치거나 지우지 못한다", async () => {
+    const write = async () => {
+      for (const who of [PEOPLE.a1, PEOPLE.b1, ADMIN]) {
+        const ref = doc(dbAs(env, who), P, PROJECT_A1);
+        await assertFails(updateDoc(ref, { guide: [] }));
+        await assertFails(updateDoc(ref, { faq: [{ q: "가?", a: "바꿈" }] }));
+        await assertFails(updateDoc(ref, { faq: [], memberEmails: arrayUnion(INVITED.email) }));
+      }
+    };
+    await write(); // 아직 없을 때
+    await asAdmin(env, async (db) => {
+      await updateDoc(doc(db, P, PROJECT_A1), { guide, faq });
+    });
+    await write(); // 이미 있을 때
+    for (const who of [PEOPLE.a1, ADMIN]) await assertFails(updateDoc(doc(dbAs(env, who), P, PROJECT_A1), { faq: deleteField() }));
+    // 새 프로젝트를 만들면서 끼워 넣을 수도 없다.
+    await assertFails(setDoc(doc(dbAs(env, ADMIN), P, "newProject0000000003"), { ...newProject(CLIENT_A), guide }));
+    await assertFails(setDoc(doc(dbAs(env, ADMIN), P, "newProject0000000003"), { ...newProject(CLIENT_A), faq }));
+  });
+
+  it("이 칸이 있는 프로젝트에도 배정 · 해제는 예전처럼 된다", async () => {
+    await asAdmin(env, async (db) => {
+      await updateDoc(doc(db, P, PROJECT_A2), { guide, faq });
+    });
+    const ref = doc(dbAs(env, ADMIN), P, PROJECT_A2);
+    await assertSucceeds(updateDoc(ref, { memberEmails: arrayUnion(PEOPLE.a2.email) }));
+    await assertSucceeds(updateDoc(ref, { memberEmails: arrayRemove(PEOPLE.a2.email) }));
   });
 });
 

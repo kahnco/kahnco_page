@@ -10,7 +10,7 @@
 // 하는 일
 //   1) board.json 을 확인한다(board-file.ts). 틀린 곳을 전부 한국어로 알려 주고 멈춘다.
 //   2) media/ 의 파일을 확인한다(media-file.ts): 종류, 크기 한도, 이름과 내용이 맞는지. 그림은 부가 정보를 지운다.
-//   3) 프로젝트 문서의 「판의 내용」만 고친다: headline, week, weeksTotal, askOpen, updatedAt, nextUpdate, deliveryDue.
+//   3) 프로젝트 문서의 「판의 내용」만 고친다: headline, week, weeksTotal, askOpen, updatedAt, nextUpdate, deliveryDue, guide, faq.
 //   4) 항목(items) · 그림 정보(media)를 이름(id) 그대로 다시 쓴다. 파일에서 빠진 것은 지운다. 그림 파일을 올린다.
 // 여러 번 돌려도 결과가 같다(이름이 같으면 같은 문서를 덮어쓴다). 내용이 같은 파일은 다시 올리지 않는다.
 //
@@ -61,7 +61,7 @@ export interface PublishStore {
 }
 
 /** 프로젝트 문서에서 올리기가 고칠 수 있는 필드. 이 밖의 것(memberEmails, clientId, title, state …)은 쓰지 않는다. */
-export const PROJECT_FIELDS = ["headline", "week", "weeksTotal", "askOpen", "updatedAt", "nextUpdate", "deliveryDue"] as const;
+export const PROJECT_FIELDS = ["headline", "week", "weeksTotal", "askOpen", "updatedAt", "nextUpdate", "deliveryDue", "guide", "faq"] as const;
 
 export interface PublishPlan {
   projectId: string;
@@ -76,6 +76,8 @@ export interface PublishPlan {
     itemsRemoved: number;
     media: number;
     mediaRemoved: number;
+    guide: number;
+    faq: number;
     bytes: number;
     stripped: number;
     /** 아직 답이 없는 질문 수. 프로젝트 문서의 askOpen 이 된다. */
@@ -217,6 +219,8 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
       updatedAt: now,
       nextUpdate: board.nextUpdate,
       deliveryDue: board.deliveryDue,
+      guide: board.guide?.map(({ list, ...step }) => (list ? { ...step, list: { ...list } } : step)),
+      faq: board.faq?.map((f) => ({ ...f })),
     },
     setDocs,
     deleteDocs,
@@ -228,6 +232,8 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
       itemsRemoved: removedItems.length,
       media: board.media.length,
       mediaRemoved: removedMedia.length,
+      guide: board.guide?.length ?? 0,
+      faq: board.faq?.length ?? 0,
       bytes,
       stripped,
       askOpen,
@@ -368,6 +374,7 @@ export function summaryLines(title: string, plan: PublishPlan, dryRun: boolean, 
     `${title} (${plan.projectId}) ${dryRun ? "— 올리면 이렇게 됩니다(아무것도 쓰지 않았습니다)" : "에 올렸습니다"}`,
     `  항목 ${s.items}개 (새로 ${s.itemsNew} · 다시 씀 ${s.items - s.itemsNew} · 지움 ${s.itemsRemoved})`,
     `  그림 · 영상 ${s.media}개 (파일 ${plan.uploads.length}개 ${size(s.bytes)}${dryRun ? "" : ` 가운데 바뀐 ${uploaded}개를 올림`}, 지운 부가 정보 ${s.stripped}바이트, 지움 ${s.mediaRemoved})`,
+    `  준비해 주실 것 ${s.guide}단계 · 자주 묻는 질문 ${s.faq}개`,
     `  확인해 주실 것 ${s.askOpen}건이 답을 기다립니다`,
     "  건드리지 않은 것: 답, 열람 기록, 볼 수 있는 사람",
   ];
