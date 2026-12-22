@@ -9,9 +9,12 @@ claude.ai 아티팩트로 쓰던 CTO 보고판을 Firebase 로 옮긴 것입니�
 
 ## 잠금 한 문장
 
-**Google 로 로그인했고 이메일이 인증된 계정이며, 그 이메일(소문자)의 문서가 허락 명단 `cto_readers` 에 있을 때만** `cto_*` 자료와 `cto/` 파일을 읽습니다.
+**이메일 · 비밀번호로 로그인했고 이메일 인증을 마친 계정이며, 그 이메일(소문자)의 문서가 허락 명단 `cto_readers` 에 있을 때만** `cto_*` 자료와 `cto/` 파일을 읽습니다.
 그 밖의 계정은 「볼 수 없는 계정입니다」만 보이고, 화면은 판 자료를 한 번도 요청하지 않습니다(자기 명단 자리 하나만 물어봄).
 
+- **가입 화면은 없습니다.** 같은 프로젝트라 계정도 하나입니다 — 고객 현황판(board.kahnco.me)에서 가입하고 인증한 계정으로 그대로 들어옵니다.
+- 인증을 마치지 않은 계정은 「이메일 인증을 마쳐 주세요」 안내와 「인증 메일 다시 받기」만 봅니다. 규칙도 `email_verified == true` 를 함께 보므로 자기 명단 자리조차 읽지 못합니다.
+- 「비밀번호를 잊었어요」는 그 이메일로 만든 계정이 있든 없든 같은 화면입니다. 틀린 비밀번호와 없는 계정도 같은 말입니다.
 - 허락 이메일 두 개는 **리포에 적지 않습니다**(공개 리포). CTO 가 IAM 계정으로 `cto_readers/<이메일>` 문서를 넣습니다(「올리는 순서」 C3).
 - 화면에서 쓸 수 있는 것은 `cto_answers/{id}` 하나뿐이고, 필드는 `choice` · `note` · `savedAt` · `seenByCto`(반드시 `false`) 넷만, 있는 항목(`cto_items/{id}`)에만 씁니다. 지우기 불가.
 - `cto_items` · `cto_entries` · `cto_meta` · `cto_readers` 는 화면 쪽에서 아무도 쓰지 못합니다. CTO 는 REST(IAM)로 규칙 밖에서 씁니다.
@@ -29,10 +32,11 @@ claude.ai 아티팩트로 쓰던 CTO 보고판을 Firebase 로 옮긴 것입니�
 | `app/index.html` | 원본 보고판의 머리 · 스타일 · 뼈대를 글자 그대로 + 로그인 문 · 로그아웃 단추 · 「옛 보고판에 있음」 줄 스타일 |
 | `app/board.js` | 원본 보고판 스크립트를 글자 그대로 옮긴 것. 바꾼 줄에는 `[cto-board]` 표시 |
 | `app/data.ts` | 원본이 쓰던 `window.claude.use("db")` 와 같은 모양의 껍데기(→ Firestore `cto_*`), 파일 주소(`cto/<경로>` 의 내려받기 주소) |
-| `app/main.ts` · `app/firebase.ts` | Google 로그인 → 명단 확인 → 원본 화면 시작 |
+| `app/main.ts` · `app/firebase.ts` | 이메일 · 비밀번호 로그인(재설정 메일 · 인증 메일 다시 받기) → 인증 확인 → 명단 확인 → 원본 화면 시작. 오류 문구와 메일 보내기는 고객 현황판 것(`board/app/authErrors.ts` · `sendMail.ts`)을 함께 씀 |
 | `tools/ctoboard.py` | CTO 쓰기 도구(아래) |
 | `tools/import_export.py` | 옛 보고판 내보내기(`board-export-1222`) → `cto_*` · `cto/` |
 | `tests/` | 규칙 시험 · 합치기 시험 · 고객 현황판 시험을 합친 규칙으로 돌리는 끼움 파일 |
+| `e2e/login.spec.ts` · `e2e/csp.spec.ts` | 화면 시험(`yarn test:cto:e2e`): 로그인 문 / 빌드한 묶음을 올라갈 응답 머리 아래에서(`scripts/serve-smoke.ts` 가 `dist-smoke` 로 빌드해 내어 줌) |
 | `e2e/screens.ts` · `e2e/check.ts` | 맥 크롬으로 원본과 나란히 찍기 · 동작 확인(에뮬레이터) |
 
 ## 규칙 합치기 — 이 프로젝트의 규칙은 이제 여기서 올립니다
@@ -55,16 +59,18 @@ python3 -I cto-board/tools/ctoboard.py --emulator set cto_readers/reader@cto.exa
 python3 -I cto-board/tools/import_export.py docs  --emulator
 python3 -I cto-board/tools/import_export.py plan  --out /tmp/cto-plan.json
 python3 -I cto-board/tools/import_export.py media --emulator --plan /tmp/cto-plan.json
-yarn dev:cto                               # http://127.0.0.1:5951 — 「Google 로 로그인」은 에뮬레이터의 가짜 계정 고르기 창이 뜬다
-node cto-board/e2e/check.ts /tmp           # 거절 화면 · 저장소 그림 · 답 저장 확인
+yarn dev:cto                               # http://127.0.0.1:5951
+node cto-board/e2e/check.ts /tmp           # 거절 화면 · 저장소 그림 · 답 저장 확인. 계정도 만든다: reader@cto.example / reader-password-2026
 ```
 
 ## 시험
 
 | 명령 | 무엇 | 결과(12-22) |
 | --- | --- | --- |
-| `yarn test:cto:rules` | CTO 규칙 14개 + 합치기 5개 (CTO 에뮬레이터) | 19 통과 |
+| `yarn test:cto:rules` | CTO 규칙 15개 + 합치기 5개 (CTO 에뮬레이터) | 20 통과 |
 | `yarn test:cto:board-rules` | 고객 현황판 규칙 시험 **전부를 합친 규칙으로** + 바꿔 읽기 확인 1개 (고객 현황판 에뮬레이터) | 122 통과 (121 + 1) |
+| `yarn test:cto:e2e` | 로그인 문 6개(명단 + 인증 · 명단 아님 · 인증 전 2 · 재설정 · 틀린 비밀번호) + CSP 1개. 그림용 1개는 `CTO_SHOTS_DIR` 를 줄 때만 | 7 통과 |
+| `yarn typecheck:cto` | 형 검사 | 통과 |
 | `yarn test:rules` | 고객 현황판 규칙 시험(원래 그대로) | 121 통과 |
 | `python3 -I -m unittest discover -s cto-board/tools` | 쓰기 도구 단위 시험 | 8 통과 |
 
@@ -110,7 +116,7 @@ python3 -I $T status --running "덕아웃 담당: 시험 중" "밤지기 담당:
 1. 자료를 읽고 쓰는 자리: `window.claude.use("db")` → `api.db()`(같은 모양의 Firestore 껍데기). 실패 안내 글에서 「claude.ai 에 로그인한 상태로」를 뺐습니다.
 2. 파일 주소: 그림 · 영상 · 포스터 · 대표 그림 · 크게 보기 · 자료 HTML(과 그 안의 그림) · 상대 경로 링크를 `cto/<경로>` 의 내려받기 주소로 바꿔 넣습니다(한 번 받은 주소는 기억).
 3. 저장소에 없는 파일: 그 자리를 「옛 보고판에 있음 · <경로>」 한 줄로.
-4. 머리에 「로그아웃」 작은 단추, 로그인 전 · 허락 안 된 계정의 문(「볼 수 없는 계정입니다」 + 「다른 계정으로 로그인」).
+4. 머리에 「로그아웃」 작은 단추, 로그인 문(이메일 · 비밀번호, 재설정 메일, 인증 안내, 「볼 수 없는 계정입니다」 + 「다른 계정으로 로그인」).
 5. `claude:viewport-fit-sides` 메타 한 줄 삭제(claude.ai 전용).
 
 원본에 있던 버릇도 그대로 옮겼습니다: 이미 답한 질문의 선택을 바꾸면 그 프로젝트에 「답 대기」가 없을 때 저장 막대가 다음에 다시 그릴 때(프로젝트를 다시 누를 때)까지 숨어 있습니다.
@@ -122,7 +128,7 @@ python3 -I $T status --running "덕아웃 담당: 시험 중" "밤지기 담당:
 
 | 순서 | 할 일 | 누가 |
 | --- | --- | --- |
-| 1 | Google 로그인 켜기, 승인된 도메인 추가 | 사장님 ①② |
+| 1 | board.kahnco.me 에서 가입 · 이메일 인증, 승인된 도메인 추가(권장) | 사장님 ①② |
 | 2 | 사이트 만들기 | CTO C1 |
 | 3 | 지금 규칙 받아 두기 → 합친 규칙 올리기 | CTO C2 |
 | 4 | 허락 명단 두 줄 | CTO C3 |
@@ -133,8 +139,8 @@ python3 -I $T status --running "덕아웃 담당: 시험 중" "밤지기 담당:
 
 ### 사장님이 콘솔에서 하실 것
 
-- **① Google 로그인 켜기** — Firebase 콘솔 → Authentication → 로그인 방법 → 「Google」 사용 설정(지원 이메일 고르기). 고객 현황판의 이메일/비밀번호 로그인에는 영향 없습니다. 되돌리기: 같은 곳에서 사용 중지.
-- **② 승인된 도메인** — Authentication → 설정 → 승인된 도메인에 `kahnco-cto.web.app`, `cto.kahnco.me` 추가. 빠지면 로그인 창이 `auth/unauthorized-domain` 으로 실패합니다.
+- **① 계정** — 허락 명단에 넣을 이메일로 board.kahnco.me 에서 가입하고 메일의 인증 링크를 누릅니다(이미 했으면 그대로). 콘솔에서 켤 로그인 방법은 없습니다 — 고객 현황판이 쓰는 「이메일/비밀번호」를 함께 씁니다.
+- **② 승인된 도메인(권장)** — Authentication → 설정 → 승인된 도메인에 `kahnco-cto.web.app`, `cto.kahnco.me` 추가. 재설정 · 인증 메일의 링크를 처리한 뒤 보고판으로 돌아오는 버튼에 쓰입니다. 빠져도 로그인은 되고 메일도 갑니다(돌아오는 버튼만 없음). 되돌리기: 목록에서 빼기.
 - **③ DNS(가비아, `kahnco.me` 의 DNS 관리)** — 호스팅 → `kahnco-cto` → 맞춤 도메인 추가 → `cto.kahnco.me`. 콘솔이 보여 주는 값을 넣습니다. 보통은:
   - **CNAME** — 호스트 `cto`, 값 `kahnco-cto.web.app.`(끝에 점). 콘솔이 A 레코드 `199.36.158.100` 을 보여 주면 그것을 넣습니다.
   - **TXT** — 호스트 `cto`, 값 `hosting-site=kahnco-cto`(소유 확인용, 콘솔이 보여 줄 때만). TTL 600.
@@ -194,7 +200,8 @@ firebase deploy --config cto-board/firebase.json --project yourthoughts-5138d --
 
 ## 확인하지 못한 것 (실제 프로젝트에서 처음 보게 될 것)
 
-- 실제 Google 로그인 창(팝업)과 `Cross-Origin-Opener-Policy: same-origin-allow-popups`, CSP 아래에서 로그인 · Firestore 실시간 구독 · 저장소 그림이 막히지 않는지. 에뮬레이터 개발 서버에는 응답 머리가 없습니다.
+- 실제 서버에서의 로그인 · 재설정 · 인증 메일. CSP 아래의 로그인 · 재설정 요청 · 판 읽기는 `e2e/csp.spec.ts` 가 에뮬레이터로 봤고, 저장소 그림 · 영상은 CSP 아래에서 보지 않았습니다.
+- 메일의 링크는 프로젝트 전체 설정(「작업 URL」)을 따릅니다. 고객 현황판 쪽에서 그것을 `board.kahnco.me/reset` 으로 바꾸면 여기서 보낸 재설정 · 인증 메일도 고객 현황판 화면에서 열립니다(처리는 되고, 끝나면 `cto.kahnco.me` 를 직접 엽니다).
 - 운영 저장소에서 `getDownloadURL` 이 GCS JSON API 로 올린 파일(토큰 메타데이터 붙임)에 주소를 주는지 — 에뮬레이터에서는 됨.
 - `ctoboard.py` 의 운영 쪽(gcloud 토큰, `x-goog-user-project`, GCS 올리기). 에뮬레이터에서만 돌렸습니다.
 - 내려받기 주소(`...&token=`)는 주소를 아는 사람이면 규칙 없이 받을 수 있는 주소입니다(Firebase 의 보통 방식). 화면 밖으로 주소가 새지 않는 한 문제는 없지만, 더 잠그려면 나중에 `getBlob`(매번 규칙 확인) 방식으로 바꿀 수 있습니다 — 영상은 통째로 받게 되는 대가가 있습니다.

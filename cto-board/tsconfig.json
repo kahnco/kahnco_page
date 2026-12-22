@@ -12,5 +12,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["app", "scripts", "tests", "e2e", "vite.config.ts", "vitest.config.ts", "vitest.board.config.ts"]
+  "include": ["app", "scripts", "tests", "e2e", "playwright.config.ts", "vite.config.ts", "vitest.config.ts", "vitest.board.config.ts"]
 }

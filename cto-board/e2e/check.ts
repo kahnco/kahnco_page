@@ -2,10 +2,12 @@
 //   node cto-board/e2e/check.ts <출력 폴더>
 import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
+import { ensureAccount, signIn } from "./helpers.ts";
 
 const out = process.argv[2] ?? "/tmp";
 const browser = await chromium.launch({ channel: "chrome" });
-const signIn = (email: string) => (window as unknown as { __ctoEmuSignIn: (x: string) => Promise<unknown> }).__ctoEmuSignIn(email);
+await ensureAccount("someone@else.example");
+await ensureAccount("reader@cto.example");
 const result: Record<string, unknown> = {};
 
 // 1) 허락 안 된 계정: 「볼 수 없는 계정입니다」, 판 자료 요청이 없어야 한다
@@ -15,10 +17,9 @@ const result: Record<string, unknown> = {};
   const asked: string[] = [];
   p.on("request", (r) => { if (/cto_(items|entries|answers|meta)|\/o\/cto%2F/.test(decodeURIComponent(r.url()) + r.postData())) asked.push(r.url()); });
   await p.goto("http://127.0.0.1:5951/");
-  await p.waitForSelector("#gate-in:not([hidden])");
+  await p.waitForSelector("#gate-email:visible");
   result.gateBeforeLogin = await p.textContent("#gate-msg");
-  await p.waitForFunction(() => "__ctoEmuSignIn" in window);
-  await p.evaluate(signIn, "someone@else.example");
+  await signIn(p, "someone@else.example");
   await p.waitForFunction(() => document.getElementById("gate-msg")?.textContent === "볼 수 없는 계정입니다.");
   await p.waitForTimeout(1500);
   result.deniedMsg = await p.textContent("#gate-msg");
@@ -32,8 +33,7 @@ const result: Record<string, unknown> = {};
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const p = await ctx.newPage();
   await p.goto("http://127.0.0.1:5951/");
-  await p.waitForFunction(() => "__ctoEmuSignIn" in window);
-  await p.evaluate(signIn, "reader@cto.example");
+  await signIn(p, "reader@cto.example");
   await p.waitForSelector("#plist .pitem");
   // 프로젝트를 차례로 눌러, 저장소에서 받은 그림이 실제로 그려지는 곳과 고를 선택지가 있는 곳을 찾는다
   const ids = await p.$$eval("#plist .pitem", (bs) => bs.map((b) => b.id));
