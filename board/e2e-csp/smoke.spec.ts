@@ -151,7 +151,7 @@ test("고객: 로그인 → 목록 → 현황판의 그림 · 영상 · 크게 �
   const q = page.locator('[data-item="ask-slot"]');
   await q.getByRole("radio", { name: /30분 간격/ }).check();
   await q.getByRole("button", { name: "보내기" }).click();
-  await expect(page.locator("#ask .cnt")).toHaveText("1");
+  await expect(page.locator("#ask .pill")).toHaveText("1개 답 기다림");
 
   // 글꼴: 스타일시트(style-src)와 글꼴 파일(font-src)이 막히지 않았다. CDN 에 닿지 않는 환경이면 이 줄은 건너뛴다.
   const sheet = await page.evaluate(() => Array.from(document.styleSheets).some((s) => (s.href ?? "").includes("cdn.jsdelivr.net")));

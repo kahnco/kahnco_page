@@ -52,7 +52,7 @@ export interface BoardFile {
   weeksTotal: number;
   nextUpdate?: string;
   deliveryDue?: string;
-  /** 「준비해 주실 것」. 적지 않았거나 빈 목록이면 undefined(올리면 그 칸이 사라진다). */
+  /** 「진행해 주실 절차」. 적지 않았거나 빈 목록이면 undefined(올리면 그 칸이 사라진다). */
   guide?: GuideStep[];
   /** 맨 위 단계 줄. 적지 않았거나 빈 목록이면 undefined(올리면 줄이 사라진다). */
   stages?: Stage[];
@@ -196,7 +196,7 @@ export function validateBoardFile(input: unknown): BoardFileResult {
     bad("stages", "지금 단계 하나에만 now: true 를 적습니다.");
   }
 
-  // 준비해 주실 것(순서대로)
+  // 진행해 주실 절차(순서대로)
   const guide: GuideStep[] = rows("guide", GUIDE_KEYS).map(({ raw, where }) => {
     const step: GuideStep = { title: str(raw, "title", where, 80) ?? "", body: str(raw, "body", where, 600) ?? "" };
     if (flag(raw, "done", where)) step.done = true;

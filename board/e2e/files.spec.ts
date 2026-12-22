@@ -6,7 +6,7 @@ import { seed } from "../scripts/seed.ts";
 import { PDF, PDF_NAME, publishWithFiles, ZIP, ZIP_NAME } from "./attach.ts";
 import { expectNoSideScroll, readStatus, signIn, tokenFor, trackRequests, unfoldBoard, waitForQuiet, watch } from "./helpers.ts";
 
-// 「진행」의 줄을 누르면 펼쳐지는 상세 글과 첨부(미리보기 · 내려받기).
+// 「칸코테크 작업 현황」의 줄을 누르면 펼쳐지는 상세 글과 첨부(미리보기 · 내려받기).
 // PDF 미리보기는 브라우저의 PDF 보기가 있어야 한다. 가벼운 머리 없는 브라우저에는 없어서 온전한 것을 쓴다(창은 뜨지 않는다).
 test.use({ channel: "chromium" });
 

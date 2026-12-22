@@ -59,7 +59,7 @@ describe("판 파일(board.json) 확인", () => {
     expect(withIt.ok && [withIt.board.nextUpdate, withIt.board.deliveryDue]).toEqual(["11월 24일(화)", "12월 11일(금)"]);
   });
 
-  it("준비해 주실 것은 없어도 되고, 있으면 적힌 순서 그대로 실린다", () => {
+  it("진행해 주실 절차는 없어도 되고, 있으면 적힌 순서 그대로 실린다", () => {
     const without = validateBoardFile({ ...base(), guide: [] });
     expect(without.ok && [without.board.guide, without.board.hasOldFaq]).toEqual([undefined, undefined]);
     const guide = [{ title: "나", body: "둘" }, { title: "가", body: "하나", list: { title: "자료", items: ["로고", "사진"] } }];
@@ -113,7 +113,7 @@ describe("판 파일(board.json) 확인", () => {
     ["guide 모르는 이름", { guide: [{ title: "가", body: "나", when: "1주차" }] }, /guide\[0\]\.when: 알 수 없는 이름/],
     ["guide 작은 목록이 빔", { guide: [{ title: "가", body: "나", list: { title: "다", items: [] } }] }, /guide\[0\]\.list\.items: /],
     ["guide 작은 목록의 빈 줄", { guide: [{ title: "가", body: "나", list: { title: "다", items: ["라", " "] } }] }, /guide\[0\]\.list\.items\.1: 비어/],
-  ])("준비해 주실 것이 틀리면 알려 준다: %s", (_, extra, message) => {
+  ])("진행해 주실 절차가 틀리면 알려 준다: %s", (_, extra, message) => {
     const errors = errorsOf({ ...base(), ...extra });
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(message);

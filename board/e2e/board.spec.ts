@@ -25,8 +25,8 @@ const target = readTarget();
 const STORAGE = baseUrl(target.storage!);
 const A1 = `boardProjects/${PROJECT_A1}`;
 const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
-/** 「정해 주실 것」 옆의 수(아직 답이 없는 질문). 모두 답하면 없다. */
-const left = (page: Page) => page.locator("#ask .cnt");
+/** 「결정해 주실 사항」 옆의 알약(아직 답이 없는 질문 수). 모두 답하면 없다. */
+const left = (page: Page) => page.locator("#ask .blkh .pill");
 const question = (page: Page, id: string) => page.locator(`[data-item="${id}"]`);
 const records = (page: Page) => page.locator("#log .log > li");
 
@@ -197,7 +197,7 @@ test("(도) 첫 화면은 그림을 기다리지 않는다. 그림이 늦게 와
 
   // 그림은 아직 한 장도 오지 않았다.
   await expect(h1(page)).toHaveText("지금은 예약 시간을 고르는 화면을 만들고 있습니다");
-  await expect(left(page)).toHaveText("2");
+  await expect(left(page)).toHaveText("2개 답 기다림");
   await expect(page.locator("#ask h4").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "정한 것 기록" })).toBeAttached();
   expect(held).toBeGreaterThan(0);
@@ -216,7 +216,7 @@ test("(도) 첫 화면은 그림을 기다리지 않는다. 그림이 늦게 와
 test("(도-2) 그림은 보일 때 받는다: 좁은 화면에서는 가려진 그림을 받지 않다가, 내려가면 받는다", async ({ page }) => {
   const storage = storageRequests(page);
   await signIn(page, PEOPLE.dohyun, `/p/${PROJECT_A1}`);
-  // 접힌 「진행」을 펼치기만 한다(질문까지 펼치면 아래로 내려가면서 지난 화면을 받는다).
+  // 접힌 「칸코테크 작업 현황」을 펼치기만 한다(질문까지 펼치면 아래로 내려가면서 지난 화면을 받는다).
   await page.locator("#progress > .more > summary").click();
   await expect.poll(() => page.locator(".reel img").count()).toBeGreaterThan(0);
   await page.waitForLoadState("networkidle");
@@ -269,12 +269,13 @@ test("(로) 받지 못한 그림은 조용한 빈 자리가 된다. 나머지는
 test("(모) 선택지를 골라 답한다: 추천은 표시만 있고 미리 골라져 있지 않다. 보내면 그 자리에서 확인하고, 건수가 줄고, 기록 맨 위에 남는다", async ({ page }) => {
   const net = watch(page);
   await openBoard(page, PEOPLE.seojin);
-  await expect(left(page)).toHaveText("2");
+  await expect(left(page)).toHaveText("2개 답 기다림");
   await expect(records(page)).toHaveCount(3);
 
   const q = question(page, "ask-slot");
-  // 고르기 전에는 질문과 선택지만 보인다.
-  await expect(q.getByRole("button", { name: "보내기" })).toHaveCount(0);
+  // 고르기 전에는 글 칸이 없고 「보내기」를 누를 수 없다.
+  await expect(q.getByRole("textbox")).toHaveCount(0);
+  await expect(q.getByRole("button", { name: "보내기" })).toBeDisabled();
   await expect(q.getByRole("radio")).toHaveCount(3);
   for (const r of await q.getByRole("radio").all()) await expect(r).not.toBeChecked();
   await expect(q.locator(".opt").nth(0)).toContainText("30분 간격추천");
@@ -297,7 +298,7 @@ test("(모) 선택지를 골라 답한다: 추천은 표시만 있고 미리 골
   await expect(sent).toContainText("이 답대로 작업하고, 아래 「정한 것 기록」에 남겼습니다.");
   await expect(q.locator("form")).toHaveCount(0);
   // 건수가 준다.
-  await expect(left(page)).toHaveText("1");
+  await expect(left(page)).toHaveText("1개 답 기다림");
   // 기록 맨 위에 방금 보낸 답.
   await expect(records(page)).toHaveCount(4);
   await expect(records(page).first()).toHaveClass("new");
@@ -337,7 +338,7 @@ test("(보) 「다른 의견」을 고르면 글 칸이 열리고, 적은 글이
 
   await expect(q.locator(".sent-b")).toHaveText("다른 의견품절이어도 내일 나오는 시간은 보였으면 해요");
   await expect(records(page).first()).toHaveText("방금 · 윤서진다 팔린 빵 표시다른 의견: 품절이어도 내일 나오는 시간은 보였으면 해요");
-  await expect(left(page)).toHaveText("1");
+  await expect(left(page)).toHaveText("1개 답 기다림");
 
   await net.settle();
   const docs = await answersOf();
@@ -367,7 +368,7 @@ test("(소) 「다른 의견」을 고르고 글을 비운 채 보내면 그 자
   await q.getByRole("button", { name: "보내기" }).click();
   await expect(alert).toHaveText("내용을 적어 주세요.");
   await expect(q.locator("form")).toBeVisible();
-  await expect(left(page)).toHaveText("2");
+  await expect(left(page)).toHaveText("2개 답 기다림");
 
   // 다른 선택지로 바꾸면 안내가 사라지고, 글은 안 써도 되는 메모가 된다.
   await q.getByRole("radio", { name: /1시간 간격/ }).check();
@@ -390,14 +391,14 @@ test("(오) 「다시 고르기」는 새 답을 하나 더 만든다. 지금의
   await q.getByRole("button", { name: "다시 고르기" }).click();
   await expect(q.locator("form")).toBeVisible();
   // 다시 고르는 동안에도 건수는 그대로다(이미 답이 있는 질문이다).
-  await expect(left(page)).toHaveText("1");
+  await expect(left(page)).toHaveText("1개 답 기다림");
   for (const r of await q.getByRole("radio").all()) await expect(r).not.toBeChecked();
   await q.getByRole("radio", { name: /1시간 간격/ }).check();
   await q.getByRole("textbox").fill("주말만 30분으로");
   await q.getByRole("button", { name: "보내기" }).click();
 
   await expect(q.locator(".sent-b")).toHaveText("1시간 간격메모: 주말만 30분으로");
-  await expect(left(page)).toHaveText("1");
+  await expect(left(page)).toHaveText("1개 답 기다림");
   await expect(records(page)).toHaveCount(5);
   await expect(records(page).nth(0)).toHaveText("방금 · 윤서진받으러 오는 시간 간격1시간 간격 · 메모: 주말만 30분으로");
   await expect(records(page).nth(1)).toHaveText("방금 · 윤서진받으러 오는 시간 간격30분 간격");
@@ -425,7 +426,7 @@ test("(조) 모두 답하면 건수에서 빠진다. 같은 고객사의 다른 
   await openBoard(page, PEOPLE.seojin);
   await question(page, "ask-slot").getByRole("radio", { name: /30분 간격/ }).check();
   await question(page, "ask-slot").getByRole("button", { name: "보내기" }).click();
-  await expect(left(page)).toHaveText("1");
+  await expect(left(page)).toHaveText("1개 답 기다림");
   await question(page, "ask-soldout").getByRole("radio", { name: /목록에서 숨기기/ }).check();
   await question(page, "ask-soldout").getByRole("button", { name: "보내기" }).click();
 
@@ -502,7 +503,7 @@ test("(코) 연결이 끊겼거나 서버가 거절하면 다시 보내 달라�
   await expect(memo).toHaveValue("주말에는 30분 간격이 좋겠어요");
   await expect(q.getByRole("radio", { name: /1시간 간격/ })).toBeChecked();
   await expect(q.getByRole("button", { name: "보내기" })).toBeEnabled();
-  await expect(left(page)).toHaveText("2");
+  await expect(left(page)).toHaveText("2개 답 기다림");
   await expect(records(page)).toHaveCount(3);
   expect(await answersOf()).toHaveLength(0);
   await context.setOffline(false);
@@ -562,7 +563,7 @@ test("(토) 열람 기록은 탭마다 프로젝트당 한 번만 남는다. 남
   const pageErrors: string[] = [];
   p2.on("pageerror", (e) => pageErrors.push(String(e)));
   await openBoard(p2, PEOPLE.seojin);
-  await expect(left(p2)).toHaveText("2");
+  await expect(left(p2)).toHaveText("2개 답 기다림");
   await expect.poll(() => blocked).toBe(1);
   await p2.waitForTimeout(600);
   expect(blocked).toBe(1);
@@ -654,7 +655,7 @@ test("(호) 관리자의 「고객 화면 보기」는 읽기만 한다: 답하�
 
   // 고객이 보는 것과 같은 내용.
   await expect(h1(page)).toHaveText("지금은 예약 시간을 고르는 화면을 만들고 있습니다");
-  await expect(left(page)).toHaveText("1");
+  await expect(left(page)).toHaveText("1개 답 기다림");
   await slideReel(page);
   await expect(page.locator(".reel img")).toHaveCount(6);
   await expect(page.locator("#ask h4")).toHaveText([
@@ -707,7 +708,7 @@ test("(교) 판을 다시 올려도 답은 그대로다. 목록의 「확인해 
   await openBoard(page, PEOPLE.seojin);
   await question(page, "ask-slot").getByRole("radio", { name: /30분 간격/ }).check();
   await question(page, "ask-slot").getByRole("button", { name: "보내기" }).click();
-  await expect(left(page)).toHaveText("1");
+  await expect(left(page)).toHaveText("1개 답 기다림");
   const before = JSON.stringify(await listDocuments(target, `${A1}/answers`));
   const members = JSON.stringify((await getDocumentFields(target, A1))!.memberEmails);
   const events = JSON.stringify(await listDocuments(target, `${A1}/events`));
@@ -727,7 +728,7 @@ test("(교) 판을 다시 올려도 답은 그대로다. 목록의 「확인해 
   await expect(page.locator("ol.list > li").first()).toContainText("확인해 주실 것 1건");
   await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
   await unfoldBoard(page);
-  await expect(left(page)).toHaveText("1");
+  await expect(left(page)).toHaveText("1개 답 기다림");
   await expect(records(page)).toHaveCount(4);
   await expect(records(page).first()).toContainText("30분 간격");
   await expect(page.locator(".reel img").first()).toBeVisible();
@@ -748,10 +749,10 @@ test("(규) 답하면 목록의 건수도 바로 준다: 판을 다시 올리지
 
   // 현황판에서 하나 답하고 「내 프로젝트」로 돌아오면 바로 1건이다. 돌아올 때 서버에 더 묻지 않는다.
   await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
-  await expect(left(page)).toHaveText("2");
+  await expect(left(page)).toHaveText("2개 답 기다림");
   await question(page, "ask-slot").getByRole("radio", { name: /30분 간격/ }).check();
   await question(page, "ask-slot").getByRole("button", { name: "보내기" }).click();
-  await expect(left(page)).toHaveText("1");
+  await expect(left(page)).toHaveText("1개 답 기다림");
   await net.settle();
   const asked = net.requests.length;
   await page.getByRole("link", { name: "내 프로젝트" }).click();
@@ -778,7 +779,7 @@ test("(규) 답하면 목록의 건수도 바로 준다: 판을 다시 올리지
   expect(net.errors).toEqual([]);
 });
 
-test("(구) 정할 것이 없는 판: 「고객님 차례」는 한 줄이다. 끝난 프로젝트에는 일정도 없다", async ({ page }) => {
+test("(구) 정할 것이 없는 판: 「고객님께서 해 주실 일」은 한 줄이다. 끝난 프로젝트에는 일정도 없다", async ({ page }) => {
   const net = watch(page);
   await openBoard(page, PEOPLE.maru, PROJECT_B1);
   await expect(left(page)).toHaveCount(0);
@@ -799,16 +800,16 @@ test("(구) 정할 것이 없는 판: 「고객님 차례」는 한 줄이다. �
   await expect(page.locator(".rows h3")).toHaveText(["끝난 일"]);
   await expect(page.locator(".nx")).toHaveCount(0);
   await expect(page.locator("#progress > .more > summary .morel")).toHaveText(/^끝난 일 \d+개 보기/);
-  await expect(page.locator("#you")).toHaveText("고객님 차례지금은 하실 일이 없습니다");
+  await expect(page.locator("#you")).toHaveText("지금은 해 주실 일이 없습니다");
 });
 
-test("(두) 배정된 고객은 「준비해 주실 것」을 순서대로 보고, 「자주 묻는 질문」은 눌러서(키보드로도) 답을 펼친다", async ({ page }) => {
+test("(두) 배정된 고객은 「진행해 주실 절차」를 순서대로 보고, 「자주 묻는 질문」은 눌러서(키보드로도) 답을 펼친다", async ({ page }) => {
   const net = watch(page);
   await openBoard(page, PEOPLE.dohyun);
 
-  await expect(page.locator("main h2")).toHaveText(["진행", "고객님 차례", "정한 것 기록"]);
+  await expect(page.locator("main h2")).toHaveText(["고객님께서 해 주실 일", "칸코테크 작업 현황", "정한 것 기록"]);
   await expect(page.locator("#progress h3")).toHaveText(["만드는 중", "이번에 만든 화면", "남은 일", "일정", "끝난 일"]);
-  await expect(page.locator("#you h3")).toHaveText(["정해 주실 것 2", "준비해 주실 것 1 / 3"]);
+  await expect(page.locator("#you h3")).toHaveText(["결정해 주실 사항 2개 답 기다림", "진행해 주실 절차 1 / 3"]);
   const steps = page.locator("#guide > ol > li");
   await expect(steps.locator("summary")).toHaveText(["✓가게 사진", "2스토어 계정", "3가게 태블릿"]);
   // 지금 할 단계(안 끝난 첫 단계)만 본문까지 보인다. 끝난 단계는 「나머지」에 접혀 있다.
@@ -856,7 +857,7 @@ test("(루) 다른 고객사의 사람은 그 준비 목록을 화면에서도 �
   expect(await readStatus(await tokenFor(PEOPLE.dohyun.email, PEOPLE.dohyun.password), A1)).toBe(200);
 });
 
-test("(무) 끝난 프로젝트에는 「준비해 주실 것」이 없고 「자주 묻는 질문」은 남는다", async ({ page }) => {
+test("(무) 끝난 프로젝트에는 「진행해 주실 절차」가 없고 「자주 묻는 질문」은 남는다", async ({ page }) => {
   await patchDocument(target, `boardProjects/${PROJECT_A2}`, {
     guide: [{ title: "가게 사진", body: "보내 주십시오." }],
   });
@@ -897,13 +898,14 @@ test("(부) 「자주 묻는 질문」은 공용: 두 고객사가 글자까지 
   }
 });
 
-test("(수) 배치: 맨 위에 이름 · 상태 · 단계 줄, PC 는 두 칸이 나란히, 폰은 진행 → 고객님 차례로 쌓인다. 「자주 묻는 질문」은 맨 아래", async ({ page }) => {
+test("(수) 배치: 맨 위에 이름 · 상태 · 단계 줄, 그 아래 한 줄로 해 주실 일 → 작업 현황 → 기록 → 자주 묻는 질문. PC 와 폰이 같은 순서다", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, PEOPLE.dohyun, `/p/${PROJECT_A1}`);
   await expect(page.locator(".hero .pjn")).toHaveText("모퉁이빵집 예약 주문 앱 · 모퉁이빵집");
   await expect(page.locator(".stages .nm")).toHaveText(["화면 설계", "화면 만들기", "결제 · 알림", "가게용 화면", "스토어 등록"]);
   await expect(page.locator('.stages [aria-current="step"]')).toHaveText("지금 단계: 화면 만들기2~3주차");
   await expect(page.locator(".stages .done .nm")).toHaveText(["화면 설계"]);
+  await expect(page.locator(".stp")).toHaveText("2 / 5 단계 · 화면 만들기 · 다음은 결제 · 알림(4주차)");
   // 끝난 일은 최근 것이 위.
   await expect(page.locator(".rows.done .t").first()).toHaveText("간편 로그인");
 
@@ -912,20 +914,23 @@ test("(수) 배치: 맨 위에 이름 · 상태 · 단계 줄, PC 는 두 칸이
     return { prog, you, log, faq };
   };
   const wide = await boxes();
-  expect(Math.abs(wide.prog.y - wide.you.y)).toBeLessThan(2);
-  expect(wide.you.x).toBeGreaterThan(wide.prog.x + wide.prog.width);
+  // 카드 넷과 제목이 같은 왼쪽 선 · 같은 폭(760)에 선다.
+  for (const b of Object.values(wide)) expect([b.x, b.width]).toEqual([260, 760]);
+  expect((await h1(page).boundingBox())!.x).toBe(260);
+  expect((await page.locator(".stages").boundingBox())!.width).toBe(760);
   expect(wide.you.y).toBeLessThan(450);
-  expect(wide.log.y).toBeGreaterThanOrEqual(Math.max(wide.prog.y + wide.prog.height, wide.you.y + wide.you.height));
+  expect(wide.prog.y).toBe(wide.you.y + wide.you.height + 16);
+  expect(wide.log.y).toBeGreaterThanOrEqual(wide.prog.y + wide.prog.height);
   expect(wide.faq.y).toBeGreaterThanOrEqual(wide.log.y + wide.log.height);
-  // 연회색 바탕에 흰 카드 넷(기록이 있는 프로젝트). 둥근 모서리만 있고 테두리 · 그림자는 없다. 단계 줄과 카드 사이는 40.
+  // 연회색 바탕에 흰 카드 넷(기록이 있는 프로젝트). 둥근 모서리만 있고 테두리 · 그림자는 없다. 단계를 말하는 한 줄과 카드 사이는 40.
   const cards = () => page.locator(".card").evaluateAll((els) => els.map((el) => { const c = getComputedStyle(el); return [el.id, c.backgroundColor, c.borderTopWidth, c.boxShadow, c.borderTopLeftRadius]; }));
-  expect(await cards()).toEqual(["progress", "you", "log", "faq"].map((id) => [id, "rgb(255, 255, 255)", "0px", "none", "18px"]));
+  expect(await cards()).toEqual(["you", "progress", "log", "faq"].map((id) => [id, "rgb(255, 255, 255)", "0px", "none", "18px"]));
   const back = () => page.locator(".board").evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(await back()).toBe("rgb(242, 242, 245)");
   expect(await page.locator(".gn").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
   const gap = async () => {
-    const s = (await page.locator(".stages").boundingBox())!;
-    return Math.round((await boxes()).prog.y - s.y - s.height);
+    const s = (await page.locator(".stp").boundingBox())!;
+    return Math.round((await boxes()).you.y - s.y - s.height);
   };
   expect(await gap()).toBe(40);
   // 어두운 화면: 카드가 바탕보다 밝은 남색이고 여전히 테두리 · 그림자가 없다.
@@ -936,11 +941,80 @@ test("(수) 배치: 맨 위에 이름 · 상태 · 단계 줄, PC 는 두 칸이
 
   await page.setViewportSize({ width: 400, height: 844 });
   const narrow = await boxes();
-  expect(narrow.you.y).toBeGreaterThanOrEqual(narrow.prog.y + narrow.prog.height);
+  await expect(page.locator(".stp")).toBeVisible();
+  expect(narrow.prog.y).toBeGreaterThanOrEqual(narrow.you.y + narrow.you.height);
   expect([narrow.you.x, narrow.you.width]).toEqual([18, 364]);
   expect(await gap()).toBe(28);
-  expect(narrow.faq.y).toBeGreaterThan(narrow.you.y + narrow.you.height);
+  expect(narrow.faq.y).toBeGreaterThan(narrow.prog.y + narrow.prog.height);
   await expectNoSideScroll(page);
+});
+
+test("(므) 해 주실 일이 0개면 한 줄로 접히고 작업 현황이 맨 위로 온다. 보는 동안 마지막 답을 보내면 자리는 그대로고, 다시 열면 바뀐다", async ({ page }) => {
+  const net = watch(page);
+  const ids = () => page.locator(".card").evaluateAll((els) => els.map((el) => el.id));
+  const step = (title: string, done: boolean) => ({ title, body: `${title} 설명입니다.`, done });
+  // 질문은 남았고 절차는 다 끝남 → 아직 위.
+  await patchDocument(target, A1, { guide: [step("가", true), step("나", true)] });
+  await signIn(page, PEOPLE.seojin, `/p/${PROJECT_A1}`);
+  const [slot, soldout] = [question(page, "ask-slot"), question(page, "ask-soldout")];
+  await expect(page.locator("#you > h2")).toHaveText("고객님께서 해 주실 일");
+  expect(await ids()).toEqual(["you", "progress", "log", "faq"]);
+  for (const q of [slot, soldout]) {
+    await q.getByRole("radio").first().check();
+    await q.getByRole("button", { name: "보내기" }).click();
+    await expect(q.locator(".sent")).toBeFocused();
+  }
+  await expect(page.locator("#you .none")).toHaveText("해 주실 일을 모두 마치셨습니다");
+  expect(await ids()).toEqual(["you", "progress", "log", "faq"]);
+
+  await page.reload();
+  const fold = page.locator("#you > .more > summary");
+  await expect(fold).toHaveText("해 주실 일을 모두 마치셨습니다보낸 답 2개 보기접기");
+  expect(await ids()).toEqual(["progress", "you", "log", "faq"]);
+  await expect(page.locator("#ask")).toBeHidden();
+  expect((await page.locator("#you").boundingBox())!.height).toBeLessThan(90);
+  // 접힌 줄을 펼치면 보낸 답이 있고, 다시 골라 보내도 카드는 제자리다.
+  await fold.focus();
+  await page.keyboard.press("Enter");
+  await slot.locator("summary").click();
+  await slot.getByRole("button", { name: "다시 고르기" }).click();
+  await slot.getByRole("radio").last().check();
+  await slot.getByRole("textbox").fill("20분 간격");
+  await slot.getByRole("button", { name: "보내기" }).click();
+  await expect(slot.locator(".sent-b")).toHaveText("다른 의견20분 간격");
+  expect(await ids()).toEqual(["progress", "you", "log", "faq"]);
+
+  // 안 끝난 절차가 하나라도 있으면 다시 위로. 끝낸 것이 0이면 막대는 비어 있다.
+  await patchDocument(target, A1, { guide: [step("가", false), step("나", false)] });
+  await page.reload();
+  await expect(page.locator("#guide .pill")).toHaveText("0 / 2");
+  expect(await ids()).toEqual(["you", "progress", "log", "faq"]);
+  expect(await page.locator("#guide .bar i").evaluate((el) => el.getBoundingClientRect().width)).toBe(0);
+  await patchDocument(target, A1, { guide: [step("가", true), step("나", false)] });
+  await page.reload();
+  await expect(page.locator("#guide .pill")).toHaveText("1 / 2");
+  const half = await page.locator("#guide .bar").evaluate((el) => el.firstElementChild!.getBoundingClientRect().width / el.getBoundingClientRect().width);
+  expect(half).toBeCloseTo(0.5, 2);
+  await net.settle();
+  expect(net.errors).toEqual([]);
+});
+
+test("(브) 질문은 회색 칸에 Q1 · Q2, 「보내기」는 처음부터 보이되 고르기 전에는 누를 수 없다. 파랑은 지금 할 절차에만", async ({ page }) => {
+  await signIn(page, PEOPLE.seojin, `/p/${PROJECT_A1}`);
+  await expect(page.locator("#ask .qn")).toHaveText(["Q1", "Q2"]);
+  const color = (sel: string, prop: string) => page.locator(sel).first().evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+  expect(await color("#ask .qn", "background-color")).toBe("rgb(236, 236, 240)");
+  expect(await color("#ask .q", "background-color")).toBe("rgb(247, 247, 249)");
+  expect(await color("#ask .pill", "color")).toBe("rgb(191, 72, 0)");
+  expect(await color("#guide .cur .n", "background-color")).toBe("rgb(0, 113, 227)");
+  await expect(page.locator("#guide .cur")).toHaveCount(1);
+  expect(await color(".nx .now .when", "color")).toBe("rgb(110, 110, 115)");
+  const slot = question(page, "ask-slot");
+  const send = slot.getByRole("button", { name: "보내기" });
+  await expect(send).toBeVisible();
+  await expect(send).toBeDisabled();
+  await slot.getByRole("radio").first().check();
+  await expect(send).toBeEnabled();
 });
 
 test("(우) 준비 단계의 링크를 누르면 접혀 있던 「자주 묻는 질문」이 펼쳐지고 그 질문으로 내려가 펼쳐진다(키보드로도). 없는 질문을 가리키면 글 그대로다", async ({ page }) => {
@@ -1009,8 +1083,7 @@ test("(그) 처음에는 지금 할 것만: 진행은 「지금」「다음」 �
   await expect(prog.locator(".rows, .reel").first()).toBeHidden();
   const more = prog.locator("> .more > summary");
   await expect(more.locator(".shut")).toBeVisible();
-  const extra = many("doing") - 1;
-  await expect(more).toHaveText(`${extra > 0 ? `만드는 중 ${extra}개 · ` : ""}남은 일 ${many("todo") - 1}개 · 끝난 일 ${many("done")}개 보기접기`);
+  await expect(more).toHaveText(`전체 일정 · 끝난 일 ${many("done")}개 보기접기`);
   // 접혀 있는 그림은 받지 않는다.
   await net.settle();
   expect(storage.filter((r) => decodeURIComponent(r.url()).includes("m-cart-"))).toEqual([]);
@@ -1022,7 +1095,7 @@ test("(그) 처음에는 지금 할 것만: 진행은 「지금」「다음」 �
   await more.click();
   await expect(prog.locator(".rows.done")).toBeHidden();
 
-  // 정해 주실 것
+  // 결정해 주실 사항
   const [slot, soldout] = [question(page, "ask-slot"), question(page, "ask-soldout")];
   await expect(slot.locator(".opts")).toBeVisible();
   await expect(soldout.locator("h4")).toBeVisible();
@@ -1042,9 +1115,9 @@ test("(그) 처음에는 지금 할 것만: 진행은 「지금」「다음」 �
   await expect(slot.locator(".sent")).toBeVisible();
   await expect(soldout.locator(".opts")).toBeHidden();
 
-  // 준비해 주실 것
+  // 진행해 주실 절차
   const guide = page.locator("#guide");
-  await expect(guide.locator(".cnt")).toHaveText("2 / 6");
+  await expect(guide.locator(".pill")).toHaveText("2 / 6");
   await expect(guide.locator("summary:visible")).toHaveText(["2나", "4라"]);
   await expect(guide.locator(".tx:visible")).toHaveText(["나 설명입니다."]);
   const rest = guide.locator("> .morel");
@@ -1089,7 +1162,7 @@ test("(느) 답을 보내면 그다음 답 안 한 질문이 펼쳐진다", asyn
 });
 
 test("(투) 빈 상태: 빈 프로젝트, 질문만 있는 프로젝트, 다 끝낸 준비 단계, 모두 답한 뒤, 끝난 프로젝트", async ({ page }) => {
-  const nothing = "고객님 차례지금은 하실 일이 없습니다";
+  const nothing = "지금은 해 주실 일이 없습니다";
   const empty = "아직 올린 진행 내용이 없습니다. 작업을 시작하면 여기에 올려 드립니다.";
   const base = `boardProjects/${PROJECT_B1}`;
   const wipe = async () => {
@@ -1098,7 +1171,7 @@ test("(투) 빈 상태: 빈 프로젝트, 질문만 있는 프로젝트, 다 끝
   await wipe();
   await patchDocument(target, base, { headline: "프로젝트를 준비하고 있습니다", week: 0, weeksTotal: 0 });
   await signIn(page, PEOPLE.maru, `/p/${PROJECT_B1}`);
-  await expect(page.locator("#progress")).toHaveText(`진행${empty}`);
+  await expect(page.locator("#progress")).toHaveText(`칸코테크 작업 현황${empty}`);
   await expect(page.locator("#you")).toHaveText(nothing);
   await expect(page.locator(".stages, .hero .say, #log")).toHaveCount(0);
   await expect(page.locator("#faq .fold")).toHaveCount(FAQ.flatMap((g) => g.entries).length);
@@ -1107,8 +1180,8 @@ test("(투) 빈 상태: 빈 프로젝트, 질문만 있는 프로젝트, 다 끝
   // 질문만 있음(선택지 없는 질문은 메모 칸이 바로 열려 있다)
   await setDocument(target, `${base}/items/ask-only`, { kind: "ask", title: "가게 이름을 어떻게 적을까요?", when: "", order: 1, mediaIds: [], options: [] });
   await page.reload();
-  await expect(page.locator("#progress")).toHaveText(`진행${empty}`);
-  await expect(left(page)).toHaveText("1");
+  await expect(page.locator("#progress")).toHaveText(`칸코테크 작업 현황${empty}`);
+  await expect(left(page)).toHaveText("1개 답 기다림");
   const only = question(page, "ask-only");
   await expect(only.getByRole("radio")).toHaveCount(0);
   await only.getByRole("button", { name: "보내기" }).click();
@@ -1116,21 +1189,26 @@ test("(투) 빈 상태: 빈 프로젝트, 질문만 있는 프로젝트, 다 끝
   await only.getByRole("textbox").fill("느루서점");
   await only.getByRole("button", { name: "보내기" }).click();
   // 모두 답하면 한 줄로 줄고, 보낸 답은 다시 고를 수 있게 남는다.
-  await expect(page.locator("#you .none")).toHaveText("지금은 하실 일이 없습니다");
+  await expect(page.locator("#you .none")).toHaveText("해 주실 일을 모두 마치셨습니다");
   await expect(only.locator(".sent")).toBeFocused();
   await expect(only.getByRole("button", { name: "다시 고르기" })).toBeVisible();
+
+  // 다시 열면 한 줄로 접혀 있고, 펼치면 보낸 답을 다시 고를 수 있다.
+  await page.reload();
+  await expect(page.locator("#you > .more > summary")).toHaveText("해 주실 일을 모두 마치셨습니다보낸 답 1개 보기접기");
+  await expect(only).toBeHidden();
 
   // 준비 단계가 전부 끝남
   await wipe();
   await patchDocument(target, base, { guide: [{ title: "가", body: "나", done: true }] });
   await page.reload();
-  await expect(page.locator("#you")).toHaveText(nothing);
+  await expect(page.locator("#you")).toHaveText("해 주실 일을 모두 마치셨습니다");
 
   // 끝난 프로젝트: 단계는 전부 끝남, 할 일 없음
   await patchDocument(target, base, { state: "끝남", stages: [{ title: "설계", now: true }, { title: "제출" }], guide: [{ title: "가", body: "나" }] });
   await page.reload();
   await expect(h1(page)).toHaveText("끝난 프로젝트입니다");
-  await expect(page.locator("#progress")).toHaveText("진행남겨 둔 진행 내용이 없습니다.");
+  await expect(page.locator("#progress")).toHaveText("칸코테크 작업 현황남겨 둔 진행 내용이 없습니다.");
   await expect(page.locator("#you")).toHaveText(nothing);
   await expect(page.locator(".stages .done")).toHaveCount(2);
   await expect(page.locator(".stages .now")).toHaveCount(0);

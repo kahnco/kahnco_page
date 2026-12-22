@@ -104,7 +104,7 @@ export interface BoardPerson {
 
 export type ProjectState = "진행 중" | "끝남";
 
-/** 「준비해 주실 것」의 한 단계. 번호는 적지 않는다(목록의 순서가 번호다). */
+/** 「진행해 주실 절차」의 한 단계. 번호는 적지 않는다(목록의 순서가 번호다). */
 export interface GuideStep {
   title: string;
   body: string;
@@ -154,7 +154,7 @@ export interface BoardProject {
   /** 「일정」의 납품 예정 날짜 글자. 없으면 그 줄을 그리지 않는다. 판 올리기가 넣는다. */
   deliveryDue?: string;
   /**
-   * 「준비해 주실 것」. 없으면 그 칸을 그리지 않는다. 판 올리기만 넣는다:
+   * 「진행해 주실 절차」. 없으면 그 칸을 그리지 않는다. 판 올리기만 넣는다:
    * 규칙이 화면 쪽에서 고치게 해 주는 것은 memberEmails 와 지움 표시뿐이라, 관리자도 화면으로는 쓰지 못한다.
    */
   guide?: GuideStep[];
@@ -187,7 +187,7 @@ export interface AskOption {
 export interface BoardItem {
   kind: ItemKind;
   title: string;
-  /** 「진행」 줄을 누르면 펼쳐지는 상세 글. 없으면 빈 글자. 줄바꿈과 「- 」 목록을 살려 그린다. */
+  /** 「칸코테크 작업 현황」 줄을 누르면 펼쳐지는 상세 글. 없으면 빈 글자. 줄바꿈과 「- 」 목록을 살려 그린다. */
   body: string;
   when: string;
   order: number;
@@ -206,7 +206,7 @@ export interface BoardItem {
   /** 메모 칸에 흐리게 보이는 예시 글. */
   memoHint?: string;
   /**
-   * 이미 답대로 작업을 마친 질문. 「정해 주실 것」에서 빠지고 건수에도 세지 않는다.
+   * 이미 답대로 작업을 마친 질문. 「결정해 주실 사항」에서 빠지고 건수에도 세지 않는다.
    * 받은 답은 「정한 것 기록」에 그대로 남는다(답은 지우지 않는다).
    */
   closed?: boolean;

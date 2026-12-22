@@ -4,13 +4,14 @@ import { firstLook } from "../guide";
 import { Prose } from "./Prose";
 
 /**
- * 「준비해 주실 것」 — 고객이 할 일을 순서대로. 지금 할 단계(아직 안 끝난 첫 단계)만 펼쳐 두고 그다음 단계는 제목만 보인다.
+ * 「진행해 주실 절차」 — 고객이 할 일을 순서대로. 제목 옆에 「끝낸 수 / 전체」, 그 아래 진행 막대. 지금 할 단계(아직 안 끝난 첫 단계)만 펼쳐 두고 그다음 단계는 제목만 보인다.
  * 나머지는 「나머지 N단계 보기」를 누르면 제자리(순서대로)에 나타난다. 제목을 누르면 그 자리에서 설명이 펼쳐진다.
  */
 export function Guide({ steps }: { steps: readonly GuideStep[] }) {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLOListElement>(null);
   const { now, next } = firstLook(steps);
+  const finished = steps.filter((s) => s.done).length;
   const rest = steps.map((_, i) => i).filter((i) => i !== now && i !== next);
 
   useEffect(() => {
@@ -21,16 +22,19 @@ export function Guide({ steps }: { steps: readonly GuideStep[] }) {
 
   return (
     <div className="guide" id="guide">
-      <h3 className="colh">
-        준비해 주실 것{" "}
-        <span className="cnt tnum">
-          {steps.filter((s) => s.done).length} / {steps.length}
+      <h3 className="blkh">
+        진행해 주실 절차{" "}
+        <span className="pill plain tnum">
+          {finished} / {steps.length}
         </span>
       </h3>
+      <div className="bar" aria-hidden="true">
+        <i style={{ width: `${(finished / steps.length) * 100}%` }} />
+      </div>
       <ol ref={list}>
         {steps.map((s, i) => (
           <li key={i} hidden={!all && rest.includes(i)}>
-            <details className={s.done ? "fold ok" : "fold"} open={i === now}>
+            <details className={s.done ? "fold ok" : i === now ? "fold cur" : "fold"} open={i === now}>
               <summary>
                 <span className="n tnum">{s.done ? <span role="img" aria-label="끝남">✓</span> : i + 1}</span>
                 <h4>{s.title}</h4>
