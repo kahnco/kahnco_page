@@ -334,7 +334,8 @@ describe("17. 관리자는 고객사 · 사람 · 프로젝트를 정해진 모�
   });
 });
 
-describe("17-2. 「준비해 주실 것」 · 「자주 묻는 질문」은 판 올리기(서버)만 쓴다", () => {
+// faq 는 이제 쓰지 않는 필드다(「자주 묻는 질문」은 화면에 든 공용 글). 예전 문서에 남아 있어도 읽기 · 쓰기가 똑같이 잠겨 있는지 본다.
+describe("17-2. 「준비해 주실 것」과 예전 faq 필드는 판 올리기(서버)만 쓴다", () => {
   const guide = [{ title: "서명", body: "링크를 열어 서명합니다." }];
   const faq = [{ q: "언제 끝나나요?", a: "6주차입니다." }];
 
@@ -356,6 +357,7 @@ describe("17-2. 「준비해 주실 것」 · 「자주 묻는 질문」은 판 
       for (const who of [PEOPLE.a1, PEOPLE.b1, ADMIN]) {
         const ref = doc(dbAs(env, who), P, PROJECT_A1);
         await assertFails(updateDoc(ref, { guide: [] }));
+        await assertFails(updateDoc(ref, { stages: [{ title: "계약", now: true }] }));
         await assertFails(updateDoc(ref, { faq: [{ q: "가?", a: "바꿈" }] }));
         await assertFails(updateDoc(ref, { faq: [], memberEmails: arrayUnion(INVITED.email) }));
       }

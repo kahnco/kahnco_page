@@ -128,7 +128,7 @@ const first = () =>
     ],
     todo: [{ id: "todo-a", title: "결제", when: "4주차" }],
     guide: [{ title: "사진", body: "보내 주십시오.", list: { title: "보내 주실 것", items: ["앞모습"] } }],
-    faq: [{ q: "언제 끝나나요?", a: "6주차입니다." }],
+    stages: [{ title: "설계", when: "1주차" }, { title: "만들기", now: true }],
     media: {
       "m-a": { file: "a.png", caption: "메뉴" },
       "m-b": { file: "b.png" },
@@ -175,9 +175,9 @@ describe("판 올리기 — 무엇을 쓰는가", () => {
       nextUpdate: "11월 24일(화)",
       deliveryDue: "12월 11일(금)",
       guide: [{ title: "사진", body: "보내 주십시오.", list: { title: "보내 주실 것", items: ["앞모습"] } }],
-      faq: [{ q: "언제 끝나나요?", a: "6주차입니다." }],
+      stages: [{ title: "설계", when: "1주차" }, { title: "만들기", now: true }],
     });
-    expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1, guide: 1, faq: 1 });
+    expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1, guide: 1, stages: 2, stageNow: "만들기", oldFaq: false });
   });
 
   it("답 · 열람 기록 · 볼 수 있는 사람은 건드리지 않는다: 그쪽으로 가는 쓰기가 하나도 없다", async () => {
@@ -197,6 +197,23 @@ describe("판 올리기 — 무엇을 쓰는가", () => {
     for (const c of fake.calls.filter((x) => x.startsWith("set ") || x.startsWith("delete "))) {
       expect(c).toMatch(new RegExp(`^(set|delete) ${BASE}/(items|media)/[a-z0-9-]+$`));
     }
+  });
+});
+
+describe("판 올리기 — 자주 묻는 질문은 공용이다", () => {
+  const faq = [{ q: "언제 끝나나요?", a: "6주차입니다." }];
+
+  it.each([
+    ["파일에 faq 가 없어도", {}, false],
+    ["파일에 faq 가 남아 있어도", { faq }, true],
+  ])("%s 올리면 프로젝트 문서의 예전 faq 가 지워진다", async (_, extra, oldFaq) => {
+    const fake = seeded();
+    fake.docs.set(BASE, { ...fake.docs.get(BASE)!, faq });
+    const board = boardOf({ projectId: PID, headline: "가", week: 0, weeksTotal: 0, ask: [{ id: "ask-a", title: "가 질문" }], ...extra });
+    const { title, plan } = await publishBoard(fake.store, board, FILES, { now: NOW });
+    expect(fake.docs.get(BASE)).not.toHaveProperty("faq");
+    expect(plan.summary.oldFaq).toBe(oldFaq);
+    expect(summaryLines(title, plan, false).some((l) => l.includes("faq 는 올리지 않습니다"))).toBe(oldFaq);
   });
 });
 
@@ -243,9 +260,9 @@ describe("판 올리기 — 여러 번 올려도 같다", () => {
     // 일정을 파일에서 빼면 프로젝트 문서에서도 사라진다(그 칸을 그리지 않는다).
     expect(fake.docs.get(BASE)).not.toHaveProperty("nextUpdate");
     expect(fake.docs.get(BASE)).not.toHaveProperty("deliveryDue");
-    // 준비해 주실 것 · 자주 묻는 질문도 같다.
+    // 준비해 주실 것도 같다.
     expect(fake.docs.get(BASE)).not.toHaveProperty("guide");
-    expect(fake.docs.get(BASE)).not.toHaveProperty("faq");
+    expect(fake.docs.get(BASE)).not.toHaveProperty("stages");
     // 답은 그대로다.
     expect(fake.docs.get(`${BASE}/answers/a1`)).toMatchObject({ itemId: "ask-a", choice: "가" });
   });

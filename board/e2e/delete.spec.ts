@@ -6,7 +6,7 @@ import { baseUrl, bucketOf, getDocumentFields, listDocuments, readTarget } from 
 import { ADMIN, CLIENT_A, NEW_PASSWORD } from "../scripts/fixtures.ts";
 import { publishDir } from "../scripts/publish.ts";
 import { EXAMPLE_DIR } from "../scripts/seed.ts";
-import { listProjects, readStatus, signIn, signUp, tokenFor, verifyLinkFor, waitForQuiet, watch } from "./helpers.ts";
+import { listProjects, readStatus, signIn, signUp, tokenFor, verifyLinkFor, waitForQuiet, watch, slideReel } from "./helpers.ts";
 
 // 관리 화면의 지우기: 프로젝트(지움 표시) · 사람 · 고객사.
 // 관리자가 만들고 → 배정하고 → 고객이 보고 → 관리자가 지우면 → 고객이 바로 보지 못한다(글 · 기록 · 그림 파일).
@@ -124,7 +124,7 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   await expect(person).toHaveURL(new RegExp(`/p/${p1}$`));
   await expect(person.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
   await expect(person.locator(".reel img").first()).toHaveAttribute("src", /^blob:/);
-  const slot = person.locator('details[data-item="ask-slot"]');
+  const slot = person.locator('[data-item="ask-slot"]');
   await slot.getByRole("radio", { name: /30분 간격/ }).check();
   await slot.getByRole("button", { name: "보내기" }).click();
   await expect(slot.locator(".sent-b")).toContainText("30분 간격");
@@ -186,11 +186,11 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   person.on("response", (r) => {
     if (r.url().startsWith(STORAGE)) refused.push(r.status());
   });
-  const soldout = person.locator('details[data-item="ask-soldout"]');
-  if (!(await soldout.evaluate((el) => (el as HTMLDetailsElement).open))) await soldout.locator("summary").click();
+  const soldout = person.locator('[data-item="ask-soldout"]');
   await soldout.getByRole("radio").first().check();
   await soldout.getByRole("button", { name: "보내기" }).click();
   await expect(soldout.getByRole("alert")).toHaveText("보내지 못했습니다. 잠시 후 다시 보내 주세요. 적으신 내용은 그대로 있습니다.");
+  await slideReel(person);
   await person.locator("#log").scrollIntoViewIfNeeded();
   await person.keyboard.press("End");
   await waitForQuiet(ctx);

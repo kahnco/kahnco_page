@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { expect, test, type Page } from "./test.ts";
 import { ADMIN, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
-import { signIn } from "./helpers.ts";
+import { signIn, slideReel } from "./helpers.ts";
 import { makeSheet, takeShot } from "./shot-helpers.ts";
 
 // 돌아가는 현황판을 그림으로 남긴다. 평소 시험에서는 건너뛴다.
@@ -32,6 +32,7 @@ async function visitAll(page: Page) {
   });
   // 끝난 일 아래의 지난 화면까지 다 받은 뒤에 맨 위로 돌아간다.
   await expect(page.locator('.past .scr[data-state="ready"]')).toHaveCount(3);
+  await slideReel(page);
   await page.evaluate(() => scrollTo(0, 0));
   await page.waitForLoadState("networkidle");
 }
@@ -65,12 +66,12 @@ test("현황판 그림", async ({ page, browser }) => {
 
   await shotAt(page, "#ask", "board-question-390.png");
 
-  const q = page.locator('details[data-item="ask-slot"]');
+  const q = page.locator('[data-item="ask-slot"]');
   await q.getByRole("radio", { name: /30분 간격/ }).check();
   await q.getByRole("textbox").fill("주말에는 1시간 간격");
   await q.getByRole("button", { name: "보내기" }).click();
   await expect(q.locator(".sent")).toBeVisible();
-  await expect(page.locator('details[data-item="ask-soldout"] .opt img')).toHaveCount(2);
+  await expect(page.locator('[data-item="ask-soldout"] .opt img')).toHaveCount(2);
   await shotAt(page, "#ask", "board-sent-390.png");
   await shotAt(page, "#when", "board-records-390.png");
 
@@ -88,6 +89,7 @@ test("현황판 그림", async ({ page, browser }) => {
   const wide = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
   const wp = await wide.newPage();
   await open(wp, PEOPLE.dohyun);
+  await slideReel(wp);
   await expect(wp.locator(".reel img")).toHaveCount(6);
   await shot(wp, "board-1280.png");
   await visitAll(wp);

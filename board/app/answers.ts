@@ -42,7 +42,7 @@ export function currentAnswers(answers: readonly AnswerView[]): Record<string, A
   return latest;
 }
 
-/** 아직 아무도 답하지 않은 질문의 수. 남색 줄의 「N건」. */
+/** 아직 아무도 답하지 않은 질문의 수. 「정해 주실 것 N건」의 N. */
 export function unansweredCount(items: readonly AskLike[], answers: readonly AnswerView[]): number {
   const answered = new Set(answers.map((a) => a.itemId));
   return openQuestions(items).filter((q) => !answered.has(q.id)).length;
@@ -60,8 +60,20 @@ export function needsRecount(project: { state: string; askOpen: number }): boole
 /** 선택지 없이 메모만 보낸 답을 기록 · 확인 화면에 적는 글자. */
 export const MEMO_ONLY = "선택지 대신 메모로 답함";
 
-/** 기록의 한 줄. 「30분 간격 · 메모: 주말에는 1시간 간격」, 메모만 보냈으면 「메모: …」. */
+/** 선택지가 있는 모든 질문의 맨 끝에 화면이 붙이는 선택지. 답에는 이 이름이 choice 로, 직접 적은 글이 memo 로 남는다. */
+export const OTHER = "다른 의견";
+
+/** 「다른 의견」과 하는 일이 같은 선택지의 이름. 「기타」 뒤에 덧붙인 말(「기타(직접 입력)」, 「기타 · 메모」)까지만 본다. */
+const SAME_AS_OTHER = /^(다른 의견|직접 입력|기타(\s*[(·:,].*)?)$/;
+
+/** 화면에 그릴 선택지. 판에 적힌 「기타」 같은 것은 빼고, 그 자리는 화면이 붙이는 「다른 의견」이 맡는다. */
+export function ownOptions<T extends { label: string }>(options: readonly T[]): T[] {
+  return options.filter((o) => !SAME_AS_OTHER.test(o.label.trim()));
+}
+
+/** 기록의 한 줄. 「30분 간격 · 메모: 주말에는 1시간 간격」, 「다른 의견: …」, 메모만 보냈으면 「메모: …」. */
 export function answerLine(a: Pick<AnswerView, "choice" | "memo">): string {
+  if (a.choice === OTHER && a.memo) return `${OTHER}: ${a.memo}`;
   if (!a.choice) return a.memo ? `메모: ${a.memo}` : MEMO_ONLY;
   return a.memo ? `${a.choice} · 메모: ${a.memo}` : a.choice;
 }
@@ -94,9 +106,9 @@ export function recordLines(items: readonly AskLike[], answers: readonly AnswerV
 
 export type DraftProblem = "empty" | "long";
 
-/** 보내기 전에 보는 것. 규칙과 같은 조건이다: 선택지나 메모 가운데 하나는 있어야 하고, 길이 한도 안. */
+/** 보내기 전에 보는 것. 선택지나 메모 가운데 하나는 있어야 하고, 길이 한도 안(규칙과 같다). 「다른 의견」은 글도 있어야 한다(화면만 본다). */
 export function draftProblem(choice: string, memo: string): DraftProblem | null {
-  if (choice === "" && memo.trim() === "") return "empty";
+  if ((choice === "" || choice === OTHER) && memo.trim() === "") return "empty";
   if (choice.length > ANSWER_LIMITS.choice || memo.trim().length > ANSWER_LIMITS.memo) return "long";
   return null;
 }

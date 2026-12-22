@@ -269,6 +269,17 @@ export function firestoreRequests(net: { requests: string[] }): string[] {
 /** 어느 고객의 것이든, 프로젝트 자료임을 알 수 있는 글자 전부. */
 export const ALL_PROJECT_MARKERS = PROJECTS.flatMap((p) => [p.id, p.title, p.headline]);
 
+/** 「이번에 만든 화면」 줄을 끝까지 밀었다가 돌아온다. 가려진 그림은 가까이 와야 받는다. */
+export async function slideReel(page: Page) {
+  await page.locator(".reel .strip").scrollIntoViewIfNeeded();
+  await page.locator(".reel .strip").evaluate(async (el) => {
+    for (const left of [el.scrollWidth / 2, el.scrollWidth, 0]) {
+      el.scrollTo({ left, behavior: "instant" });
+      await new Promise((ok) => setTimeout(ok, 200));
+    }
+  });
+}
+
 export async function expectNoSideScroll(page: Page) {
   const over = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

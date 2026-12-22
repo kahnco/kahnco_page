@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ANSWER_LIMITS } from "../../model";
-import { draftProblem, MEMO_ONLY, type AnswerView } from "../answers";
+import { draftProblem, MEMO_ONLY, OTHER, ownOptions, type AnswerView } from "../answers";
 import type { AnswerDraft, ItemView, MediaView } from "../data";
 import { Shot } from "./Shot";
 
@@ -9,8 +9,9 @@ interface QuestionProps {
   media: Record<string, MediaView>;
   /** 이 질문의 지금 답(가장 나중 답). 아직 없으면 undefined. */
   current?: AnswerView;
-  open: boolean;
-  onToggle: (open: boolean) => void;
+  /** 지금 손대고 있는 질문인가. 그 질문의 「보내기」만 채운 버튼으로 그린다. */
+  active: boolean;
+  onActive: () => void;
   /** 답을 보낼 수 있는 사람인가. 관리자는 아니다(규칙도 거절한다). */
   canAnswer: boolean;
   /** 로그인한 사람의 이메일(소문자). 지금 답이 내 것인지 가린다. */
@@ -20,22 +21,26 @@ interface QuestionProps {
 }
 
 const PROBLEMS = {
-  empty: "선택지를 하나 고르거나 메모를 적어 주세요.",
-  long: `메모는 ${ANSWER_LIMITS.memo}자까지 적을 수 있습니다.`,
+  empty: "내용을 적어 주세요.",
+  long: `${ANSWER_LIMITS.memo}자까지 적을 수 있습니다.`,
   failed: "보내지 못했습니다. 잠시 후 다시 보내 주세요. 적으신 내용은 그대로 있습니다.",
 } as const;
 
 /**
- * 질문 하나. 선택지를 고르거나 메모를 적으면(둘 가운데 하나면 된다) 「보내기」.
+ * 질문 하나. 처음에는 질문과 선택지(한 줄에 하나)만 보인다. 고르면 그 아래에 글 칸과 「보내기」가 열린다.
+ * 맨 끝의 「다른 의견」은 화면이 붙인다. 이것을 고르면 글을 꼭 적어야 하고, 나머지는 메모를 안 써도 된다.
+ * 선택지가 없는 질문은 처음부터 글 칸이 열려 있다.
+ * 한 번 열린 칸은 다른 질문을 손대도 접지 않는다: 접으면 누르던 자리가 밀린다.
  * 추천하는 선택지는 표시만 하고 미리 골라 두지 않는다.
  * 보낸 뒤에는 그 자리에서 무엇을 보냈는지 보여 주고, 「다시 고르기」는 새 답을 하나 더 만든다(답은 고칠 수 없다).
  */
-export function Question({ q, media, current, open, onToggle, canAnswer, myEmail, onSend }: QuestionProps) {
+export function Question({ q, media, current, active, onActive, canAnswer, myEmail, onSend }: QuestionProps) {
   const [choice, setChoice] = useState("");
   const [memo, setMemo] = useState("");
   const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
   const [sending, setSending] = useState(false);
   const [again, setAgain] = useState(false);
+  const memoBox = useRef<HTMLTextAreaElement>(null);
   // 버튼을 잇달아 눌러도 답이 두 번 가지 않게 한다. 상태(sending)는 다음 그리기에야 바뀌므로 따로 든다.
   const busy = useRef(false);
   const sent = useRef<HTMLDivElement>(null);
@@ -52,9 +57,11 @@ export function Question({ q, media, current, open, onToggle, canAnswer, myEmail
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy.current) return;
+    onActive();
     const found = draftProblem(choice, memo);
     if (found) {
       setProblem(found);
+      memoBox.current?.focus();
       return;
     }
     busy.current = true;
@@ -77,22 +84,22 @@ export function Question({ q, media, current, open, onToggle, canAnswer, myEmail
 
   const showForm = canAnswer && (!current || again);
   const mine = current?.byEmail === myEmail;
+  const own = ownOptions(q.options);
+  const options = own.length > 0 ? [...own, { label: OTHER, desc: "", recommended: false }] : [];
+  const writing = choice !== "" || options.length === 0;
+  const mustWrite = choice === OTHER || options.length === 0;
 
   return (
-    <details open={open} onToggle={(e) => onToggle(e.currentTarget.open)} data-item={q.id}>
-      <summary>
-        <h3>{q.title}</h3>
-        <span className="st">{current ? "보냄" : "답 기다리는 중"}</span>
-      </summary>
-      <div className="askitem">
+    <div className="q" data-item={q.id}>
+      <h4>{q.title}</h4>
         {showForm ? (
           <form className="askf" noValidate onSubmit={submit}>
             <fieldset>
-              <legend className="q">{q.title}</legend>
+              <legend className="sr">{q.title}</legend>
               {q.why && <p className="why">{q.why}</p>}
-              {q.options.length > 0 && (
+              {options.length > 0 && (
                 <div className="opts">
-                  {q.options.map((o) => (
+                  {options.map((o) => (
                     <label className="opt" key={o.label}>
                       <input
                         type="radio"
@@ -101,6 +108,7 @@ export function Question({ q, media, current, open, onToggle, canAnswer, myEmail
                         checked={choice === o.label}
                         onChange={() => {
                           setChoice(o.label);
+                          onActive();
                           setProblem(null);
                         }}
                       />
@@ -115,37 +123,51 @@ export function Question({ q, media, current, open, onToggle, canAnswer, myEmail
                 </div>
               )}
             </fieldset>
-            <label className="memo">
-              <span>
-                메모 <em>(안 쓰셔도 됩니다)</em>
-              </span>
-              <textarea
-                rows={2}
-                maxLength={ANSWER_LIMITS.memo}
-                placeholder={q.memoHint}
-                value={memo}
-                onChange={(e) => {
-                  setMemo(e.target.value);
-                  setProblem(null);
-                }}
-              />
-            </label>
+            {writing && (
+              <label className="memo">
+                <span>
+                  {mustWrite ? (
+                    "직접 적어 주세요"
+                  ) : (
+                    <>
+                      메모 <em>(안 쓰셔도 됩니다)</em>
+                    </>
+                  )}
+                </span>
+                <textarea
+                  ref={memoBox}
+                  onFocus={onActive}
+                  rows={2}
+                  maxLength={ANSWER_LIMITS.memo}
+                  placeholder={q.memoHint}
+                  required={mustWrite}
+                  aria-invalid={problem === "empty" || undefined}
+                  value={memo}
+                  onChange={(e) => {
+                    setMemo(e.target.value);
+                    setProblem(null);
+                  }}
+                />
+              </label>
+            )}
             {q.due && <p className="due tnum">{q.due}까지 답을 주시면 일정은 그대로입니다.</p>}
-            <div className="act">
-              <button className="btn" type="submit" disabled={sending}>
-                보내기
-              </button>
-              <span className="err" role="alert">
-                {problem && PROBLEMS[problem]}
-              </span>
-            </div>
+            {writing && (
+              <div className="act">
+                <button className={active ? "btn" : "btn2"} type="submit" disabled={sending}>
+                  보내기
+                </button>
+                <span className="err" role="alert">
+                  {problem && PROBLEMS[problem]}
+                </span>
+              </div>
+            )}
           </form>
         ) : (
           <>
             {!current && q.why && <p className="why">{q.why}</p>}
-            {!current && q.options.length > 0 && (
+            {!current && options.length > 0 && (
               <ul className="opts ro">
-                {q.options.map((o) => (
+                {options.map((o) => (
                   <li className="opt" key={o.label}>
                     <span className="ot">
                       <b>{o.label}</b>
@@ -162,7 +184,7 @@ export function Question({ q, media, current, open, onToggle, canAnswer, myEmail
                 <p className="sent-h">{mine ? "보냈습니다" : `${current.byName} 님이 보냈습니다`}</p>
                 <p className="sent-b">
                   <b>{current.choice || MEMO_ONLY}</b>
-                  {current.memo && <span>메모: {current.memo}</span>}
+                  {current.memo && <span>{current.choice === OTHER ? current.memo : `메모: ${current.memo}`}</span>}
                 </p>
                 {canAnswer && (
                   <>
@@ -179,7 +201,6 @@ export function Question({ q, media, current, open, onToggle, canAnswer, myEmail
             {!canAnswer && <p className="ro-note">관리자는 답을 보낼 수 없습니다</p>}
           </>
         )}
-      </div>
-    </details>
+    </div>
   );
 }

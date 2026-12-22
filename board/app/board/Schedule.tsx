@@ -10,8 +10,8 @@ export function Schedule({ project }: { project: ProjectView }) {
   const bar = weeksTotal > 0 && weeksTotal <= 52;
   if (!bar && !nextUpdate && !deliveryDue) return null;
   return (
-    <section className="grp rows sched" id="when">
-      <h2>일정</h2>
+    <div className="rows sched" id="when">
+      <h3 className="colh">일정</h3>
       {bar && (
         <div
           className="weekbar"
@@ -31,17 +31,17 @@ export function Schedule({ project }: { project: ProjectView }) {
           {nextUpdate && (
             <li className="it">
               <span className="when tnum">다음 갱신</span>
-              <h3>{nextUpdate}</h3>
+              <span className="t">{nextUpdate}</span>
             </li>
           )}
           {deliveryDue && (
             <li className="it">
               <span className="when tnum">납품 예정</span>
-              <h3>{deliveryDue}</h3>
+              <span className="t">{deliveryDue}</span>
             </li>
           )}
         </ol>
       )}
-    </section>
+    </div>
   );
 }

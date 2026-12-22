@@ -3,7 +3,7 @@
 // 올리기 스크립트(publish.ts)가 이 파일을 읽어 현황판에 반영한다. 모양이 틀리면 한국어 문장으로 무엇이 틀렸는지 알려 준다.
 // 예시: board/examples/motungi-order-app/board.json
 
-import { ANSWER_LIMITS, type FaqEntry, type GuideStep, type ItemKind } from "../model.ts";
+import { ANSWER_LIMITS, type GuideStep, type ItemKind, type Stage } from "../model.ts";
 import { extensionOf, FORMATS } from "./media-file.ts";
 
 /** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
@@ -46,9 +46,12 @@ export interface BoardFile {
   weeksTotal: number;
   nextUpdate?: string;
   deliveryDue?: string;
-  /** 「준비해 주실 것」 · 「자주 묻는 질문」. 적지 않았거나 빈 목록이면 undefined(올리면 그 칸이 사라진다). */
+  /** 「준비해 주실 것」. 적지 않았거나 빈 목록이면 undefined(올리면 그 칸이 사라진다). */
   guide?: GuideStep[];
-  faq?: FaqEntry[];
+  /** 맨 위 단계 줄. 적지 않았거나 빈 목록이면 undefined(올리면 줄이 사라진다). */
+  stages?: Stage[];
+  /** 파일에 예전 `faq` 가 남아 있는가. 공용이 된 뒤로는 올리지 않고, 그 사실을 알려 주기만 한다. */
+  hasOldFaq?: true;
   items: BoardFileItem[];
   media: BoardFileMedia[];
 }
@@ -66,14 +69,14 @@ const LISTS: { key: "done" | "doing" | "ask" | "todo"; label: string }[] = [
   { key: "todo", label: "남은 일" },
 ];
 
-const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "guide", "faq", "done", "doing", "ask", "todo", "media"];
+const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "stages", "guide", "faq", "done", "doing", "ask", "todo", "media"];
 const ITEM_KEYS = ["id", "title", "when", "media", "before", "after"];
 const ASK_KEYS = ["id", "title", "when", "short", "why", "options", "due", "memoHint", "closed"];
 const OPTION_KEYS = ["label", "desc", "recommended", "media"];
-const GUIDE_KEYS = ["title", "body", "list"];
-const FAQ_KEYS = ["q", "a"];
+const GUIDE_KEYS = ["title", "body", "list", "done"];
+const STAGE_KEYS = ["title", "when", "now"];
 /** 목록 하나에 적을 수 있는 수. 프로젝트 문서 하나에 들어가므로(문서 한도 1MB) 넉넉히 작게 둔다. */
-const MANY = { guide: 20, faq: 40, list: 20 } as const;
+const MANY = { stages: 8, guide: 20, list: 20 } as const;
 const MEDIA_KEYS = ["file", "caption", "seconds", "w", "h", "poster"];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -151,7 +154,7 @@ export function validateBoardFile(input: unknown): BoardFileResult {
   }
 
   /** 없어도 되는 목록의 한 줄 한 줄. 목록이 아니거나 너무 길거나 { } 가 아닌 줄은 알리고 건너뛴다. */
-  const rows = (key: "guide" | "faq", allowed: string[]): { raw: Record<string, unknown>; where: string }[] => {
+  const rows = (key: "stages" | "guide", allowed: string[]): { raw: Record<string, unknown>; where: string }[] => {
     const list = input[key];
     if (list === undefined) return [];
     if (!Array.isArray(list) || list.length > MANY[key]) {
@@ -169,9 +172,26 @@ export function validateBoardFile(input: unknown): BoardFileResult {
     });
   };
 
-  // 준비해 주실 것(순서대로) · 자주 묻는 질문
+  /** true 로만 뜻이 있는 표시. 없거나 false 면 false. */
+  const flag = (obj: Record<string, unknown>, key: string, where: string): boolean => {
+    if (obj[key] !== undefined && typeof obj[key] !== "boolean") bad(`${where}.${key}`, "true 또는 false 여야 합니다.");
+    return obj[key] === true;
+  };
+
+  // 단계 줄(순서대로). 지금 단계는 하나.
+  const stages: Stage[] = rows("stages", STAGE_KEYS).map(({ raw, where }) => {
+    const title = str(raw, "title", where, 20) ?? "";
+    const when = str(raw, "when", where, 20, false);
+    return { title, ...(when ? { when } : {}), ...(flag(raw, "now", where) ? { now: true as const } : {}) };
+  });
+  if (stages.length > 0 && stages.filter((s) => s.now).length !== 1) {
+    bad("stages", "지금 단계 하나에만 now: true 를 적습니다.");
+  }
+
+  // 준비해 주실 것(순서대로)
   const guide: GuideStep[] = rows("guide", GUIDE_KEYS).map(({ raw, where }) => {
     const step: GuideStep = { title: str(raw, "title", where, 80) ?? "", body: str(raw, "body", where, 600) ?? "" };
+    if (flag(raw, "done", where)) step.done = true;
     if (raw.list === undefined) return step;
     const at = `${where}.list`;
     if (!isObject(raw.list)) {
@@ -188,10 +208,6 @@ export function validateBoardFile(input: unknown): BoardFileResult {
     const items = list.items.map((v: unknown, j: number) => str({ [j]: v }, String(j), `${at}.items`, 200) ?? "");
     return { ...step, list: { title, items } };
   });
-  const faq: FaqEntry[] = rows("faq", FAQ_KEYS).map(({ raw, where }) => ({
-    q: str(raw, "q", where, 120) ?? "",
-    a: str(raw, "a", where, 1000) ?? "",
-  }));
 
   // 그림 · 영상 목록
   const media: BoardFileMedia[] = [];
@@ -358,7 +374,8 @@ export function validateBoardFile(input: unknown): BoardFileResult {
       ...(nextUpdate ? { nextUpdate } : {}),
       ...(deliveryDue ? { deliveryDue } : {}),
       ...(guide.length > 0 ? { guide } : {}),
-      ...(faq.length > 0 ? { faq } : {}),
+      ...(stages.length > 0 ? { stages } : {}),
+      ...(input.faq !== undefined ? { hasOldFaq: true as const } : {}),
       items,
       media,
     },

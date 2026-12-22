@@ -63,16 +63,16 @@ test("(가-2) 목록에서 프로젝트를 누르면 현황판 첫 화면이 실
   await expect(page).toHaveURL(`/p/${PROJECT_A1}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("지금은 예약 시간을 고르는 화면을 만들고 있습니다");
   await expect(page.getByText("6주 가운데 3주차")).toBeVisible();
-  await expect(page.getByRole("link", { name: "확인해 주실 것이 2건 있습니다 보러 가기" })).toBeVisible();
+  await expect(page.locator("#you .sub")).toHaveText("정해 주실 것 2건 · 준비해 주실 것 2단계");
   await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
-  await expect(page.locator(".reel .cell h3")).toHaveText([
+  await expect(page.locator(".reel .cell h4")).toHaveText([
     "장바구니 수량 버튼고치기 전 · 후",
     "간편 로그인",
     "시간 고르기",
     "주문 내역",
     "다 팔린 빵 표시",
   ]);
-  await expect(page.locator("#ask h3")).toHaveText([
+  await expect(page.locator("#ask h4")).toHaveText([
     "받으러 오는 시간을 몇 분 간격으로 고르게 할까요?",
     "다 팔린 빵은 목록에서 어떻게 보여 드릴까요?",
   ]);
@@ -91,11 +91,11 @@ test("(나) 프로젝트가 하나뿐이면 목록 없이 바로 그 현황판�
 
   await expect(page).toHaveURL(`/p/${PROJECT_B1}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("지금은 책 예약 화면을 만들고 있습니다");
-  await expect(page.locator(".gn-brand")).toHaveText("느루서점 예약 앱");
+  await expect(page.locator(".hero .pjn")).toHaveText("느루서점 예약 앱 · 느루서점");
   await expect(page.getByRole("link", { name: "내 프로젝트 목록으로" })).toHaveCount(0);
   await expect(page.getByText("맡기신 프로젝트입니다")).toHaveCount(0);
-  // 확인해 주실 것이 없으면 남색 줄도 없다.
-  await expect(page.locator(".cta")).toHaveCount(0);
+  // 하실 일이 없으면 「고객님 차례」는 한 줄이다.
+  await expect(page.locator("#you")).toHaveText("고객님 차례지금은 하실 일이 없습니다");
   await expect(page.locator("#ask")).toHaveCount(0);
 
   // 고객 B 에게는 고객 A 의 것이 없다.
