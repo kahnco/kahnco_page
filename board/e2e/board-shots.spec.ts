@@ -72,7 +72,7 @@ test("현황판 그림", async ({ page, browser }) => {
   await q.getByRole("textbox").fill("주말에는 1시간 간격");
   await q.getByRole("button", { name: "보내기" }).click();
   await expect(q.locator(".sent")).toBeVisible();
-  await expect(page.locator('[data-item="ask-soldout"] .opt img')).toHaveCount(2);
+  await expect(page.locator('[data-item="ask-soldout"] .optw img')).toHaveCount(2);
   await shotAt(page, "#ask", "board-sent-390.png");
   await shotAt(page, "#when", "board-records-390.png");
 
@@ -81,7 +81,7 @@ test("현황판 그림", async ({ page, browser }) => {
   const ap = await adminCtx.newPage();
   await open(ap, ADMIN);
   await ap.locator("#ask").scrollIntoViewIfNeeded();
-  await expect(ap.locator("#ask .opt img").first()).toBeVisible();
+  await expect(ap.locator("#ask .optw img").first()).toBeVisible();
   await shotAt(ap, "#ask", "board-admin-view-390.png");
   await adminCtx.close();
 

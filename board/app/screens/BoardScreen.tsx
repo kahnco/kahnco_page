@@ -207,6 +207,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
       key="yours"
       questions={questions}
       media={media}
+      onZoom={setZoomed}
       current={current}
       waiting={waiting}
       steps={steps}

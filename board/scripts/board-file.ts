@@ -3,7 +3,7 @@
 // 올리기 스크립트(publish.ts)가 이 파일을 읽어 현황판에 반영한다. 모양이 틀리면 한국어 문장으로 무엇이 틀렸는지 알려 준다.
 // 예시: board/examples/motungi-order-app/board.json
 
-import { ANSWER_LIMITS, looksSecret, TEXT_FORMATS, UPLOAD_KEY, type GuideStep, type ItemKind, type Stage, type SubmitField, type TextFormat } from "../model.ts";
+import { ANSWER_LIMITS, looksSecret, OPTION_MEDIA_MAX, TEXT_FORMATS, UPLOAD_KEY, type GuideStep, type ItemKind, type Stage, type SubmitField, type TextFormat } from "../model.ts";
 import { ACCEPTED, extensionOf, FORMATS, type MediaKind } from "./media-file.ts";
 
 /** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
@@ -22,7 +22,7 @@ export interface BoardFileItem {
   before?: string;
   after?: string;
   why?: string;
-  options?: { label: string; desc: string; recommended: boolean; mediaId?: string }[];
+  options?: { label: string; desc: string; recommended: boolean; mediaIds?: string[] }[];
   due?: string;
   short?: string;
   memoHint?: string;
@@ -402,12 +402,28 @@ export function validateBoardFile(input: unknown): BoardFileResult {
               bad(`${at}.recommended`, "true 또는 false 여야 합니다.");
             }
             if (o.recommended === true) recommended += 1;
-            const mediaId = o.media === undefined ? undefined : ref(o.media, `${at}.media`, "image");
+            // 그림은 이름 하나 또는 이름 목록. 화면은 선택지 아래에 크게 늘어놓는다.
+            const mediaIds: string[] = [];
+            if (Array.isArray(o.media)) {
+              if (o.media.length === 0 || o.media.length > OPTION_MEDIA_MAX) {
+                bad(`${at}.media`, `그림 이름 하나, 또는 [ ] 로 감싼 그림 이름 목록(1개에서 ${OPTION_MEDIA_MAX}개까지)이어야 합니다.`);
+              } else {
+                o.media.forEach((m: unknown, k: number) => {
+                  const id2 = ref(m, `${at}.media[${k}]`, "image");
+                  if (!id2) return;
+                  if (mediaIds.includes(id2)) bad(`${at}.media[${k}]`, `「${id2}」가 두 번 나옵니다.`);
+                  else mediaIds.push(id2);
+                });
+              }
+            } else if (o.media !== undefined) {
+              const id2 = ref(o.media, `${at}.media`, "image");
+              if (id2) mediaIds.push(id2);
+            }
             item.options!.push({
               label: optLabel ?? "",
               desc: str(o, "desc", at, 300, false) ?? "",
               recommended: o.recommended === true,
-              ...(mediaId ? { mediaId } : {}),
+              ...(mediaIds.length > 0 ? { mediaIds } : {}),
             });
           });
           if (recommended > 1) bad(`${where}.options`, "추천은 한 선택지에만 표시합니다.");

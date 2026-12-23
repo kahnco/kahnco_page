@@ -10,7 +10,7 @@ import {
   where,
   type DocumentData,
 } from "firebase/firestore/lite";
-import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, SUBCOLLECTIONS, type EventType, type GuideStep, type Stage, type ItemKind, type MediaType, type ProjectState } from "../model";
+import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, optionMediaIds, SUBCOLLECTIONS, type EventType, type GuideStep, type Stage, type ItemKind, type MediaType, type ProjectState } from "../model";
 import { freshAt, needsRecount, unansweredCount, type AnswerView } from "./answers";
 import { db } from "./firebase";
 import { fileKeys, sendKeys, toGuide } from "./guide";
@@ -74,7 +74,8 @@ export interface OptionView {
   label: string;
   desc: string;
   recommended: boolean;
-  mediaId?: string;
+  /** 선택지 아래에 크게 보이는 그림들(차례대로). 없으면 빈 목록. */
+  mediaIds: string[];
 }
 
 export interface MediaView {
@@ -245,7 +246,7 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
                 label: String(o.label),
                 desc: String(o.desc ?? ""),
                 recommended: o.recommended === true,
-                mediaId: text(o.mediaId),
+                mediaIds: optionMediaIds(o),
               }))
           : [],
         due: text(v.due),

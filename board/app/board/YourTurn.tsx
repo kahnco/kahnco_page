@@ -9,10 +9,13 @@ import { Guide } from "./Guide";
 import type { SendFile } from "./StepFiles";
 import type { SendSubmit } from "./StepSubmit";
 import { Question } from "./Question";
+import type { Zoomed } from "./Shot";
 
 interface YourTurnProps {
   questions: ItemView[];
   media: Record<string, MediaView>;
+  /** 선택지 그림을 크게 본다. */
+  onZoom: (z: Zoomed) => void;
   /** 질문마다 지금의 답. */
   current: Record<string, AnswerView>;
   /** 아직 답이 없는 질문 수. */
@@ -39,7 +42,7 @@ interface YourTurnProps {
  * 열 때부터 남은 것이 없으면 한 줄로 접는다. 이미 보낸 답은 그 줄을 펼치면 나오고, 다시 고를 수 있다.
  * 보는 동안 마지막 답을 보냈을 때는 접지 않는다: 「보냈습니다」가 눈앞에서 사라지면 보내졌는지 알 수 없다.
  */
-export function YourTurn({ questions, media, current, waiting, steps, settled, had, canAnswer, myEmail, onSend, uploads, onUpload, submissions, onSubmit }: YourTurnProps) {
+export function YourTurn({ questions, media, onZoom, current, waiting, steps, settled, had, canAnswer, myEmail, onSend, uploads, onUpload, submissions, onSubmit }: YourTurnProps) {
   // 가장 나중에 손댄 질문. 그 질문의 「보내기」만 채운 버튼이다(채운 버튼은 화면에 하나).
   const [active, setActive] = useState<string>();
   // 손으로 펼치거나 접은 질문. 손대지 않은 질문은 「답이 없는 첫 질문인가」를 따른다.
@@ -67,6 +70,7 @@ export function YourTurn({ questions, media, current, waiting, steps, settled, h
           q={q}
           no={i + 1}
           media={media}
+          onZoom={onZoom}
           current={current[q.id]}
           active={active === q.id}
           onActive={() => {

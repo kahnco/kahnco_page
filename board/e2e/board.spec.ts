@@ -283,9 +283,9 @@ test("(모) 선택지를 골라 답한다: 추천은 표시만 있고 미리 골
   await expect(q.locator(".opt").nth(0)).toContainText("30분 간격추천");
   await expect(q.locator(".opt").last()).toHaveText("다른 의견");
   await expect(q.locator(".rec")).toHaveCount(1);
-  // 선택지 옆의 작은 그림도 보일 때 받는다.
+  // 선택지 아래의 그림도 보일 때 받는다.
   await q.locator(".opts").scrollIntoViewIfNeeded();
-  await expect(q.locator(".opt img")).toHaveCount(2);
+  await expect(q.locator(".optw img")).toHaveCount(2);
   await expect(q.getByText("11월 24일(화)까지 답을 주시면 일정은 그대로입니다.")).toBeVisible();
 
   await q.getByRole("radio", { name: /30분 간격/ }).check();
