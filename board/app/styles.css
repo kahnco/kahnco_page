@@ -216,9 +216,16 @@ button.morel:focus-visible { outline: 2px solid var(--link); outline-offset: 3px
 
 /* 고객님께서 해 주실 일 — 소제목과 그 옆의 알약 */
 .blkh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 14px 0 10px; font-size: 16px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.5; }
-.ask + .guide > .blkh { margin-top: 26px; }
+/* 「결정해 주실 사항」과 「진행해 주실 절차」 사이 나눔선. 위 40px · 아래 36px(아래 제목의 위 여백 14px 는 겹쳐 사라진다). */
+.you .split { margin: 40px 0 36px; border: 0; border-top: 1px solid var(--line); }
+.blkh .cnt { margin-left: auto; font-size: 14px; font-weight: 600; color: var(--text-3); }
+/* 「답한 질문 N개 보기」 — 접힌 답한 질문을 여닫는 한 줄. */
+.asked { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 8px; padding: 12px 4px; border-radius: 10px; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.asked::after { content: "\203A"; content: "\203A" / ""; color: var(--text-3); transform: rotate(90deg); }
+.asked.on::after { transform: rotate(-90deg); }
+.asked:hover { color: var(--text); }
+.asked:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .pill { border-radius: 99px; padding: 2px 9px; font-size: 12px; line-height: 1.6; letter-spacing: 0; background: color-mix(in srgb, var(--soon) 10%, var(--card)); color: var(--soon); }
-.pill.plain { background: var(--chip); color: var(--text-2); }
 /* 남은 일이 없을 때의 한 줄. 보낸 답이 있으면 오른쪽 링크로 펼친다 */
 .fin { font-size: 16px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.6; }
 .card > .fin { font-size: 16px; }

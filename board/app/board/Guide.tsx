@@ -4,7 +4,7 @@ import { firstLook } from "../guide";
 import { Prose } from "./Prose";
 
 /**
- * 「진행해 주실 절차」 — 고객이 할 일을 순서대로. 제목 옆에 「끝낸 수 / 전체」, 그 아래 진행 막대. 지금 할 단계(아직 안 끝난 첫 단계)만 펼쳐 두고 그다음 단계는 제목만 보인다.
+ * 「진행해 주실 절차」 — 고객이 할 일을 순서대로. 제목 줄 오른쪽 끝에 회색 글자 「끝낸 수 / 전체」, 그 아래 진행 막대. 지금 할 단계(아직 안 끝난 첫 단계)만 펼쳐 두고 그다음 단계는 제목만 보인다.
  * 나머지는 「나머지 N단계 보기」를 누르면 제자리(순서대로)에 나타난다. 제목을 누르면 그 자리에서 설명이 펼쳐진다.
  */
 export function Guide({ steps }: { steps: readonly GuideStep[] }) {
@@ -24,7 +24,7 @@ export function Guide({ steps }: { steps: readonly GuideStep[] }) {
     <div className="guide" id="guide">
       <h3 className="blkh">
         진행해 주실 절차{" "}
-        <span className="pill plain tnum">
+        <span className="cnt tnum">
           {finished} / {steps.length}
         </span>
       </h3>
