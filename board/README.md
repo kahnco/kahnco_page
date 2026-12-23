@@ -344,7 +344,7 @@ yarn board:prod:purge --project yourthoughts-5138d --i-understand-this-writes-to
 | `model.ts` | 자료 구조의 TypeScript 형, 컬렉션 이름, 이메일을 문서 번호로 다듬는 함수(`emailKey`) |
 | `firebase.json` | 현황판 전용 Firebase 설정(규칙 위치, 에뮬레이터 포트, 호스팅 대상 `board` 와 응답 머리) |
 | `.firebaserc` | 호스팅 대상 `board` → 사이트 `kahnco-board`. 기본 프로젝트는 적지 않았습니다(`--project` 를 적어야만 닿습니다) |
-| `storage.cors.json` | 저장소(버킷)의 CORS 설정. 현황판 주소 둘에서 오는 `GET` 만 받습니다 |
+| (`cto-board/storage.cors.json`) | 저장소(버킷)의 CORS 설정은 정본이 이 파일 하나입니다. 이 폴더에는 사본이 없습니다 |
 | `.env.production.example` | 빌드가 읽는 웹 설정값의 빈 틀. `.env.production.local` 로 베껴 채웁니다 |
 | `tests/` | 규칙 시험 125개 (`admin.test.ts` 가 관리자 쪽 39개, `delete.test.ts` 가 지우기 18개) |
 | `app/` | 화면(React + TypeScript). 사이트와 같은 토큰(`shared/design/tokens.css`)을 씁니다 |
@@ -1251,11 +1251,11 @@ gcloud projects add-iam-policy-binding yourthoughts-5138d --account <계정> --c
 **3. 저장소 CORS**
 
 ```bash
-gcloud storage buckets update gs://yourthoughts-5138d.firebasestorage.app --cors-file=board/storage.cors.json --project yourthoughts-5138d --account <계정>
+gcloud storage buckets update gs://yourthoughts-5138d.firebasestorage.app --cors-file=cto-board/storage.cors.json --project yourthoughts-5138d --account <계정>
 gcloud storage buckets describe gs://yourthoughts-5138d.firebasestorage.app --format="default(cors_config)" --project yourthoughts-5138d --account <계정>
 ```
 
-- 저장소 이름은 사장님이 ④에서 알려 준 것으로 바꿉니다. `board/storage.cors.json` 은 현황판 주소 둘(`https://board.kahnco.me`, `https://kahnco-board.web.app`)에서 오는 `GET` · `HEAD`(받기)와 `POST` · `PUT`(고객의 파일 올리기, 12-23), `Authorization` 과 이어 올리기(`X-Goog-Upload-*`) 머리만 받습니다.
+- 저장소 이름은 사장님이 ④에서 알려 준 것으로 바꿉니다. 정본 `cto-board/storage.cors.json`(저장소를 CTO 보고판과 함께 쓰므로 한 파일, 설정은 덮어쓰기라 어느 한쪽만 적용하면 다른 쪽이 끊김)에는 현황판 주소 둘(`https://board.kahnco.me`, `https://kahnco-board.web.app`)에서 오는 `GET` · `HEAD`(받기)와 `POST` · `PUT`(고객의 파일 올리기, 12-23), `Authorization` 과 이어 올리기(`X-Goog-Upload-*`) 머리만 받고, CTO 보고판 주소 둘(`https://cto.kahnco.me`, `https://kahnco-cto.web.app`)은 `GET` · `HEAD` 만 받습니다.
 - 확인: 둘째 명령에 주소 둘이 보인다. 6번 확인의 CORS 네 줄이 통과. 넣지 않으면 화면의 그림이 전부 「불러오지 못했습니다」가 된다.
 - 되돌리기: `gcloud storage buckets update gs://… --clear-cors --project yourthoughts-5138d --account <계정>`
 

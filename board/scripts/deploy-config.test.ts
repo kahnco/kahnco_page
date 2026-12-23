@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -149,23 +149,28 @@ describe("묶음 확인", () => {
   });
 });
 
-describe("저장소의 CORS 설정 파일", () => {
-  it("현황판 주소 둘에서만 받는다: 받기(GET · HEAD)와 고객의 파일 올리기(POST · PUT, 이어 올리기 머리)", () => {
-    expect(json("board/storage.cors.json")).toEqual([
-      {
-        origin: [...BOARD_ORIGINS],
-        method: ["GET", "HEAD", "POST", "PUT"],
-        responseHeader: [
-          "Authorization",
-          "Content-Type",
-          "Content-Length",
-          "Content-Range",
-          ...["Protocol", "Command", "Header-Content-Length", "Header-Content-Type", "Offset", "Status", "URL", "Size-Received", "Chunk-Granularity"].map((h) => `X-Goog-Upload-${h}`),
-        ],
-        maxAgeSeconds: 3600,
-      },
-    ]);
+describe("저장소의 CORS 설정 파일(고객 현황판 · CTO 보고판이 한 저장소를 쓰므로 정본은 cto-board/storage.cors.json 하나)", () => {
+  const rules: { origin: string[]; method: string[]; responseHeader: string[] }[] = json("cto-board/storage.cors.json");
+  const CTO_ORIGINS = ["https://cto.kahnco.me", "https://kahnco-cto.web.app"];
+  const rulesFor = (origin: string) => rules.filter((r) => r.origin.includes(origin));
+
+  it("옛 사본(board/storage.cors.json)이 없다 — 어느 한쪽만 적용하는 실수가 구조로 막힌다", () => {
+    expect(existsSync(resolve(root, "board/storage.cors.json"))).toBe(false);
+  });
+
+  it("네 출처가 모두 있다", () => {
+    const all = rules.flatMap((r) => r.origin).sort();
+    expect(all).toEqual([...BOARD_ORIGINS, ...CTO_ORIGINS].sort());
+  });
+
+  it("현황판 출처만 파일 올리기(POST · PUT)와 이어 올리기 머리를 받고, CTO 출처는 받기(GET · HEAD)만", () => {
     expect(BOARD_ORIGINS).toEqual(["https://board.kahnco.me", "https://kahnco-board.web.app"]);
+    for (const o of BOARD_ORIGINS) {
+      const methods = rulesFor(o).flatMap((r) => r.method);
+      expect(methods.sort(), o).toEqual(["GET", "HEAD", "POST", "PUT"]);
+      expect(rulesFor(o).flatMap((r) => r.responseHeader), o).toContain("X-Goog-Upload-Protocol");
+    }
+    for (const o of CTO_ORIGINS) expect(rulesFor(o).flatMap((r) => r.method).sort(), o).toEqual(["GET", "HEAD"]);
   });
 });
 

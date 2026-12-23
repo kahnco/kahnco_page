@@ -28,7 +28,7 @@ claude.ai 아티팩트로 쓰던 CTO 보고판을 Firebase 로 옮긴 것입니�
 | `scripts/merge-rules.ts` | 고객 현황판 규칙(`board/*.rules`)에 조각을 끼워 `firestore.rules` · `storage.rules` 를 만든다. `--check` 는 최신인지만 본다 |
 | `firestore.rules` · `storage.rules` | **만든 파일**(고치지 말 것). 이 프로젝트에 올릴 규칙 전체 |
 | `firebase.json` · `.firebaserc` | 호스팅 대상 `cto` → 사이트 `kahnco-cto`, 응답 머리(CSP 등), 규칙, 에뮬레이터 포트(4951 · 4952 · 8951 · 9951 · 9952 — 고객 현황판과 안 겹침) |
-| `storage.cors.json` | 저장소 CORS. **고객 현황판 주소 둘 + CTO 주소 둘**(설정은 덮어쓰기라 넷을 함께 적음) |
+| `storage.cors.json` | 저장소 CORS **정본 한 파일**(고객 현황판 · CTO 보고판 공용). 현황판 주소 둘: `GET` `HEAD` `POST` `PUT` + 이어 올리기 머리, CTO 주소 둘: `GET` `HEAD`. 설정은 덮어쓰기라 넷을 함께 적음. `board/` 에는 사본이 없음 |
 | `app/index.html` · `app/cto.css` | 로그인 문의 뼈대, 보고판에만 있는 모양. 토큰 · 카드 · 질문 · 줄의 모양은 고객 현황판의 `board/app/styles.css` 를 그대로 불러 씀(거기를 고치면 여기도 바뀜) |
 | `app/items.ts` | 자료 가다듬기: 빠진 칸 채우기, 파일 경로, 어느 카드에 놓이나, 탭 순서, 긴 글 자르기(단위 시험 `items.test.ts`) |
 | `app/data.ts` | `cto_*` 지켜보기, 답 쓰기(네 칸), 파일 주소(`cto/<경로>`) |
@@ -176,7 +176,7 @@ python3 -I cto-board/tools/ctoboard.py set cto_readers/<허락 이메일 2> - <<
 gcloud storage buckets describe gs://yourthoughts-5138d.firebasestorage.app --format="default(cors_config)" --project yourthoughts-5138d --account <계정>   # 지금 값 확인
 gcloud storage buckets update gs://yourthoughts-5138d.firebasestorage.app --cors-file=cto-board/storage.cors.json --project yourthoughts-5138d --account <계정>
 ```
-`cto-board/storage.cors.json` 은 고객 현황판 주소 둘을 그대로 포함합니다(설정은 덮어쓰기). 되돌리기: `--cors-file=board/storage.cors.json` 으로 다시.
+이 파일 하나가 고객 현황판과 CTO 보고판 둘 다의 정본입니다(고객 현황판 문서의 CORS 명령도 같은 파일). 되돌리기: `--clear-cors` 후 이전 값을 이 파일에서 다시 적용.
 
 **C5. 자료 · 파일 옮기기** — 내보낸 뒤 사장님이 옛 보고판에서 더 답하셨으면 먼저 다시 내보냅니다(답은 내보낸 때의 것).
 ```bash
