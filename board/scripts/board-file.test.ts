@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { optionMediaIds } from "../model.ts";
 import { parseBoardFile, validateBoardFile } from "./board-file.ts";
 import { PROJECTS, PROJECT_A1 } from "./fixtures.ts";
 import { EXAMPLE_DIR } from "./seed.ts";
@@ -157,6 +158,42 @@ describe("판 파일(board.json) 확인", () => {
     const errors = errorsOf({ ...base(), ...extra });
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(message);
+  });
+
+  it("선택지의 그림은 이름 하나 또는 목록(8장까지)이고, 적힌 차례 그대로 mediaIds 로 실린다", () => {
+    const pics = { "p-1": { file: "p1.jpg", caption: "홈" }, "p-2": { file: "p2.jpg", caption: "리포트" }, "p-3": { file: "p3.webp" } };
+    const r = validateBoardFile({
+      ...base(),
+      media: { ...base().media, ...pics },
+      ask: [{ id: "ask-a", title: "시안", options: [{ label: "A", media: ["p-2", "p-1", "p-3"] }, { label: "B", media: "p-1" }, { label: "C" }] }],
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.board.items.find((it) => it.id === "ask-a")?.options).toEqual([
+      { label: "A", desc: "", recommended: false, mediaIds: ["p-2", "p-1", "p-3"] },
+      { label: "B", desc: "", recommended: false, mediaIds: ["p-1"] },
+      { label: "C", desc: "", recommended: false },
+    ]);
+  });
+
+  it.each([
+    ["빈 목록", [], /1개에서 8개까지/],
+    ["9장", Array.from({ length: 9 }, () => "m-a"), /1개에서 8개까지/],
+    ["같은 그림이 두 번", ["m-a", "m-a"], /options\[0\]\.media\[1\]: 「m-a」가 두 번 나옵니다/],
+    ["없는 그림", ["m-a", "m-none"], /options\[0\]\.media\[1\]: media 목록에 「m-none」가 없습니다/],
+    ["영상", ["m-v"], /「m-v」는 영상입니다/],
+    ["이름이 아닌 값", [3], /그림의 이름\(media 목록의 이름\)을 적어야/],
+  ])("선택지 그림 목록이 틀리면 알려 준다: %s", (_name, media, message) => {
+    const errors = errorsOf({ ...base(), ask: [{ id: "ask-a", title: "가", options: [{ label: "1", media }] }] });
+    expect(errors.join("\n")).toMatch(message);
+  });
+
+  it("화면은 선택지의 그림 목록을 읽고, 예전 판의 그림 한 장(mediaId)도 한 장짜리 목록으로 읽는다", () => {
+    expect(optionMediaIds({ mediaIds: ["a", "b"] })).toEqual(["a", "b"]);
+    expect(optionMediaIds({ mediaId: "a" })).toEqual(["a"]);
+    expect(optionMediaIds({})).toEqual([]);
+    expect(optionMediaIds({ mediaIds: ["a", 3, "", null, "b"] })).toEqual(["a", "b"]);
+    expect(optionMediaIds({ mediaIds: Array.from({ length: 12 }, (_, i) => `m${i}`) })).toHaveLength(8);
   });
 
   it("JSON 문법이 틀리면 한국어로 알려 준다", () => {

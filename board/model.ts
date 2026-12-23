@@ -259,8 +259,19 @@ export interface AskOption {
   label: string;
   desc: string;
   recommended: boolean;
-  /** 선택지 옆의 작은 그림(mediaId). 없어도 된다. */
+  /** 선택지 아래에 크게 보이는 그림들(mediaId, 차례대로, OPTION_MEDIA_MAX 장까지). 없어도 된다. */
+  mediaIds?: string[];
+  /** 예전(12-24 이전)에 올린 판의 그림 한 장. 읽기만 한다. 새로 올리는 판은 mediaIds 를 쓴다. */
   mediaId?: string;
+}
+
+/** 선택지 하나에 붙일 수 있는 그림 수. */
+export const OPTION_MEDIA_MAX = 8;
+
+/** 선택지의 그림 목록. 예전 판(그림 한 장, mediaId)도 한 장짜리 목록으로 읽는다. */
+export function optionMediaIds(o: { mediaIds?: unknown; mediaId?: unknown }): string[] {
+  if (Array.isArray(o.mediaIds)) return o.mediaIds.filter((id: unknown): id is string => typeof id === "string" && id !== "").slice(0, OPTION_MEDIA_MAX);
+  return typeof o.mediaId === "string" && o.mediaId !== "" ? [o.mediaId] : [];
 }
 
 /** boardProjects/{projectId}/items/{itemId} */
