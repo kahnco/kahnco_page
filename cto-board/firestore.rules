@@ -4,9 +4,9 @@ rules_version = '2';
 
 // 고객 현황판 규칙. 이 파일은 기본 DB 전체를 다스린다.
 // 원칙: 여기서 허용하지 않은 것은 전부 거절된다.
-// 고객이 쓸 수 있는 것은 답(answers)과 열람 기록(events) 만들기 둘뿐이다.
+// 고객이 쓸 수 있는 것은 답(answers), 열람 기록(events), 올린 파일의 정보(uploads) 만들기 셋뿐이다.
 // 관리자(boardAdmins 에 이메일이 있는, 인증을 마친 계정)는 화면에서 고객사 · 사람 · 프로젝트를 만들고
-// 프로젝트에 사람을 배정 · 해제한다. 관리자도 답과 열람 기록은 읽기만 한다.
+// 프로젝트에 사람을 배정 · 해제한다. 관리자도 답 · 열람 기록 · 올린 파일의 정보는 읽기만 한다.
 // 지우기: 관리자는 사람 문서와 고객사 문서를 지우고, 프로젝트에는 「지움」 표시(deletedAt)만 한다.
 // 지움 표시가 붙은 프로젝트는 명단이 비워져 아무 고객에게도 보이지 않고, 화면 쪽에서는 다시 고칠 수 없다.
 // 프로젝트 문서와 그 아래의 항목 · 답 · 열람 기록 · 그림 정보는 화면 쪽에서 누구도 지우지 못한다(서버 스크립트가 정리한다).
@@ -268,6 +268,35 @@ service cloud.firestore {
           && request.resource.data.byUid == request.auth.uid
           && request.resource.data.at == request.time;
         allow read: if isAdmin();
+        allow update, delete: if false;
+      }
+
+      // 고객이 올린 파일의 정보. 파일(Storage)을 올린 뒤 그 고객이 만든다. 같은 프로젝트의 고객과 관리자가 읽는다.
+      // 한 번 만들면 고치거나 지울 수 없다. 관리자는 읽기만 한다(고객 이름으로 만들지 못한다).
+      // 단계는 판에서 파일을 받는 단계(프로젝트 문서의 uploadKeys)여야 하고, 이름 · 크기 한도는 storage.rules 와 같다.
+      match /uploads/{uploadId} {
+        allow read: if isMember(pid) || isAdmin();
+        allow create: if isMember(pid)
+          && request.resource.data.keys().hasOnly(
+               ['stepKey', 'file', 'name', 'size', 'byUid', 'byEmail', 'byName', 'at'])
+          && request.resource.data.keys().hasAll(
+               ['stepKey', 'file', 'name', 'size', 'byUid', 'byEmail', 'byName', 'at'])
+          && request.resource.data.byUid == request.auth.uid
+          && request.resource.data.byEmail == myEmail()
+          && request.resource.data.byEmail == me().email
+          && request.resource.data.byName == me().name
+          && request.resource.data.at == request.time
+          && request.resource.data.stepKey is string
+          && request.resource.data.stepKey
+               in get(/databases/$(database)/documents/boardProjects/$(pid)).data.get('uploadKeys', [])
+          && request.resource.data.file is string
+          && request.resource.data.file.matches('^[0-9]{13}-[a-z0-9-]{0,40}[.](pdf|xlsx|xls|csv|docx|hwp|png|jpg|jpeg|svg|ai|eps|zip)$')
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 200
+          && request.resource.data.size is int
+          && request.resource.data.size > 0
+          && request.resource.data.size <= 52428800;
         allow update, delete: if false;
       }
     }

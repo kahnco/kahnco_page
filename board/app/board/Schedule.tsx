@@ -8,6 +8,7 @@ export function hasSchedule({ weeksTotal, nextUpdate, deliveryDue }: ProjectView
 
 /**
  * 「일정」 — 얇은 주차 막대와 다음 갱신 · 납품 예정.
+ * 이름표와 날짜는 다른 칸의 줄(.ln: 이름표 88px 칸 · 사이 16px)과 같은 격자에 놓는다.
  * 셋 다 없어도 되는 값이다. 없는 줄은 그리지 않고, 셋 다 없으면 이 칸 자체를 그리지 않는다.
  */
 export function Schedule({ project }: { project: ProjectView }) {
@@ -35,14 +36,18 @@ export function Schedule({ project }: { project: ProjectView }) {
         <ol>
           {nextUpdate && (
             <li className="it">
-              <span className="when tnum">다음 갱신</span>
-              <span className="t">{nextUpdate}</span>
+              <div className="ln">
+                <span className="when tnum">다음 갱신</span>
+                <span className="t">{nextUpdate}</span>
+              </div>
             </li>
           )}
           {deliveryDue && (
             <li className="it">
-              <span className="when tnum">납품 예정</span>
-              <span className="t">{deliveryDue}</span>
+              <div className="ln">
+                <span className="when tnum">납품 예정</span>
+                <span className="t">{deliveryDue}</span>
+              </div>
             </li>
           )}
         </ol>

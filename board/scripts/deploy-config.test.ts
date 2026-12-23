@@ -150,9 +150,20 @@ describe("묶음 확인", () => {
 });
 
 describe("저장소의 CORS 설정 파일", () => {
-  it("현황판 주소 둘에서 오는 GET · HEAD 와 Authorization 머리만 받는다", () => {
+  it("현황판 주소 둘에서만 받는다: 받기(GET · HEAD)와 고객의 파일 올리기(POST · PUT, 이어 올리기 머리)", () => {
     expect(json("board/storage.cors.json")).toEqual([
-      { origin: [...BOARD_ORIGINS], method: ["GET", "HEAD"], responseHeader: ["Authorization", "Content-Type", "Content-Length", "Content-Range"], maxAgeSeconds: 3600 },
+      {
+        origin: [...BOARD_ORIGINS],
+        method: ["GET", "HEAD", "POST", "PUT"],
+        responseHeader: [
+          "Authorization",
+          "Content-Type",
+          "Content-Length",
+          "Content-Range",
+          ...["Protocol", "Command", "Header-Content-Length", "Header-Content-Type", "Offset", "Status", "URL", "Size-Received", "Chunk-Granularity"].map((h) => `X-Goog-Upload-${h}`),
+        ],
+        maxAgeSeconds: 3600,
+      },
     ]);
     expect(BOARD_ORIGINS).toEqual(["https://board.kahnco.me", "https://kahnco-board.web.app"]);
   });

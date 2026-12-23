@@ -21,6 +21,8 @@ import {
 import { auth } from "../firebase";
 import { monthDay, monthDayWeek, weekLine } from "../format";
 import { releaseMedia } from "../media";
+import { sendUpload } from "../sendUpload";
+import { uploadsByStep, type UploadView } from "../uploads";
 import { useSignOut } from "../useSignOut";
 
 interface BoardScreenProps {
@@ -66,6 +68,8 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   const [state, setState] = useState<State>({ step: "loading" });
   // 이 화면에서 방금 보낸 답. 서버에서 읽은 답 뒤에 붙는다.
   const [sent, setSent] = useState<AnswerView[]>([]);
+  // 이 화면에서 올린 파일. 다시 읽지 않고 목록에 바로 더한다.
+  const [mine, setMine] = useState<UploadView[]>([]);
   const [zoomed, setZoomed] = useState<Zoomed | null>(null);
   const [adminClient, setAdminClient] = useState<string>();
 
@@ -73,6 +77,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
     let alive = true;
     setState({ step: "loading" });
     setSent([]);
+    setMine([]);
     setZoomed(null);
     loadBoard(projectId).then(
       (board) => {
@@ -146,6 +151,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   const { project, items, media } = board;
   const done = project.state === "끝남";
   const answers = [...board.answers, ...sent];
+  const uploads = uploadsByStep([...board.uploads, ...mine]);
   const questions = done ? [] : openQuestions(items);
   const current = currentAnswers(answers);
   // 「N개 답 기다림」의 N: 아직 아무도 답하지 않은 질문. 프로젝트 문서의 askOpen 이 아니라 항목과 답으로 센다.
@@ -165,6 +171,14 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
     if (admin || !uid) throw new Error("답을 보낼 수 없는 계정입니다.");
     const answer = await sendAnswer(projectId, { uid, email: myEmail, name: who }, draft, answers);
     setSent((prev) => [...prev, answer]);
+  };
+
+  // 파일 받는 단계에 파일 하나를 올린다. 고객만(관리자는 고객 이름으로 올리지 않는다. 규칙도 거절한다).
+  const upload = async (stepKey: string, file: File, progress: (ratio: number) => void) => {
+    const uid = auth.currentUser?.uid;
+    if (admin || !uid) throw new Error("파일을 올릴 수 없는 계정입니다.");
+    const made = await sendUpload(projectId, stepKey, file, { uid, email: myEmail, name: who }, progress);
+    setMine((prev) => [...prev, made]);
   };
 
   // 첨부를 미리 보거나 내려받은 기록. 고객만. 실패해도 화면은 달라지지 않는다.
@@ -187,6 +201,8 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
       canAnswer={!admin}
       myEmail={myEmail}
       onSend={send}
+      uploads={uploads}
+      onUpload={upload}
     />
   );
 

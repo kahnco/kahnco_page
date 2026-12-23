@@ -33,7 +33,8 @@ export const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence],
 });
 export const db = getFirestore(app);
-// 그림 · 영상 파일. 화면은 받기만 한다(app/media.ts). 올리기 · 지우기 · 목록은 규칙이 거절한다.
+// 그림 · 영상 파일은 받기만 한다(app/media.ts). 고객이 절차의 파일 받는 단계에 새 파일을 올리는 것만 된다(app/sendUpload.ts).
+// 덮어쓰기 · 고치기 · 지우기 · 목록은 규칙이 거절한다.
 export const storage = getStorage(app);
 // 받지 못한 파일을 오래 붙들고 다시 시도하지 않는다(기본값은 2분). 화면은 조용한 빈 자리를 보여 준다.
 storage.maxOperationRetryTime = 8_000;
