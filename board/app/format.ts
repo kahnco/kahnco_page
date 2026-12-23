@@ -50,3 +50,13 @@ export function clipLength(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+const seoulTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** 「12월 24일 14:05」. 서울 기준. */
+export function monthDayTime(date: Date): string {
+  const parts = seoulTime.formatToParts(date);
+  const h = parts.find((p) => p.type === "hour")?.value;
+  const m = parts.find((p) => p.type === "minute")?.value;
+  return `${monthDay(date)} ${h}:${m}`;
+}

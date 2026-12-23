@@ -127,7 +127,7 @@ test("올리는 동안에는 몇 % 인지 보이고 버튼이 잠긴다", async 
   await expect(docs.locator(".ups")).toHaveText("올렸습니다. 보내 주셔서 감사합니다.");
 });
 
-test("끝난 단계에는 올리기 버튼 없이 목록만, 관리자 미리보기에는 목록과 내려받기만 있다", async ({ page }) => {
+test("끝난 단계에는 올리기 버튼 없이 목록만, 관리자 미리보기에는 목록 · 내려받기와 누를 수 없는 올리기 버튼", async ({ page }) => {
   await signIn(page, PEOPLE.dohyun, `/p/${PROJECT_A1}`);
   await step(page, "스토어 계정").locator('input[type="file"]').setInputFiles({ name: "통장 사본.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71]) });
   await expect(step(page, "스토어 계정").locator(".upl .files li")).toHaveCount(1);
@@ -141,7 +141,9 @@ test("끝난 단계에는 올리기 버튼 없이 목록만, 관리자 미리보
   const docs = step(ap, "스토어 계정");
   await expect(docs.locator(".upl .files .fn")).toHaveText(/^통장 사본\.png/);
   await expect(docs.getByRole("button", { name: "통장 사본.png 내려받기" })).toBeVisible();
-  await expect(ap.getByRole("button", { name: /파일 (더 )?올리기/ })).toHaveCount(0);
+  // 고객이 올리는 자리는 같은 곳에 보이지만 누를 수 없다(파일 고르기 칸도 없다).
+  await expect(docs.locator(".subp")).toHaveText("고객 화면에서는 여기서 제출합니다. 관리자는 보낼 수 없습니다.");
+  await expect(docs.getByRole("button", { name: "파일 더 올리기" })).toBeDisabled();
   await expect(ap.locator('#guide input[type="file"]')).toHaveCount(0);
   const [download] = await Promise.all([ap.waitForEvent("download"), docs.getByRole("button", { name: "통장 사본.png 내려받기" }).click()]);
   expect(download.suggestedFilename()).toBe("통장 사본.png");

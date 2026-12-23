@@ -7,6 +7,7 @@ import { solidPng } from "./png.ts";
 import {
   assertWritablePath,
   PROJECT_FIELDS,
+  submitKeysOf,
   uploadKeysOf,
   publishBoard,
   publishDir,
@@ -199,12 +200,20 @@ describe("판 올리기 — 무엇을 쓰는가", () => {
     expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1, guide: 1, stages: 2, stageNow: "만들기", oldFaq: false });
   });
 
-  it("파일 받는 단계의 이름을 프로젝트 문서의 uploadKeys 로 모은다. 하나도 없으면 지운다(undefined)", async () => {
-    expect(uploadKeysOf([{ title: "가", body: "나", upload: "brand-files" }, { title: "다", body: "라" }, { title: "마", body: "바", done: true, upload: "docs" }])).toEqual(["brand-files", "docs"]);
+  it("파일 칸은 uploadKeys, 글 · 다 했습니다 칸은 submitKeys 로 모은다. 하나도 없으면 지운다(undefined)", async () => {
+    const guide = [
+      { title: "가", body: "나", submit: [{ kind: "file" as const, key: "brand-files" }, { kind: "text" as const, key: "duns", label: "D-U-N-S" }] },
+      { title: "다", body: "라" },
+      { title: "마", body: "바", done: true as const, submit: [{ kind: "file" as const, key: "docs" }, { kind: "done" as const, key: "invite" }] },
+    ];
+    expect(uploadKeysOf(guide)).toEqual(["brand-files", "docs"]);
+    expect(submitKeysOf(guide)).toEqual(["duns", "invite"]);
     expect(uploadKeysOf([{ title: "가", body: "나" }])).toBeUndefined();
+    expect(submitKeysOf([{ title: "가", body: "나", submit: [{ kind: "file", key: "x" }] }])).toBeUndefined();
     expect(uploadKeysOf(undefined)).toBeUndefined();
     const { plan } = await publishBoard(seeded().store, first(), FILES, { now: NOW });
     expect("uploadKeys" in plan.project && plan.project.uploadKeys).toBeUndefined();
+    expect("submitKeys" in plan.project && plan.project.submitKeys).toBeUndefined();
   });
 
   it("답 · 열람 기록 · 볼 수 있는 사람은 건드리지 않는다: 그쪽으로 가는 쓰기가 하나도 없다", async () => {

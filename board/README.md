@@ -18,6 +18,8 @@
 
 - **고객이 파일 올리기(12-23)** — 판 파일의 절차 단계에 `"upload": "<이름>"` 을 적으면 그 단계 아래에 「파일 올리기」와 「보내 주신 파일」이 생깁니다.
   그 프로젝트에 배정된 고객만 올리고(관리자는 보고 받기만), 같은 프로젝트의 고객끼리 서로 올린 것을 봅니다. 아래 「고객이 파일 올리기」 장을 보세요.
+- **단계에서 바로 제출(12-24)** — `upload` 를 넓힌 `"submit": [...]`. 한 단계에 파일 · 한 줄 글(형식 검사) · 「다 했습니다」 칸을 여러 개 둡니다.
+  아래 「단계에서 바로 제출」 장을 보세요.
 
 - **배포 준비(12-08)** — 실제 프로젝트(`yourthoughts-5138d`)에 올릴 준비: 호스팅 대상 잇기, 응답 머리(CSP 등), 실제 프로젝트용 스크립트
   (관리자 명단 · 판 올리기 · 배포 직후 확인), 빌드와 묶음 확인, 올리는 순서. 아래 「실제로 올리기」 장을 보세요.
@@ -376,6 +378,7 @@ yarn board:prod:purge --project yourthoughts-5138d --i-understand-this-writes-to
 | `scripts/prod/publish.ts` | 실제용 판 올리기. 에뮬레이터용과 같은 확인 · 같은 계획에 저장소 구현만 다름 |
 | `scripts/prod/verify.ts` | 배포 직후 확인. 확인용 자료(`zz-verify-`)를 만들어 서로의 것이 보이지 않는지, 지우면 바로 닫히는지 묻고 전부 지움 |
 | `scripts/prod/uploads.ts` | 고객이 올린 파일 목록과 내려받기(읽기만). 저장소 기준이라 정보 없이 파일만 있는 것도 보임. 이메일은 가려서 찍음 |
+| `scripts/prod/submissions.ts` | 고객이 보낸 것(파일 + 글 + 다 했습니다)을 프로젝트마다 시각순으로(읽기만). 이메일은 가려서 찍음 |
 | `scripts/prod/purge.ts` | 지운 프로젝트 정리. 지움 표시가 붙은 프로젝트의 파일 · 문서를 실제로 지움. 어긋난 것 점검(읽기만) |
 | `scripts/check-bundle.ts` | 묶음 확인. 빌드 끝과 호스팅 올리기 직전에 돕니다 |
 | `scripts/emulators.ts`, `scripts/storage-rules-lines.cjs` | 에뮬레이터를 띄우는 한 곳과, Storage 에뮬레이터가 멈추던 일을 고치는 끼움 코드 |
@@ -939,6 +942,28 @@ JPEG 의 EXIF 를 지우면 「돌려서 보여 주라」는 표시도 사라집
 - **시험** — 규칙 `tests/uploads.test.ts`, 화면 `e2e/upload.spec.ts`(올리기 · 목록 · 다른 고객의 내려받기 · 크기 · 형식 · 실패 · 관리자 미리보기),
   운영 스크립트 `tests-prod/uploads.test.ts`, 계산 `app/uploads.test.ts`.
 
+## 단계에서 바로 제출 (12-24)
+
+- **판 파일** — `guide[]` 단계에 `submit` 목록(1~4칸). 칸 이름 `key` 는 판 안에서 하나씩(영문 소문자 · 숫자 · 붙임표 40자).
+  ```json
+  { "title": "D-U-N-S 번호 확인 · 신청", "body": "…", "submit": [
+      { "kind": "text", "key": "duns", "label": "D-U-N-S 번호", "example": "123456789", "format": "duns" },
+      { "kind": "done", "key": "duns-done", "label": "신청했습니다", "hint": "신청한 날짜" } ] }
+  ```
+  - `file` — 파일 올리기(위 장과 같음). `label` 은 고르는 이름. 옛 `"upload": "<이름>"` 은 `{ "kind": "file", "key": "<이름>" }` 과 같고 계속 읽습니다.
+  - `text` — 한 줄 입력. `label` 필수, `example` 은 입력칸의 「예: …」, `format` 은 `duns`(숫자 9자리, 붙임표 · 띄어쓰기는 빼고 받음) · `email`(소문자로).
+  - `done` — 「다 했습니다」 버튼(`label` 로 글을 바꿈) + 고르는 메모 한 줄(`hint` 는 메모 칸 예시).
+- **화면** — 칸은 그 단계 본문 아래에. 보낸 글 · 다 했습니다는 「보내 주신 내용 N건」(값 · 보낸 사람 · 시각, 새것이 위)으로 쌓이고, 다시 보내면 새 줄입니다(고치기 · 지우기 없음).
+  안 끝난 단계에 무엇이든 받으면 제목 옆에 「보내 주셨습니다 · 확인 중」. **다 했습니다를 받아도 단계는 끝나지 않습니다** — 확인한 뒤 판 파일에 `done` 을 적고 다시 올립니다.
+  끝난 단계는 칸 없이 보낸 것만. 관리자 미리보기는 칸이 같은 자리에 흐리게 보이고 누를 수 없으며(「고객 화면에서는 여기서 제출합니다」), 받은 것이 없으면 「아직 받은 것이 없습니다」.
+- **받지 않는 것** — 비밀번호 · 카드 번호 · 계좌 · 주민번호 · 인증 코드. 글 칸 아래에 늘 안내가 붙고, 띄어쓰기 · 붙임표 · 점을 빼고 13자리 넘게 이어지는 숫자와
+  「비밀번호 · 비번 · 패스워드 · password」 낱말은 화면이 보내기 전에 막고 규칙도 거절합니다(`model.ts` 의 `looksSecret`, `firestore.rules` 의 `looksSecret`).
+- **규칙** — `boardProjects/{pid}/submissions/{id}` = `{ stepKey, kind, value, note, byUid, byEmail, byName, at }`. 배정된 고객이 본인 이름 · 서버 시각으로만,
+  `stepKey` 가 프로젝트 문서의 `submitKeys`(판 올리기가 text · done 칸을 모음)에 있을 때만. text 는 글 1~200자 · 메모 없음, done 은 글 없음 · 메모 0~200자.
+  읽기는 같은 프로젝트 고객 + 관리자. 고치기 · 지우기 없음.
+- **알림** — `yarn -s board:prod:submissions --project yourthoughts-5138d [--since <ISO 시각>]` 이 파일 · 글 · 다 했습니다를 프로젝트마다 시각순으로 한 번에 보입니다(보낸 사람 이메일은 가림).
+- **시험** — 규칙 `tests/submissions.test.ts`, 화면 `e2e/submit.spec.ts`, 운영 스크립트 `tests-prod/submissions.test.ts`, 계산 `app/submissions.test.ts`.
+
 ## 실제 프로젝트용 스크립트 (`board/scripts/prod/`)
 
 ```bash
@@ -955,6 +980,9 @@ yarn board:prod:verify --project yourthoughts-5138d --i-understand-this-writes-t
 
 # 고객이 올린 파일 보기 · 내려받기 (읽기만 합니다. --out 을 주면 그 폴더로 받고, 있는 파일은 덮어쓰지 않습니다)
 yarn -s board:prod:uploads --project yourthoughts-5138d [--since 2026-12-20T00:00:00+09:00] [--out ~/Downloads/board-uploads]
+
+# 고객이 보낸 것 전부(파일 · 글 · 다 했습니다)를 시각순으로 (읽기만)
+yarn -s board:prod:submissions --project yourthoughts-5138d [--since 2026-12-24]
 
 # 지운 프로젝트 정리 (관리 화면에서 지운 프로젝트의 문서 · 파일을 실제로 지웁니다)
 yarn board:prod:purge --dry-run --project yourthoughts-5138d

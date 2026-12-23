@@ -21,6 +21,8 @@ export const SUBCOLLECTIONS = {
   events: "events",
   /** 고객이 올린 파일의 정보(누가 · 언제 · 이름 · 크기 · 단계). 파일 자체는 Storage 의 uploads 폴더에 있다. */
   uploads: "uploads",
+  /** 고객이 절차 단계에서 보낸 글 · 「다 했습니다」(submissions). 파일은 uploads. */
+  submissions: "submissions",
 } as const;
 
 /** 화면 쪽에서 아무도 읽고 쓰지 못하게 막아 둔 예전 컬렉션. */
@@ -85,8 +87,38 @@ export function cleanUploadName(name: string): string {
   return `${clean.slice(0, UPLOAD_LIMITS.name - ext.length - 1)}.${ext}`;
 }
 
-/** 단계 이름(판 파일의 guide[].upload). 규칙이 프로젝트 문서의 uploadKeys 에서 찾는다. */
+/** 제출 칸 이름(판 파일의 guide[].submit[].key, 옛 guide[].upload). 파일 칸은 uploadKeys, 글 · 다 했습니다 칸은 submitKeys 에서 규칙이 찾는다. */
 export const UPLOAD_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** 고객이 보내는 글 · 메모의 길이 한도. 규칙(firestore.rules)과 같은 값이다. */
+export const SUBMIT_LIMITS = { value: 200, note: 200 } as const;
+
+/** 글 칸의 형식 검사. duns: 숫자 9자리(붙임표 · 띄어쓰기는 빼고 받는다), email: 이메일 주소. */
+export const TEXT_FORMATS = ["duns", "email"] as const;
+export type TextFormat = (typeof TEXT_FORMATS)[number];
+
+/**
+ * 절차 단계의 제출 칸 하나. 한 단계에 여러 개를 둘 수 있다(예: 글 + 다 했습니다).
+ * key 는 판 안에서 하나뿐이다(UPLOAD_KEY 모양). 고객이 보낸 것은 이 key 로 모인다.
+ * - file: 파일 올리기(Storage uploads/{key}/…). label 은 「보내 주신 파일」 위의 이름(없어도 된다).
+ * - text: 한 줄 입력. label 은 이름표(예: "D-U-N-S 번호"), example 은 입력칸의 예시, format 은 형식 검사.
+ * - done: 「다 했습니다」 버튼 + 고르는 메모 한 줄. label 은 버튼 글(기본 「다 했습니다」), hint 는 메모 칸의 예시.
+ * 비밀번호 · 카드 번호 · 계좌 · 주민번호 · 인증 코드는 어떤 칸으로도 받지 않는다(화면이 막고 규칙도 막는다).
+ */
+export type SubmitField =
+  | { kind: "file"; key: string; label?: string }
+  | { kind: "text"; key: string; label: string; example?: string; format?: TextFormat }
+  | { kind: "done"; key: string; label?: string; hint?: string };
+
+/**
+ * 받으면 안 되는 것처럼 보이는가. 띄어쓰기 · 붙임표 · 점을 빼고 숫자가 13자리 넘게 이어지면(카드 번호 · 주민번호 · 계좌),
+ * 또는 비밀번호를 뜻하는 낱말이 있으면. 화면이 보내기 전에 막는다. 규칙(firestore.rules 의 looksSecret)도 같은 것을 막는다.
+ */
+export function looksSecret(text: string): "card" | "password" | null {
+  if (/[0-9]{13,}/.test(text.replace(/[\s.-]/g, ""))) return "card";
+  if (/비밀\s*번호|비번|패스워드|password|passwd|pw\s*[:=]/i.test(text)) return "password";
+  return null;
+}
 
 /**
  * boardAdmins/{emailKey} — 관리자. 문서가 있으면 그 이메일(인증을 마친 계정)이 관리자다.
@@ -149,10 +181,10 @@ export interface GuideStep {
   /** 끝난 단계. 흐리게 두고 「N단계 중 M단계 끝」에 센다. */
   done?: true;
   /**
-   * 고객이 파일을 올리는 단계면 그 단계의 이름(UPLOAD_KEY 모양, 판 안에서 하나뿐).
-   * 이 단계 아래에 「파일 올리기」와 「보내 주신 파일」이 생긴다. 끝난 단계에도 목록은 남는다.
+   * 고객이 이 단계에서 바로 보내는 칸들(파일 · 글 · 다 했습니다). 본문 아래에 놓이고, 보낸 것은 「보내 주신 내용」으로 쌓인다.
+   * 끝난 단계에는 칸 없이 보낸 것만 남는다. 옛 판의 upload: "이름" 은 [{ kind: "file", key: "이름" }] 과 같다.
    */
-  upload?: string;
+  submit?: SubmitField[];
 }
 
 /** 맨 위 「단계 줄」의 한 칸. 순서대로 적고, 지금 단계 하나에만 now 를 적는다(그 앞은 끝난 단계로 그린다). */
@@ -206,6 +238,8 @@ export interface BoardProject {
    * 규칙이 이 목록으로 올리기를 허용한다(Storage 규칙은 문서를 2개까지만 읽으므로 guide 를 훑지 않고 이것을 본다).
    */
   uploadKeys?: string[];
+  /** 고객이 글 · 「다 했습니다」를 보낼 수 있는 칸 이름들(guide[].submit 의 text · done 칸). 판 올리기가 넣고 규칙이 본다. */
+  submitKeys?: string[];
   /**
    * 「지움」 표시. 관리자가 화면에서 프로젝트를 지우면 서버 시각이 적히고 memberEmails 가 비워진다.
    * 이 필드가 있는 프로젝트는 어느 고객에게도 보이지 않고 관리 화면에도 나오지 않는다. 화면 쪽에서는 되돌릴 수 없다.
@@ -306,7 +340,7 @@ export const ANSWER_LIMITS = { choice: 200, memo: 2000, itemId: 64 } as const;
  * 고치거나 지울 수 없다(실수로 남의 파일을 덮거나 지우지 않게). 같은 프로젝트의 고객과 관리자가 읽는다.
  */
 export interface BoardUpload {
-  /** guide[].upload 의 이름. */
+  /** guide[].submit[] 의 file 칸 key(옛 guide[].upload). */
   stepKey: string;
   /** Storage 의 파일 이름(UPLOAD_FILE_NAME). 경로는 uploadFilePath(projectId, stepKey, file). */
   file: string;
@@ -314,6 +348,25 @@ export interface BoardUpload {
   name: string;
   /** 바이트. */
   size: number;
+  byUid: string;
+  byEmail: string;
+  byName: string;
+  at: Timestamp;
+}
+
+/**
+ * boardProjects/{projectId}/submissions/{id} — 고객이 절차 단계에서 보낸 글 하나 또는 「다 했습니다」 하나.
+ * 배정된 고객이 본인 이름 · 서버 시각으로만 만든다. 고치거나 지울 수 없다(다시 보내면 새 줄로 쌓인다).
+ * 같은 프로젝트의 고객과 관리자가 읽는다. 「다 했습니다」를 받아도 단계의 done 은 바뀌지 않는다(확인 뒤 판에서 끝낸다).
+ */
+export interface BoardSubmission {
+  /** guide[].submit[].key(text · done 칸). */
+  stepKey: string;
+  kind: "text" | "done";
+  /** text: 보낸 글(형식 검사를 거친 것). done: 빈 글자. */
+  value: string;
+  /** done: 고른 메모(없으면 빈 글자). text: 빈 글자. */
+  note: string;
   byUid: string;
   byEmail: string;
   byName: string;

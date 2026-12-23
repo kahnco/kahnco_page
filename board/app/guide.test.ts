@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitSteps, toGuide } from "./guide";
+import { fileKeys, sendKeys, splitSteps, toGuide } from "./guide";
 
 describe("프로젝트 문서의 guide 읽기", () => {
   it("바른 값은 순서 그대로 옮긴다", () => {
@@ -13,6 +13,21 @@ describe("프로젝트 문서의 guide 읽기", () => {
   it("필드가 없거나 모양이 다르면 버린다", () => {
     for (const v of [undefined, null, "글", 3, {}]) expect(toGuide(v)).toEqual([]);
     expect(toGuide([null, { title: "제목만" }, { title: "다", body: "라", done: "끝" }, { title: "가", body: "나", list: { title: "빈 목록", items: [] } }])).toEqual([{ title: "다", body: "라" }, { title: "가", body: "나" }]);
+  });
+});
+
+describe("단계의 제출 칸 읽기", () => {
+  it("옛 upload 는 파일 칸으로, submit 은 모양이 맞는 칸만 옮긴다", () => {
+    const submit = [
+      { kind: "text", key: "duns", label: "D-U-N-S 번호", example: "123456789", format: "duns" },
+      { kind: "done", key: "duns-done", hint: "메모" },
+      { kind: "file", key: "logo", label: "로고" },
+    ];
+    expect(toGuide([{ title: "가", body: "나", upload: "brand", submit }])).toEqual([{ title: "가", body: "나", submit: [{ kind: "file", key: "brand" }, ...submit] }]);
+    const bad = [{ kind: "text", key: "a" }, { kind: "x", key: "b" }, { kind: "done", key: "Bad Key" }, { kind: "done", key: "brand" }, { kind: "text", key: "c", label: "다", format: "phone" }, null];
+    expect(toGuide([{ title: "가", body: "나", upload: "brand", submit: bad }])).toEqual([{ title: "가", body: "나", submit: [{ kind: "file", key: "brand" }, { kind: "text", key: "c", label: "다" }] }]);
+    const step = toGuide([{ title: "가", body: "나", submit }])[0];
+    expect([fileKeys(step), sendKeys(step)]).toEqual([["logo"], ["duns", "duns-done"]]);
   });
 });
 
