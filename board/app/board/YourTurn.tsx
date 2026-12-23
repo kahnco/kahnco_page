@@ -33,17 +33,19 @@ export function YourTurn({ questions, media, current, waiting, steps, settled, h
   const [active, setActive] = useState<string>();
   // 손으로 펼치거나 접은 질문. 손대지 않은 질문은 「답이 없는 첫 질문인가」를 따른다.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
+  // 이 화면에서 손댄 질문. 답을 보내도 제자리에 남는다(「보냈습니다」가 접힌 줄 속으로 사라지지 않게).
+  const [touched, setTouched] = useState<Record<string, true>>({});
+  // 「답한 질문 N개 보기」를 펼쳤는가.
+  const [shown, setShown] = useState(false);
   const first = questions.find((q) => !current[q.id])?.id;
   const setOpen = (id: string, open: boolean) => setOpened((prev) => (prev[id] === open ? prev : { ...prev, [id]: open }));
   const left = steps.filter((s) => !s.done).length;
   const nothing = had ? "해 주실 일을 모두 마치셨습니다" : "지금은 해 주실 일이 없습니다";
 
-  const ask = questions.length > 0 && (
-    <div className="ask" id="ask">
-      <h3 className="blkh">
-        결정해 주실 사항{waiting > 0 && <> <span className="pill tnum">{waiting}개 답 기다림</span></>}
-      </h3>
-      {questions.map((q, i) => (
+  // 답한 질문은 한 줄로 접는다. 이 화면에서 손댄 질문은 접지 않는다. 다 끝나 접힌 카드 안에서는 모두 펼쳐 보인다.
+  const folds = (q: ItemView) => !settled && !!current[q.id] && !touched[q.id];
+  const answered = questions.filter(folds).length;
+  const row = (q: ItemView, i: number) => (
         <Question
           key={q.id}
           q={q}
@@ -53,6 +55,8 @@ export function YourTurn({ questions, media, current, waiting, steps, settled, h
           active={active === q.id}
           onActive={() => {
             setActive(q.id);
+            // 접힌 칸에서 다시 고르는 질문은 그 자리에 둔다. 위로 옮기면 새로 그려져 고르던 것이 사라진다.
+            if (!folds(q)) setTouched((prev) => (prev[q.id] ? prev : { ...prev, [q.id]: true }));
             // 손댄 질문은 답을 보낸 뒤에도 펼쳐 둔다(무엇을 보냈는지 그 자리에서 보인다).
             setOpen(q.id, true);
           }}
@@ -62,7 +66,21 @@ export function YourTurn({ questions, media, current, waiting, steps, settled, h
           myEmail={myEmail}
           onSend={onSend}
         />
-      ))}
+  );
+  const ask = questions.length > 0 && (
+    <div className="ask" id="ask">
+      <h3 className="blkh">
+        결정해 주실 사항{waiting > 0 && <> <span className="pill tnum">{waiting}개 답 기다림</span></>}
+      </h3>
+      {questions.map((q, i) => !folds(q) && row(q, i))}
+      {answered > 0 && (
+        <>
+          {shown && questions.map((q, i) => folds(q) && row(q, i))}
+          <button type="button" className={shown ? "asked on tnum" : "asked tnum"} aria-expanded={shown} onClick={() => setShown(!shown)}>
+            {shown ? "답한 질문 접기" : `답한 질문 ${answered}개 보기`}
+          </button>
+        </>
+      )}
     </div>
   );
 
@@ -93,6 +111,8 @@ export function YourTurn({ questions, media, current, waiting, steps, settled, h
       <h2 id="you-h">고객님께서 해 주실 일</h2>
       {waiting === 0 && left === 0 && <p className="none">{nothing}</p>}
       {ask}
+      {/* 두 묶음이 다 보일 때만 나눔선. 한쪽만 있으면 선이 혼자 남는다. */}
+      {ask && left > 0 && <hr className="split" />}
       {left > 0 && <Guide steps={steps} />}
     </section>
   );

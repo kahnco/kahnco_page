@@ -29,6 +29,8 @@ const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
 const left = (page: Page) => page.locator("#ask .blkh .pill");
 const question = (page: Page, id: string) => page.locator(`[data-item="${id}"]`);
 const records = (page: Page) => page.locator("#log .log > li");
+/** 「답한 질문 N개 보기」 · 「답한 질문 접기」 한 줄. 다시 열면 답한 질문은 여기에 접혀 있다. */
+const asked = (page: Page) => page.locator("#ask .asked");
 
 test.beforeEach(async ({ context }) => {
   trackRequests(context);
@@ -413,6 +415,7 @@ test("(오) 「다시 고르기」는 새 답을 하나 더 만든다. 지금의
   // 새로 고쳐도 나중 답이 지금의 답이고, 기록의 순서도 같다.
   await page.reload();
   await unfoldBoard(page);
+  await asked(page).click();
   await expect(question(page, "ask-slot").locator(".sent-b")).toHaveText("1시간 간격메모: 주말만 30분으로");
   await expect(records(page)).toHaveCount(5);
   await expect(records(page).nth(0)).toContainText("1시간 간격 · 메모: 주말만 30분으로");
@@ -442,6 +445,11 @@ test("(조) 모두 답하면 건수에서 빠진다. 같은 고객사의 다른 
   const net2 = watch(p2);
   await openBoard(p2, PEOPLE.dohyun);
   await expect(left(p2)).toHaveCount(0);
+  // 다시 열면 답한 질문은 한 줄로 접혀 있다.
+  await expect(p2.locator("#ask .sent")).toHaveCount(0);
+  await expect(asked(p2)).toHaveText("답한 질문 2개 보기");
+  await asked(p2).click();
+  await unfoldBoard(p2);
   await expect(p2.locator("#ask .sent")).toHaveCount(2);
   const q = question(p2, "ask-slot");
   await expect(q.locator(".sent-h")).toHaveText("윤서진 님이 보냈습니다");
@@ -658,6 +666,9 @@ test("(호) 관리자의 「고객 화면 보기」는 읽기만 한다: 답하�
   await expect(left(page)).toHaveText("1개 답 기다림");
   await slideReel(page);
   await expect(page.locator(".reel img")).toHaveCount(6);
+  // 답한 질문은 접혀 있다(고객이 보는 것과 같다). 펼치면 둘 다 보인다.
+  await expect(page.locator("#ask h4")).toHaveText(["받으러 오는 시간을 몇 분 간격으로 고르게 할까요?"]);
+  await asked(page).click();
   await expect(page.locator("#ask h4")).toHaveText([
     "받으러 오는 시간을 몇 분 간격으로 고르게 할까요?",
     "다 팔린 빵은 목록에서 어떻게 보여 드릴까요?",
@@ -987,12 +998,12 @@ test("(므) 해 주실 일이 0개면 한 줄로 접히고 작업 현황이 맨 
   // 안 끝난 절차가 하나라도 있으면 다시 위로. 끝낸 것이 0이면 막대는 비어 있다.
   await patchDocument(target, A1, { guide: [step("가", false), step("나", false)] });
   await page.reload();
-  await expect(page.locator("#guide .pill")).toHaveText("0 / 2");
+  await expect(page.locator("#guide .cnt")).toHaveText("0 / 2");
   expect(await ids()).toEqual(["you", "progress", "log", "faq"]);
   expect(await page.locator("#guide .bar i").evaluate((el) => el.getBoundingClientRect().width)).toBe(0);
   await patchDocument(target, A1, { guide: [step("가", true), step("나", false)] });
   await page.reload();
-  await expect(page.locator("#guide .pill")).toHaveText("1 / 2");
+  await expect(page.locator("#guide .cnt")).toHaveText("1 / 2");
   const half = await page.locator("#guide .bar").evaluate((el) => el.firstElementChild!.getBoundingClientRect().width / el.getBoundingClientRect().width);
   expect(half).toBeCloseTo(0.5, 2);
   await net.settle();
@@ -1117,7 +1128,7 @@ test("(그) 처음에는 지금 할 것만: 진행은 「지금」「다음」 �
 
   // 진행해 주실 절차
   const guide = page.locator("#guide");
-  await expect(guide.locator(".pill")).toHaveText("2 / 6");
+  await expect(guide.locator(".cnt")).toHaveText("2 / 6");
   await expect(guide.locator("summary:visible")).toHaveText(["2나", "4라"]);
   await expect(guide.locator(".tx:visible")).toHaveText(["나 설명입니다."]);
   const rest = guide.locator("> .morel");
@@ -1138,9 +1149,11 @@ test("(그) 처음에는 지금 할 것만: 진행은 「지금」「다음」 �
   await faq.locator("#faq-all > summary").click();
   await expect(faq.locator(".fold:visible")).toHaveCount(0);
 
-  // 새로 고치면 답한 질문은 ✓ 와 제목만, 답 안 한 첫 질문이 펼쳐진다.
+  // 새로 고치면 답 안 한 첫 질문이 펼쳐지고, 답한 질문은 「답한 질문 1개 보기」 한 줄로 접힌다. 펼치면 ✓ 와 제목만.
   await page.reload();
   await expect(soldout.locator(".opts")).toBeVisible();
+  await expect(slot).toHaveCount(0);
+  await asked(page).click();
   await expect(slot.locator(".sent")).toBeHidden();
   await expect(slot.locator("summary")).toHaveText("✓받으러 오는 시간을 몇 분 간격으로 고르게 할까요?");
   // 마지막 질문까지 답하면 수가 사라진다.
@@ -1306,3 +1319,90 @@ for (const width of [320, 400, 768, 1280]) {
     expect(net.errors).toEqual([]);
   });
 }
+
+test("(스) 「결정해 주실 사항」과 「진행해 주실 절차」 사이에 나눔선: 답한 질문은 한 줄로 접히고, 절차의 수는 제목 줄 오른쪽 끝 회색 글자. 한쪽 묶음만 있으면 선이 없다", async ({ page }) => {
+  const net = watch(page);
+  const step = (title: string, done: boolean) => ({ title, body: `${title} 설명입니다.`, done });
+  // 고객이 질문 하나에 답해 둔 상태.
+  await setDocument(target, `${A1}/answers/by-customer`, {
+    itemId: "ask-soldout",
+    choice: "목록에서 숨기기",
+    memo: "",
+    byUid: PEOPLE.seojin.uid,
+    byEmail: PEOPLE.seojin.email,
+    byName: PEOPLE.seojin.name,
+    at: new Date(),
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, PEOPLE.seojin, `/p/${PROJECT_A1}`);
+  const [slot, soldout] = [question(page, "ask-slot"), question(page, "ask-soldout")];
+
+  // 답 안 한 질문은 위에 그대로, 답한 질문은 접힌 한 줄.
+  await expect(left(page)).toHaveText("1개 답 기다림");
+  await expect(slot).toBeVisible();
+  await expect(soldout).toHaveCount(0);
+  await expect(asked(page)).toHaveText("답한 질문 1개 보기");
+  await expect(asked(page)).toHaveAttribute("aria-expanded", "false");
+  // 누르면 펼쳐지고, 「답한 질문 접기」로 닫힌다. 펼친 줄을 누르면 보낸 답이 보인다.
+  await asked(page).click();
+  await expect(asked(page)).toHaveText("답한 질문 접기");
+  await expect(asked(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#ask h4")).toHaveText(["받으러 오는 시간을 몇 분 간격으로 고르게 할까요?", "다 팔린 빵은 목록에서 어떻게 보여 드릴까요?"]);
+  await soldout.locator("summary").click();
+  await expect(soldout.locator(".sent-b")).toHaveText("목록에서 숨기기");
+  await asked(page).click();
+  await expect(soldout).toHaveCount(0);
+  await expect(asked(page)).toHaveText("답한 질문 1개 보기");
+
+  // 나눔선 하나. 위 약 40px · 아래 약 36px. 카드는 하나.
+  const split = page.locator("#you .split");
+  await expect(split).toHaveCount(1);
+  await expect(page.locator("#you")).toHaveCount(1);
+  const [ask, line, head] = await Promise.all(["#ask", "#you .split", "#guide > .blkh"].map((s) => page.locator(s).boundingBox()));
+  expect(line!.y - (ask!.y + ask!.height)).toBeCloseTo(40, -1);
+  expect(head!.y - (line!.y + line!.height)).toBeCloseTo(36, -1);
+
+  // 절차의 수: 알약이 아니라 제목 줄 오른쪽 끝의 회색 글자. 「N개 답 기다림」 주황 알약은 그대로.
+  await expect(page.locator("#guide .pill")).toHaveCount(0);
+  const cnt = page.locator("#guide > .blkh .cnt");
+  await expect(cnt).toHaveText("1 / 3");
+  expect(await cnt.evaluate((el) => getComputedStyle(el).fontVariantNumeric)).toContain("tabular-nums");
+  const [c, h] = await Promise.all([cnt.boundingBox(), page.locator("#guide > .blkh").boundingBox()]);
+  expect(Math.abs(c!.x + c!.width - (h!.x + h!.width))).toBeLessThanOrEqual(1);
+
+  // 보는 동안 답한 질문은 접힌 줄로 사라지지 않는다. 다시 열면 답 안 한 질문이 0개라 접힌 한 줄만 남는다.
+  await slot.getByRole("radio").first().check();
+  await slot.getByRole("button", { name: "보내기" }).click();
+  await expect(slot.locator(".sent")).toBeFocused();
+  await expect(asked(page)).toHaveText("답한 질문 1개 보기");
+  await page.reload();
+  await expect(asked(page)).toHaveText("답한 질문 2개 보기");
+  await expect(page.locator("#ask .q")).toHaveCount(0);
+  await expect(left(page)).toHaveCount(0);
+  await expect(split).toHaveCount(1);
+
+  // 400 폭: 펼쳐도 가로로 넘치지 않는다.
+  await page.setViewportSize({ width: 400, height: 900 });
+  await asked(page).click();
+  await expectNoSideScroll(page);
+
+  // 절차가 모두 끝나 질문만 남으면 선이 없다.
+  await deleteDocument(target, `${A1}/answers/by-customer`);
+  await patchDocument(target, A1, { guide: [step("가", true)] });
+  await page.reload();
+  await expect(page.locator("#ask")).toBeVisible();
+  await expect(page.locator("#guide")).toHaveCount(0);
+  await expect(split).toHaveCount(0);
+
+  // 질문이 없고 절차만 있으면 선이 없다.
+  await patchDocument(target, A1, { guide: [step("가", false)] });
+  for (const d of await listDocuments(target, `${A1}/items`)) {
+    if (stringOf(d.fields.kind) === "ask") await deleteDocument(target, `${A1}/items/${d.id}`);
+  }
+  await page.reload();
+  await expect(page.locator("#guide")).toBeVisible();
+  await expect(page.locator("#ask")).toHaveCount(0);
+  await expect(split).toHaveCount(0);
+  await net.settle();
+  expect(net.errors).toEqual([]);
+});
