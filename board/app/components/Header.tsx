@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 
 interface HeaderProps {
-  /** 가운데 굵은 글자. 현황판에서는 프로젝트 이름. */
+  /** 왼쪽 굵은 글자. 프로젝트가 여럿이거나 관리자가 볼 때 현황판에서는 프로젝트 이름. */
   brand?: string;
   /** 「내 프로젝트」로 돌아가는 글자를 붙일지. 프로젝트가 여러 개일 때만. */
   back?: boolean;
@@ -9,12 +9,11 @@ interface HeaderProps {
   backTo?: { to: string; label: string; aria: string };
   who?: string;
   onSignOut?: () => void;
-  onBoard?: boolean;
 }
 
-export function Header({ brand = "칸코테크 현황판", back, backTo, who, onSignOut, onBoard }: HeaderProps) {
+export function Header({ brand = "칸코테크 현황판", back, backTo, who, onSignOut }: HeaderProps) {
   return (
-    <header className={onBoard ? "gn on-board" : "gn"}>
+    <header className="gn">
       <div className="gn-in">
         <span className="gn-l">
           {backTo && (

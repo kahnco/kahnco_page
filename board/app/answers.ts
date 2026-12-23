@@ -14,8 +14,6 @@ export interface AnswerView {
   byEmail: string;
   /** 서버가 적은 시각(밀리초). 이 화면에서 방금 보낸 답은 화면의 시각. */
   at: number;
-  /** 이 화면에서 방금 보낸 답. 기록에 「방금」으로 보인다. */
-  fresh?: boolean;
 }
 
 /** 계산에 필요한 만큼의 항목. */
@@ -42,7 +40,7 @@ export function currentAnswers(answers: readonly AnswerView[]): Record<string, A
   return latest;
 }
 
-/** 아직 아무도 답하지 않은 질문의 수. 「결정해 주실 사항 N건」의 N. */
+/** 아직 아무도 답하지 않은 질문의 수. 목록 화면의 「확인해 주실 것 N건」의 N. */
 export function unansweredCount(items: readonly AskLike[], answers: readonly AnswerView[]): number {
   const answered = new Set(answers.map((a) => a.itemId));
   return openQuestions(items).filter((q) => !answered.has(q.id)).length;
@@ -60,13 +58,13 @@ export function needsRecount(project: { state: string; askOpen: number }): boole
 /** 선택지 없이 메모만 보낸 답을 기록 · 확인 화면에 적는 글자. */
 export const MEMO_ONLY = "선택지 대신 메모로 답함";
 
-/** 선택지가 있는 모든 질문의 맨 끝에 화면이 붙이는 선택지. 답에는 이 이름이 choice 로, 직접 적은 글이 memo 로 남는다. */
+/** 선택지를 고르지 않고 의견만 보낸 답의 choice. 직접 적은 글은 memo 로 남는다(선택지가 있는 질문에서만). */
 export const OTHER = "다른 의견";
 
 /** 「다른 의견」과 하는 일이 같은 선택지의 이름. 「기타」 뒤에 덧붙인 말(「기타(직접 입력)」, 「기타 · 메모」)까지만 본다. */
 const SAME_AS_OTHER = /^(다른 의견|직접 입력|기타(\s*[(·:,].*)?)$/;
 
-/** 화면에 그릴 선택지. 판에 적힌 「기타」 같은 것은 빼고, 그 자리는 화면이 붙이는 「다른 의견」이 맡는다. */
+/** 화면에 그릴 선택지. 판에 적힌 「기타」 같은 것은 빼고, 그 자리는 의견 칸이 맡는다. */
 export function ownOptions<T extends { label: string }>(options: readonly T[]): T[] {
   return options.filter((o) => !SAME_AS_OTHER.test(o.label.trim()));
 }
@@ -76,32 +74,6 @@ export function answerLine(a: Pick<AnswerView, "choice" | "memo">): string {
   if (a.choice === OTHER && a.memo) return `${OTHER}: ${a.memo}`;
   if (!a.choice) return a.memo ? `메모: ${a.memo}` : MEMO_ONLY;
   return a.memo ? `${a.choice} · 메모: ${a.memo}` : a.choice;
-}
-
-export interface RecordLine {
-  id: string;
-  /** 질문의 짧은 이름. 질문이 판에서 사라졌으면 빈 글자. */
-  label: string;
-  text: string;
-  byName: string;
-  at: number;
-  fresh: boolean;
-}
-
-/** 「정한 것 기록」의 줄. 답 전부를 나중 것부터. 바뀌기 전의 답도 빠지지 않는다. */
-export function recordLines(items: readonly AskLike[], answers: readonly AnswerView[]): RecordLine[] {
-  const names = new Map(items.filter((it) => it.kind === "ask").map((it) => [it.id, it.short || it.title]));
-  return answers
-    .map((a, i) => ({ a, i }))
-    .sort((x, y) => y.a.at - x.a.at || y.i - x.i)
-    .map(({ a }) => ({
-      id: a.id,
-      label: names.get(a.itemId) ?? "",
-      text: answerLine(a),
-      byName: a.byName,
-      at: a.at,
-      fresh: a.fresh === true,
-    }));
 }
 
 export type DraftProblem = "empty" | "long";

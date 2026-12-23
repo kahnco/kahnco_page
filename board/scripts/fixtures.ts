@@ -255,7 +255,7 @@ export const PROJECTS: SeedProject[] = [
 export const EXAMPLE_PUBLISHED_AT = "2026-11-20T10:00:00+09:00";
 
 /**
- * 예전에 받아 둔 답. 이미 답대로 작업을 마친 질문(예시 판의 closed 질문)에 달려 있고, 「정한 것 기록」에 보인다.
+ * 예전에 받아 둔 답. 이미 답대로 작업을 마친 질문(예시 판의 closed 질문)에 달려 있고, 「끝난 일」에 보인다.
  * 지어낸 것이다.
  */
 export const PAST_ANSWERS = [

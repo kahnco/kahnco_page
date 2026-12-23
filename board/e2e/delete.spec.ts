@@ -6,7 +6,7 @@ import { baseUrl, bucketOf, getDocumentFields, listDocuments, readTarget } from 
 import { ADMIN, CLIENT_A, NEW_PASSWORD } from "../scripts/fixtures.ts";
 import { publishDir } from "../scripts/publish.ts";
 import { EXAMPLE_DIR } from "../scripts/seed.ts";
-import { listProjects, readStatus, signIn, signUp, tokenFor, verifyLinkFor, waitForQuiet, watch, slideReel, unfoldBoard } from "./helpers.ts";
+import { listProjects, readStatus, signIn, signUp, tokenFor, verifyLinkFor, waitForQuiet, watch, boardReady, openLog, paneOf, rowOf } from "./helpers.ts";
 
 // 관리 화면의 지우기: 프로젝트(지움 표시) · 사람 · 고객사.
 // 관리자가 만들고 → 배정하고 → 고객이 보고 → 관리자가 지우면 → 고객이 바로 보지 못한다(글 · 기록 · 그림 파일).
@@ -122,13 +122,11 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   await expect(person.locator(".pj")).toHaveCount(2);
   await person.locator(".pj", { hasText: P1 }).click();
   await expect(person).toHaveURL(new RegExp(`/p/${p1}$`));
-  await unfoldBoard(person);
-  await expect(person.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
-  await expect(person.locator(".reel img").first()).toHaveAttribute("src", /^blob:/);
-  const slot = person.locator('[data-item="ask-slot"]');
-  await slot.getByRole("radio", { name: /30분 간격/ }).check();
-  await slot.getByRole("button", { name: "보내기" }).click();
-  await expect(slot.locator(".sent-b")).toContainText("30분 간격");
+  await boardReady(person);
+  await expect(paneOf(person).locator("img").first()).toHaveAttribute("src", /^blob:/);
+  await paneOf(person).getByRole("checkbox", { name: "30분 간격 고르기" }).check();
+  await paneOf(person).getByRole("button", { name: "30분 간격으로 정하기" }).click();
+  await expect(rowOf(person, "받으러 오는 시간 간격")).toContainText("보냄");
   await waitForQuiet(ctx);
 
   const token = await tokenFor(NARAE.email, NARAE.password);
@@ -187,20 +185,18 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   person.on("response", (r) => {
     if (r.url().startsWith(STORAGE)) refused.push(r.status());
   });
-  const soldout = person.locator('[data-item="ask-soldout"]');
-  await soldout.getByRole("radio").first().check();
-  await soldout.getByRole("button", { name: "보내기" }).click();
-  await expect(soldout.getByRole("alert")).toHaveText("보내지 못했습니다. 잠시 후 다시 보내 주세요. 적으신 내용은 그대로 있습니다.");
-  await slideReel(person);
-  await person.locator("#log").scrollIntoViewIfNeeded();
-  await person.keyboard.press("End");
+  await rowOf(person, "다 팔린 빵 표시").click();
+  await paneOf(person).getByRole("checkbox").check();
+  await paneOf(person).getByRole("button", { name: /정하기$/ }).click();
+  await expect(paneOf(person).getByRole("alert")).toHaveText("보내지 못했습니다. 잠시 뒤에 다시 해 주세요. 적으신 내용은 그대로 있습니다.");
+  const log = await openLog(person);
+  await log.getByRole("button", { name: "간편 로그인 화면 보기" }).click();
   await waitForQuiet(ctx);
   expect(refused.length).toBeGreaterThan(0);
   expect(refused.every((s) => s === 403)).toBe(true);
   // 거절된 그림을 되풀이해 달라고 하지 않는다(파일 하나에 요청 한 번. 올린 파일은 14개다).
   expect(refused.length).toBeLessThanOrEqual(14);
-  await unfoldBoard(person);
-  await expect(person.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
+  await expect(person.getByRole("dialog", { name: "화면 크게 보기" })).toContainText("불러오지 못했습니다");
   expect(crashes).toEqual([]);
   expect(pnet.errors.filter((e) => !e.startsWith("Failed to load resource"))).toEqual([]);
   // 새로 고치면 지운 프로젝트의 주소는 찾을 수 없는 주소다(다른 고객의 프로젝트 주소와 똑같은 화면). 「내 프로젝트로」를 누르면 남은 프로젝트 하나로 바로 간다.

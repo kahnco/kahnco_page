@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectView } from "./data";
-import { fileSize, listSummary, monthDay, sortProjects, weekLine } from "./format";
+import { listSummary, monthDay, sortProjects, weekLine, seoulDate, toward } from "./format";
 import { emailKey, isUsableEmailKey } from "../model";
 import { confirmProblem, looksLikeEmail, PASSWORD_HINT, PASSWORD_MIN, passwordProblem } from "./password";
 
@@ -28,9 +28,6 @@ describe("글자 만들기", () => {
     expect(monthDay(new Date("2026-10-22T15:30:00Z"))).toBe("10월 23일");
   });
 
-  it("파일 크기", () => {
-    expect([14, 482760, 1048000, 3500000].map(fileSize)).toEqual(["1KB", "471KB", "1023KB", "3.3MB"]);
-  });
 
   it("목록 요약", () => {
     expect(listSummary("모퉁이빵집", 2)).toBe("모퉁이빵집 · 2개");
@@ -84,4 +81,9 @@ describe("이메일을 문서 번호로", () => {
     expect(isUsableEmailKey("plain@example")).toBe(false);
     expect(isUsableEmailKey("")).toBe(false);
   });
+});
+
+it("서울의 오늘과 「…으로」 조사", () => {
+  expect(seoulDate(new Date("2026-12-23T15:30:00Z"))).toBe("2026-12-24");
+  expect(["A안", "보기", "서울", "30분 간격", "Type B"].map(toward)).toEqual(["A안으로", "보기로", "서울로", "30분 간격으로", "이대로"]);
 });

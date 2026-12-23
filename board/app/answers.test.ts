@@ -8,7 +8,6 @@ import {
   freshAt,
   needsRecount,
   openQuestions,
-  recordLines,
   unansweredCount,
   type AnswerView,
 } from "./answers";
@@ -100,29 +99,7 @@ describe("결정해 주실 사항의 건수 — 아직 아무도 답하지 않�
   });
 });
 
-describe("정한 것 기록", () => {
-  it("답 전부를 나중 것부터. 바뀌기 전의 답도 남는다", () => {
-    const list = [
-      answer("1", "ask-a", 100, { choice: "처음" }),
-      answer("2", "ask-old", 50, { choice: "옛날" }),
-      answer("3", "ask-a", 300, { choice: "바꿈", memo: "생각이 바뀜", fresh: true }),
-    ];
-    expect(recordLines(items, list).map((l) => [l.id, l.label, l.text, l.fresh])).toEqual([
-      ["3", "가", "바꿈 · 메모: 생각이 바뀜", true],
-      ["1", "가", "처음", false],
-      ["2", "예전 것", "옛날", false],
-    ]);
-  });
-
-  it("짧은 이름이 없으면 질문 글, 질문이 판에서 사라졌으면 빈 이름", () => {
-    const lines = recordLines(items, [answer("1", "ask-b", 1), answer("2", "gone", 2)]);
-    expect(lines.map((l) => l.label)).toEqual(["", "질문 나"]);
-  });
-
-  it("누가 보냈는지 함께 싣는다", () => {
-    expect(recordLines(items, [answer("1", "ask-a", 1, { byName: "한도현" })])[0].byName).toBe("한도현");
-  });
-
+describe("답 한 줄", () => {
   it("한 줄의 글: 선택지, 선택지 + 메모, 메모만", () => {
     expect(answerLine({ choice: "30분 간격", memo: "" })).toBe("30분 간격");
     expect(answerLine({ choice: "30분 간격", memo: "주말에는 1시간" })).toBe("30분 간격 · 메모: 주말에는 1시간");

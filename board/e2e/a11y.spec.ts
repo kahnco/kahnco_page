@@ -1,7 +1,7 @@
 import { expect, test } from "./test.ts";
 import { NEW_PASSWORD, PEOPLE, PROJECT_A1, STRANGER } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
-import { expectNoSideScroll, passwordBox, signIn, signUp, watch, unfoldBoard } from "./helpers.ts";
+import { expectNoSideScroll, passwordBox, signIn, signUp, watch, boardReady } from "./helpers.ts";
 
 test.beforeAll(async () => {
   await seed();
@@ -162,8 +162,7 @@ for (const width of WIDTHS) {
     await expectNoSideScroll(page);
 
     await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
-    await unfoldBoard(page);
-    await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
+    await boardReady(page);
     await expectNoSideScroll(page);
     // 그림을 받는 도중에 떠나면 버려진 응답의 본문을 끝까지 기다리게 될 수 있다. 다 받은 뒤에 넘어간다.
     await net.settle();

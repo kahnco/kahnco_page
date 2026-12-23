@@ -131,6 +131,8 @@ const first = () =>
     todo: [{ id: "todo-a", title: "결제", when: "4주차" }],
     guide: [{ title: "사진", body: "보내 주십시오.", list: { title: "보내 주실 것", items: ["앞모습"] } }],
     stages: [{ title: "설계", when: "1주차" }, { title: "만들기", now: true }],
+    tasks: [{ title: "질문 둘", due: "2026-11-24", parts: ["ask-a", "ask-b"] }],
+    tasksNote: "먼저 연락드립니다.",
     media: {
       "m-a": { file: "a.png", caption: "메뉴" },
       "m-b": { file: "b.png" },
@@ -196,8 +198,10 @@ describe("판 올리기 — 무엇을 쓰는가", () => {
       deliveryDue: "12월 11일(금)",
       guide: [{ title: "사진", body: "보내 주십시오.", list: { title: "보내 주실 것", items: ["앞모습"] } }],
       stages: [{ title: "설계", when: "1주차" }, { title: "만들기", now: true }],
+      tasks: [{ title: "질문 둘", due: "2026-11-24", parts: ["ask-a", "ask-b"] }],
+      tasksNote: "먼저 연락드립니다.",
     });
-    expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1, guide: 1, stages: 2, stageNow: "만들기", oldFaq: false });
+    expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1, guide: 1, stages: 2, stageNow: "만들기", tasks: ["질문 둘"], oldFaq: false });
   });
 
   it("파일 칸은 uploadKeys, 글 · 다 했습니다 칸은 submitKeys 로 모은다. 하나도 없으면 지운다(undefined)", async () => {
@@ -299,6 +303,8 @@ describe("판 올리기 — 여러 번 올려도 같다", () => {
     // 진행해 주실 절차도 같다.
     expect(fake.docs.get(BASE)).not.toHaveProperty("guide");
     expect(fake.docs.get(BASE)).not.toHaveProperty("stages");
+    expect(fake.docs.get(BASE)).not.toHaveProperty("tasks");
+    expect(fake.docs.get(BASE)).not.toHaveProperty("tasksNote");
     // 답은 그대로다.
     expect(fake.docs.get(`${BASE}/answers/a1`)).toMatchObject({ itemId: "ask-a", choice: "가" });
   });

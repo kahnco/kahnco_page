@@ -110,7 +110,7 @@ export function App() {
           />
           <Route
             path="/p/:projectId"
-            element={<BoardScreen who={person.name} email={email} clientName={person.clientName} single={projects.length === 1} onWaiting={setAskOpen} />}
+            element={<BoardScreen who={person.name} email={email} single={projects.length === 1} onWaiting={setAskOpen} />}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

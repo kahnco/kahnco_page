@@ -3,7 +3,7 @@
 // 올리기 스크립트(publish.ts)가 이 파일을 읽어 현황판에 반영한다. 모양이 틀리면 한국어 문장으로 무엇이 틀렸는지 알려 준다.
 // 예시: board/examples/motungi-order-app/board.json
 
-import { ANSWER_LIMITS, looksSecret, OPTION_MEDIA_MAX, TEXT_FORMATS, UPLOAD_KEY, type GuideStep, type ItemKind, type Stage, type SubmitField, type TextFormat } from "../model.ts";
+import { ANSWER_LIMITS, looksSecret, OPTION_MEDIA_MAX, TASK_LIMITS, TEXT_FORMATS, UPLOAD_KEY, type GuideStep, type ItemKind, type Stage, type SubmitField, type TaskRow, type TextFormat } from "../model.ts";
 import { ACCEPTED, extensionOf, FORMATS, type MediaKind } from "./media-file.ts";
 
 /** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
@@ -56,6 +56,9 @@ export interface BoardFile {
   guide?: GuideStep[];
   /** 맨 위 단계 줄. 적지 않았거나 빈 목록이면 undefined(올리면 줄이 사라진다). */
   stages?: Stage[];
+  /** 「보내 주실 것」의 줄들. 적지 않았거나 빈 목록이면 undefined(질문과 절차가 하나씩 한 줄이 된다). */
+  tasks?: TaskRow[];
+  tasksNote?: string;
   /** 파일에 예전 `faq` 가 남아 있는가. 공용이 된 뒤로는 올리지 않고, 그 사실을 알려 주기만 한다. */
   hasOldFaq?: true;
   items: BoardFileItem[];
@@ -77,7 +80,7 @@ const LISTS: { key: "done" | "doing" | "ask" | "todo"; label: string }[] = [
   { key: "todo", label: "남은 일" },
 ];
 
-const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "stages", "guide", "faq", "done", "doing", "ask", "todo", "media"];
+const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "stages", "guide", "tasks", "tasksNote", "faq", "done", "doing", "ask", "todo", "media"];
 const ITEM_KEYS = ["id", "title", "when", "body", "media", "before", "after", "files"];
 const ASK_KEYS = ["id", "title", "when", "short", "why", "options", "due", "memoHint", "closed"];
 const OPTION_KEYS = ["label", "desc", "recommended", "media"];
@@ -88,9 +91,10 @@ const SUBMIT_KEYS: Record<SubmitField["kind"], string[]> = {
   done: ["kind", "key", "label", "hint"],
 };
 const KEY_HINT = "영문 소문자 · 숫자 · 붙임표(-)로 40자까지 적습니다(예: \"brand-files\").";
+const TASK_KEYS = ["title", "due", "parts", "after", "body", "link"];
 const STAGE_KEYS = ["title", "when", "now"];
 /** 목록 하나에 적을 수 있는 수. 프로젝트 문서 하나에 들어가므로(문서 한도 1MB) 넉넉히 작게 둔다. */
-const MANY = { stages: 8, guide: 20, list: 20, files: 20, submit: 4 } as const;
+const MANY = { stages: 8, guide: 20, tasks: TASK_LIMITS.rows, list: 20, files: 20, submit: 4 } as const;
 const MEDIA_KEYS = ["file", "name", "caption", "seconds", "w", "h", "poster"];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -168,7 +172,7 @@ export function validateBoardFile(input: unknown): BoardFileResult {
   }
 
   /** 없어도 되는 목록의 한 줄 한 줄. 목록이 아니거나 너무 길거나 { } 가 아닌 줄은 알리고 건너뛴다. */
-  const rows = (key: "stages" | "guide", allowed: string[]): { raw: Record<string, unknown>; where: string }[] => {
+  const rows = (key: "stages" | "guide" | "tasks", allowed: string[]): { raw: Record<string, unknown>; where: string }[] => {
     const list = input[key];
     if (list === undefined) return [];
     if (!Array.isArray(list) || list.length > MANY[key]) {
@@ -461,6 +465,67 @@ export function validateBoardFile(input: unknown): BoardFileResult {
     it.order = i + 1;
   });
 
+  // 「보내 주실 것」의 줄들. 질문의 id 나 제출 칸 이름으로 가리킨다. 가리킨 것이 판에 없으면 고객이 그 칸을 볼 수 없으므로 멈춘다.
+  const askIds = new Set(items.filter((it) => it.kind === "ask").map((it) => it.id));
+  /** 그 이름이 가리키는 것(질문 또는 단계)을 하나로 나타낸 글자. 없으면 undefined. */
+  const targetOf = (part: string): string | undefined => {
+    if (askIds.has(part)) return `ask:${part}`;
+    const i = guide.findIndex((g) => g.submit?.some((f) => f.key === part));
+    return i < 0 ? undefined : `guide:${i}`;
+  };
+  for (const k of submitKeys) if (askIds.has(k)) bad("tasks", `「${k}」가 질문의 id 와 제출 칸 이름에 함께 쓰였습니다. 다르게 적습니다.`);
+  const placed = new Set<string>();
+  const tasks: TaskRow[] = rows("tasks", TASK_KEYS).map(({ raw, where }) => {
+    const row: TaskRow = { title: str(raw, "title", where, 40) ?? "", parts: [] };
+    const due = str(raw, "due", where, 20, false);
+    if (due !== undefined) {
+      if (/^\d{4}-/.test(due) && (!/^\d{4}-\d{2}-\d{2}$/.test(due) || new Date(`${due}T00:00:00Z`).toJSON()?.slice(0, 10) !== due)) {
+        bad(`${where}.due`, '날짜는 "2026-12-30" 처럼 있는 날로 적습니다. 날짜가 아니면 짧은 글자로 적습니다("되도록 빨리").');
+      } else row.due = due;
+    }
+    if (raw.after !== undefined) {
+      const at = `${where}.after`;
+      if (!isObject(raw.after)) bad(at, "{ part, label } 로 적습니다.");
+      else {
+        onlyKeys(raw.after, ["part", "label"], at);
+        const part = str(raw.after, "part", at, 64) ?? "";
+        const label = str(raw.after, "label", at, 20) ?? "";
+        if (part && !placed.has(targetOf(part) ?? "")) bad(`${at}.part`, `「${part}」가 앞줄의 parts 에 없습니다. 먼저 받을 것을 앞줄에 둡니다.`);
+        row.after = { part, label };
+      }
+    }
+    if (!Array.isArray(raw.parts) || raw.parts.length === 0 || raw.parts.length > TASK_LIMITS.parts) {
+      bad(`${where}.parts`, `질문의 id 나 제출 칸 이름의 목록이고 1개에서 ${TASK_LIMITS.parts}개까지입니다.`);
+    } else {
+      raw.parts.forEach((p: unknown, j: number) => {
+        const target = typeof p === "string" ? targetOf(p) : undefined;
+        if (typeof p !== "string" || !target) return bad(`${where}.parts[${j}]`, `「${String(p)}」라는 질문(ask 의 id)이나 제출 칸(guide 의 submit[].key)이 없습니다.`);
+        if (placed.has(target)) return bad(`${where}.parts[${j}]`, `「${p}」가 가리키는 질문이나 단계가 두 번 나옵니다.`);
+        placed.add(target);
+        row.parts.push(p);
+      });
+    }
+    const body = str(raw, "body", where, 400, false);
+    if (body) row.body = body;
+    if (row.after && !body) bad(`${where}.body`, "앞 단계를 기다리는 줄에는 그동안 보일 설명을 적습니다.");
+    if (raw.link !== undefined) {
+      const at = `${where}.link`;
+      if (!isObject(raw.link)) bad(at, "{ label, url, done } 으로 적습니다.");
+      else {
+        onlyKeys(raw.link, ["label", "url", "done"], at);
+        const label = str(raw.link, "label", at, 30) ?? "";
+        const url = str(raw.link, "url", at, 300) ?? "";
+        if (url && !/^https:\/\/[^\s"<>]+$/.test(url)) bad(`${at}.url`, "https:// 로 시작하는 주소여야 합니다.");
+        const done = str(raw.link, "done", at, 40, false);
+        const fields = guide.filter((_, i) => row.parts.some((p) => targetOf(p) === `guide:${i}`)).flatMap((g) => g.submit ?? []);
+        if (done && !fields.some((f) => f.kind === "done" && f.key === done)) bad(`${at}.done`, `이 줄의 단계에 「${done}」라는 다 했습니다(done) 칸이 없습니다.`);
+        row.link = { label, url, ...(done ? { done } : {}) };
+      }
+    }
+    return row;
+  });
+  const tasksNote = str(input, "tasksNote", "board.json", 100, false);
+
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -473,6 +538,8 @@ export function validateBoardFile(input: unknown): BoardFileResult {
       ...(deliveryDue ? { deliveryDue } : {}),
       ...(guide.length > 0 ? { guide } : {}),
       ...(stages.length > 0 ? { stages } : {}),
+      ...(tasks.length > 0 ? { tasks } : {}),
+      ...(tasksNote ? { tasksNote } : {}),
       ...(input.faq !== undefined ? { hasOldFaq: true as const } : {}),
       items,
       media,

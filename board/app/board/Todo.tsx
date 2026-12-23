@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { GuideStep } from "../../model";
+import type { AnswerDraft, ItemView, MediaView } from "../data";
+import { dueLabel, isReady, nextRow, partState, rowState, type Got, type Part, type Row } from "../tasks";
+import { AskForm } from "./AskForm";
+import { FileSend, type SendFile } from "./FileSend";
+import { OutLink } from "./OutLink";
+import { Prose } from "./Prose";
+import type { Zoomed } from "./Shot";
+import { TextSend, type SendSubmit } from "./TextSend";
+
+interface TodoProps {
+  rows: readonly Row[];
+  items: readonly ItemView[];
+  guide: readonly GuideStep[];
+  media: Record<string, MediaView>;
+  got: Got;
+  /** 목록 맨 아래의 한 줄. */
+  note?: string;
+  /** 「2026-12-24」. */
+  today: string;
+  /** 고객이 보낼 수 있는가. false 면 관리자 미리보기 — 칸이 같은 자리에 보이지만 누를 수 없다. */
+  canSend: boolean;
+  myEmail: string;
+  onAnswer: (draft: AnswerDraft) => Promise<void>;
+  onUpload: SendFile;
+  onSubmit: SendSubmit;
+  onZoom: (z: Zoomed) => void;
+}
+
+/**
+ * 「보내 주실 것」 — 왼쪽에 줄 목록, 오른쪽에 열린 줄 하나. 휴대폰에서는 열린 줄이 그 줄 바로 아래에 펼쳐진다.
+ * 문서에서는 언제나 「줄 → 그 줄의 내용」 순서이고(읽는 순서 · 탭 순서가 같다), 넓은 화면에서만 CSS 가 내용을 오른쪽 칸에 놓는다.
+ * 닫힌 줄의 내용도 그대로 두고 감추기만 한다: 다른 줄을 보고 와도 적던 것과 올리던 파일이 남는다.
+ * 줄의 순서와 자리는 바뀌지 않는다. 보내면 그 줄에 「보냄」이 붙고 다음에 보낼 줄이 열린다.
+ */
+export function Todo({ rows, items, guide, media, got, note, today, canSend, myEmail, onAnswer, onUpload, onSubmit, onZoom }: TodoProps) {
+  const ready = rows.map((r) => isReady(r, items, guide, got));
+  const states = rows.map((r, i) => rowState(r, ready[i], got));
+  const [cur, setCur] = useState(() => nextRow(states));
+  // 방금 받은 것의 이름. 새로 열린 줄 맨 위에 「… 잘 받았습니다.」로 보인다.
+  const [thanks, setThanks] = useState("");
+  const [sent, setSent] = useState<{ row: number }>();
+  const said = useRef<HTMLParagraphElement>(null);
+
+  // 받아진 것이 got 에 들어온 뒤에 다음 줄을 정한다. 한 줄에 보낼 것이 더 있으면 그 줄에 머문다.
+  useEffect(() => {
+    if (!sent) return;
+    setCur(states[sent.row] === "open" ? sent.row : nextRow(states, sent.row));
+    setThanks(rows[sent.row].title);
+    // 보낸 순간의 상태로 한 번만 정한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sent]);
+  useEffect(() => {
+    // 누른 단추가 사라졌으므로 초점을 「잘 받았습니다」로 옮겨 읽히게 한다. 휴대폰에서는 새로 열린 줄이 보이게 된다.
+    if (thanks) said.current?.focus();
+  }, [thanks, sent]);
+
+  const thanked = thanks && (
+    <p className="note" tabIndex={-1} ref={said}>
+      {thanks} 잘 받았습니다.
+    </p>
+  );
+
+  const part = (p: Part, row: Row, i: number, desc: string) => {
+    const onDone = () => setSent({ row: i });
+    if (p.kind === "ask") {
+      return (
+        <>
+          <div className="desc">
+            <Prose text={desc || p.ask.why || p.ask.title} />
+          </div>
+          <AskForm q={p.ask} media={media} onZoom={onZoom} current={got.answers[p.ask.id]} canSend={canSend} myEmail={myEmail} onSend={onAnswer} onDone={onDone} />
+        </>
+      );
+    }
+    const { step } = p;
+    const quiet = step.submit?.find((f) => f.kind === "done" && f.key === row.link?.done);
+    return (
+      <>
+        <div className="desc">
+          <Prose text={[desc || step.body, step.list && [step.list.title, ...step.list.items.map((t) => `- ${t}`)].join("\n")].filter(Boolean).join("\n")} />
+        </div>
+        {step.submit?.map((f) => {
+          if (f === quiet) return null;
+          if (f.kind === "file") return <FileSend key={f.key} field={f} files={got.uploads[f.key] ?? []} canSend={canSend} myEmail={myEmail} onSend={onUpload} onDone={onDone} />;
+          return <TextSend key={f.key} field={f} got={got.submissions[f.key] ?? []} canSend={canSend} myEmail={myEmail} onSend={onSubmit} onDone={onDone} />;
+        })}
+        {row.link && (
+          <OutLink
+            link={row.link}
+            field={quiet?.kind === "done" ? quiet : undefined}
+            state={partState(p, got)}
+            canSend={canSend}
+            onSend={onSubmit}
+            onDone={onDone}
+          />
+        )}
+      </>
+    );
+  };
+
+  const inside = (row: Row, i: number) => {
+    if (states[i] === "locked") {
+      return (
+        <div className="desc">
+          <Prose text={row.body ?? ""} />
+        </div>
+      );
+    }
+    const many = row.parts.length > 1;
+    // 묶은 줄은 차례대로: 앞의 것을 보내야 다음 것이 나온다. 보낸 것은 다시 보낼 수 있게 남는다.
+    const upTo = many ? row.parts.findIndex((p) => partState(p, got) !== "sent") : 0;
+    const shown = upTo < 0 ? row.parts : row.parts.slice(0, upTo + 1);
+    // 앞 단계를 기다리는 동안의 설명은, 받은 뒤에는 맞지 않는다. 그때는 단계마다의 설명을 쓴다.
+    const desc = row.after || many ? "" : (row.body ?? "");
+    return shown.map((p) => (
+      <div className="part" key={p.key}>
+        {many && <h3>{p.kind === "ask" ? p.ask.title : p.step.title}</h3>}
+        {part(p, row, i, desc)}
+      </div>
+    ));
+  };
+
+  const right = (i: number) => {
+    const { due, after } = rows[i];
+    if (states[i] === "sent") return <span className="due">보냄</span>;
+    if (states[i] === "waiting") return <span className="due">기다리는 중</span>;
+    if (states[i] === "locked") return <span className="due">{after?.label}</span>;
+    const d = dueLabel(due, today);
+    return d.text && <span className={d.hot ? "today" : "due"}>{d.text}</span>;
+  };
+
+  return (
+    <section className="todo" aria-labelledby="todo-h" style={{ "--n": Math.max(1, rows.length) } as CSSProperties}>
+      <h2 className="todo-h" id="todo-h">
+        보내 주실 것
+      </h2>
+      {rows.length > 0 && (
+        <ul>
+          {rows.map((r, i) => (
+            <li key={r.id} data-row={r.id}>
+              <button
+                type="button"
+                className={states[i] === "sent" ? "row sent" : "row"}
+                aria-expanded={i === cur}
+                aria-controls={`pane-${r.id}`}
+                onClick={() => {
+                  setCur(i);
+                  setThanks("");
+                }}
+              >
+                <span>{r.title}</span>
+                {right(i)}
+              </button>
+              <div className="pane" id={`pane-${r.id}`} hidden={i !== cur}>
+                {i === cur && thanked}
+                <h2>{r.title}</h2>
+                {!canSend && states[i] !== "locked" && states[i] !== "info" && (
+                  <p className="note">고객 화면에서는 여기서 제출합니다. 관리자는 보낼 수 없습니다.</p>
+                )}
+                {inside(r, i)}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {cur < 0 && (
+        <div className="pane rest">
+          {thanked}
+          <p className="desc">{rows.length > 0 ? "모두 보내 주셨습니다. 감사합니다." : "지금은 보내 주실 것이 없습니다."}</p>
+        </div>
+      )}
+      {note && <p className="contact">{note}</p>}
+    </section>
+  );
+}

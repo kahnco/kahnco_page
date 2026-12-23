@@ -277,3 +277,34 @@ describe("예시 폴더", () => {
     expect(text).not.toMatch(/@|https?:\/\//);
   });
 });
+
+describe("판 파일 — 「보내 주실 것」의 묶음(tasks)", () => {
+  const guide = [
+    { title: "번호", body: "설명", submit: [{ kind: "text", key: "duns", label: "번호", example: "123456789", format: "duns" }, { kind: "done", key: "duns-done" }] },
+    { title: "애플", body: "설명", submit: [{ kind: "done", key: "apple" }] },
+  ];
+  const withTasks = (tasks: unknown, more = {}) => ({ ...base(), guide, tasks, ...more });
+  const good = [
+    { title: "번호", due: "2026-12-30", parts: ["duns"], link: { label: "번호가 없어요", url: "https://example.com/a", done: "duns-done" } },
+    { title: "질문", due: "되도록 빨리", parts: ["ask-a"] },
+    { title: "계정", parts: ["apple"], after: { part: "duns", label: "번호 다음" }, body: "나중에 합니다." },
+  ];
+
+  it("적은 그대로 실린다. 없어도 된다", () => {
+    const r = validateBoardFile(withTasks(good, { tasksNote: "먼저 연락드립니다." }));
+    expect(r.ok && [r.board.tasks, r.board.tasksNote]).toEqual([good, "먼저 연락드립니다."]);
+    const none = validateBoardFile(base());
+    expect(none.ok && none.board.tasks).toBeUndefined();
+  });
+
+  it.each([
+    ["없는 이름을 가리킴", [{ title: "가", parts: ["nope"] }], /tasks.*nope/],
+    ["같은 단계를 두 번(칸 이름이 달라도)", [{ title: "가", parts: ["duns"] }, { title: "나", parts: ["duns-done"] }], /두 번/],
+    ["앞 단계가 앞줄에 없음", [good[2], good[0]], /앞줄/],
+    ["기다리는 줄에 설명이 없음", [good[0], { ...good[2], body: undefined }], /설명을 적습니다/],
+    ["없는 날짜", [{ title: "가", due: "2026-02-30", parts: ["duns"] }], /날짜는/],
+    ["https 가 아닌 주소", [{ ...good[0], link: { label: "가", url: "http://a.b" } }], /https/],
+    ["링크가 없는 칸을 가리킴", [{ ...good[0], link: { ...good[0].link, done: "apple" } }], /done\) 칸이 없습니다/],
+    ["빈 묶음", [{ title: "가", parts: [] }], /1개에서/],
+  ])("%s → 멈춘다", (_, tasks, message) => expect(errorsOf(withTasks(tasks)).join("\n")).toMatch(message));
+});

@@ -8,7 +8,7 @@ import {
   PROJECT_B1,
   STRANGER,
 } from "../scripts/fixtures.ts";
-import { ALL_PROJECT_MARKERS, passwordBox, signIn, watch, unfoldBoard } from "./helpers.ts";
+import { ALL_PROJECT_MARKERS, passwordBox, signIn, watch } from "./helpers.ts";
 
 test("(가) 고객 A 의 사람은 A 의 프로젝트 둘만 본다. B 의 것은 화면에도 응답에도 없다", async ({ page }) => {
   const net = watch(page);
@@ -62,21 +62,9 @@ test("(가-2) 목록에서 프로젝트를 누르면 현황판 첫 화면이 실
 
   await expect(page).toHaveURL(`/p/${PROJECT_A1}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("지금은 예약 시간을 고르는 화면을 만들고 있습니다");
-  await expect(page.getByText("6주 가운데 3주차")).toBeVisible();
-  await expect(page.locator("#you .blkh")).toHaveText(["결정해 주실 사항 2개 답 기다림", "진행해 주실 절차 1 / 3"]);
-  await unfoldBoard(page);
-  await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
-  await expect(page.locator(".reel .cell h4")).toHaveText([
-    "장바구니 수량 버튼고치기 전 · 후",
-    "간편 로그인",
-    "시간 고르기",
-    "주문 내역",
-    "다 팔린 빵 표시",
-  ]);
-  await expect(page.locator("#ask h4")).toHaveText([
-    "받으러 오는 시간을 몇 분 간격으로 고르게 할까요?",
-    "다 팔린 빵은 목록에서 어떻게 보여 드릴까요?",
-  ]);
+  await expect(page.locator(".hero .sub")).toHaveText("다음 소식은 11월 24일(화)에 올려 드립니다.");
+  await expect(page.locator(".gn-brand")).toHaveText("모퉁이빵집 예약 주문 앱");
+  await expect(page.locator(".row > span:first-child")).toHaveText(["받으러 오는 시간 간격", "다 팔린 빵 표시", "스토어 계정", "가게 태블릿"]);
   // 여러 개일 때는 목록으로 돌아가는 글자가 있다.
   await page.getByRole("link", { name: "내 프로젝트 목록으로" }).click();
   await expect(page).toHaveURL("/");
@@ -92,12 +80,10 @@ test("(나) 프로젝트가 하나뿐이면 목록 없이 바로 그 현황판�
 
   await expect(page).toHaveURL(`/p/${PROJECT_B1}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("지금은 책 예약 화면을 만들고 있습니다");
-  await expect(page.locator(".hero .pjn")).toHaveText("느루서점 예약 앱 · 느루서점");
+  await expect(page.locator(".gn-brand")).toHaveText("칸코테크 현황판");
   await expect(page.getByRole("link", { name: "내 프로젝트 목록으로" })).toHaveCount(0);
   await expect(page.getByText("맡기신 프로젝트입니다")).toHaveCount(0);
-  // 하실 일이 없으면 「고객님께서 해 주실 일」은 한 줄이다.
-  await expect(page.locator("#you")).toHaveText("지금은 해 주실 일이 없습니다");
-  await expect(page.locator("#ask")).toHaveCount(0);
+  await expect(page.locator(".todo")).toHaveText("보내 주실 것지금은 보내 주실 것이 없습니다.");
 
   // 고객 B 에게는 고객 A 의 것이 없다.
   await net.expectNowhere([PROJECT_A1, PROJECT_A2, "모퉁이빵집", PEOPLE.seojin.email]);

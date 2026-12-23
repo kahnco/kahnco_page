@@ -36,9 +36,3 @@ export function toSubmit(step: Record<string, unknown>): SubmitField[] {
 export const fileKeys = (step: GuideStep): string[] => (step.submit ?? []).flatMap((f) => (f.kind === "file" ? [f.key] : []));
 /** 단계의 글 · 다 했습니다 칸 이름들. */
 export const sendKeys = (step: GuideStep): string[] => (step.submit ?? []).flatMap((f) => (f.kind === "file" ? [] : [f.key]));
-
-/** 절차를 나눈다: 남은 단계(처음부터 모두 펼침)와 끝난 단계(한 줄로 접음), 각각 원래 순서. now 는 남은 첫 단계(「지금」), 없으면 -1. */
-export function splitSteps(steps: readonly GuideStep[]): { now: number; left: number[]; done: number[] } {
-  const left = steps.flatMap((s, i) => (s.done ? [] : [i]));
-  return { now: left[0] ?? -1, left, done: steps.flatMap((s, i) => (s.done ? [i] : [])) };
-}

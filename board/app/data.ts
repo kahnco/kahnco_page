@@ -10,10 +10,11 @@ import {
   where,
   type DocumentData,
 } from "firebase/firestore/lite";
-import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, optionMediaIds, SUBCOLLECTIONS, type EventType, type GuideStep, type Stage, type ItemKind, type MediaType, type ProjectState } from "../model";
+import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, optionMediaIds, SUBCOLLECTIONS, type EventType, type GuideStep, type Stage, type TaskRow, type ItemKind, type MediaType, type ProjectState } from "../model";
 import { freshAt, needsRecount, unansweredCount, type AnswerView } from "./answers";
 import { db } from "./firebase";
 import { fileKeys, sendKeys, toGuide } from "./guide";
+import { toTasks } from "./tasks";
 import { loadSubmissions } from "./sendSubmission";
 import { loadUploads } from "./sendUpload";
 import { toStages } from "./stages";
@@ -101,10 +102,13 @@ export interface BoardView {
   media: Record<string, MediaView>;
   /** 받은 답 전부, 보낸 순서대로. */
   answers: AnswerView[];
-  /** 「진행해 주실 절차」. 프로젝트 문서에 들어 있다. 없으면 빈 목록. */
+  /** 고객이 하실 절차. 프로젝트 문서에 들어 있다. 없으면 빈 목록. */
   guide: GuideStep[];
   /** 맨 위의 단계 줄. 없으면 빈 목록. */
   stages: Stage[];
+  /** 「보내 주실 것」의 묶음. 예전 판이면 빈 목록(tasks.ts 의 buildRows 가 하나씩 한 줄로 놓는다). */
+  tasks: TaskRow[];
+  tasksNote?: string;
   /** 고객이 올린 파일. 절차에 파일 받는 단계가 없으면 읽지 않고 빈 목록. */
   uploads: UploadView[];
   /** 고객이 보낸 글 · 다 했습니다. 절차에 그런 칸이 없으면 읽지 않고 빈 목록. */
@@ -178,7 +182,7 @@ export async function loadProjects(person: PersonView): Promise<ProjectView[]> {
 }
 
 /**
- * 아직 아무도 답하지 않은 질문의 수를 서버의 자료로 센다. 현황판의 「결정해 주실 사항 N건」과 같은 셈이다(answers.ts 의 unansweredCount).
+ * 아직 아무도 답하지 않은 질문의 수를 서버의 자료로 센다. 현황판이 세는 것과 같은 셈이다(answers.ts 의 unansweredCount).
  * 읽는 것: 그 프로젝트의 질문(ask) 항목 + 답 전부. 질의는 둘이고 둘 다 이 프로젝트 아래다.
  * 읽지 못하면 프로젝트 문서의 값(fallback)을 그대로 쓴다. 목록이 이것 때문에 막히지 않게 한다.
  */
@@ -286,7 +290,7 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
       };
     });
     const d = snap.data();
-    return { project: toProject(snap.id, d), items, media, answers, guide, stages: toStages(d.stages), uploads, submissions };
+    return { project: toProject(snap.id, d), items, media, answers, guide, stages: toStages(d.stages), tasks: toTasks(d.tasks), tasksNote: text(d.tasksNote), uploads, submissions };
   } catch (err) {
     if (isDenied(err)) return null;
     throw err;
@@ -329,7 +333,6 @@ export async function sendAnswer(
     byName: by.name,
     byEmail,
     at: freshAt(earlier, Date.now()),
-    fresh: true,
   };
 }
 
@@ -343,60 +346,4 @@ export async function recordEvent(projectId: string, uid: string, type: EventTyp
     byUid: uid,
     at: serverTimestamp(),
   });
-}
-
-/** 줄을 펼치면 보일 것: 그 항목의 화면 그림 · 영상(고치기 전 · 후 포함)과 첨부. 같은 것은 한 번만, 그림 정보가 없는 것은 뺀다. */
-export function itemFiles(item: ItemView, media: Record<string, MediaView>): MediaView[] {
-  const ids = new Set([item.before, item.after, ...item.mediaIds, ...item.fileIds]);
-  return [...ids].flatMap((id) => (id && media[id] ? [media[id]] : []));
-}
-
-export interface ReelCell {
-  id: string;
-  label: string;
-  /** 그림 하나(또는 영상). 한 쌍이면 고친 뒤의 것. 그림 정보가 없으면 undefined. */
-  media?: MediaView;
-  /** 고치기 전 · 후 한 쌍이면 고치기 전의 것. */
-  before?: MediaView;
-  pair: boolean;
-  doing: boolean;
-}
-
-const REEL_MAX = 5;
-
-function cellsOf(board: BoardView): ReelCell[] {
-  const cells: ReelCell[] = [];
-  for (const it of board.items) {
-    if (it.kind !== "done" && it.kind !== "doing") continue;
-    const pair = Boolean(it.before && it.after);
-    const firstId = pair ? it.after : it.mediaIds[0];
-    if (!firstId) continue;
-    const m = board.media[firstId];
-    cells.push({
-      id: it.id,
-      label: m?.caption || it.title,
-      media: m,
-      before: pair && it.before ? board.media[it.before] : undefined,
-      pair,
-      doing: it.kind === "doing",
-    });
-  }
-  return cells;
-}
-
-/**
- * 「이번에 만든 화면」 줄에 올릴 것. 그림이 달린 끝난 일 · 하는 중인 일 가운데
- * 가장 최근 5개를 한 순서대로. 이름은 그림 설명(caption)을 쓰고 없으면 항목 제목.
- */
-export function reelCells(board: BoardView): ReelCell[] {
-  return cellsOf(board).slice(-REEL_MAX);
-}
-
-/**
- * 「끝난 일」 아래의 지난 화면. 맨 위 줄에 오르지 못한(더 오래된) 끝난 일의 그림이다.
- * 맨 위 줄에 있는 화면은 여기서 다시 그리지 않는다.
- */
-export function pastCells(board: BoardView): ReelCell[] {
-  const all = cellsOf(board);
-  return all.slice(0, Math.max(0, all.length - REEL_MAX)).filter((c) => !c.doing && c.media);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { looksSecret } from "../model";
-import { checkFree, checkText, sentLabel, submissionsByKey, textProblem, toSubmission, type TextField } from "./submissions";
+import { checkFree, checkText, sentText, submissionsByKey, textProblem, toSubmission, type TextField } from "./submissions";
 
 const duns: TextField = { kind: "text", key: "duns", label: "D-U-N-S 번호", format: "duns" };
 const mail: TextField = { kind: "text", key: "mail", label: "회사 메일", format: "email" };
@@ -55,10 +55,10 @@ describe("보낸 것 읽기", () => {
     const one = (id: string, stepKey: string, at: number) => toSubmission(id, { stepKey, kind: "done", value: "" }, at)!;
     expect(submissionsByKey([one("1", "a", 1), one("2", "b", 2), one("3", "a", 3)])).toEqual({ a: [one("3", "a", 3), one("1", "a", 1)], b: [one("2", "b", 2)] });
   });
-  it("「보내 주신 내용」 한 줄: 칸 이름 · 값, 다 했습니다는 버튼 글 · 메모", () => {
+  it("보낸 것 한 줄: 글은 그 글, 다 했습니다는 버튼 글 · 메모", () => {
     const s = (kind: "text" | "done", value: string, note = "") => ({ id: "1", stepKey: "k", kind, value, note, byName: "", byEmail: "", at: 0 });
-    expect(sentLabel(duns, s("text", "123456789"))).toBe("D-U-N-S 번호 · 123456789");
-    expect(sentLabel({ kind: "done", key: "k" }, s("done", "", "12월 20일에 신청"))).toBe("다 했습니다 · 12월 20일에 신청");
-    expect(sentLabel({ kind: "done", key: "k", label: "초대를 보냈습니다" }, s("done", ""))).toBe("초대를 보냈습니다");
+    expect(sentText(duns, s("text", "123456789"))).toBe("123456789");
+    expect(sentText({ kind: "done", key: "k" }, s("done", "", "12월 20일에 신청"))).toBe("다 했습니다 · 12월 20일에 신청");
+    expect(sentText({ kind: "done", key: "k", label: "초대를 보냈습니다" }, s("done", ""))).toBe("초대를 보냈습니다");
   });
 });

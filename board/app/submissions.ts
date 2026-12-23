@@ -1,12 +1,9 @@
 import { looksSecret, SUBMIT_LIMITS, UPLOAD_KEY, type SubmitField } from "../model";
 
-// 고객이 「진행해 주실 절차」의 단계에서 바로 보내는 글 · 「다 했습니다」. 여기는 계산만 한다(보내고 읽는 것은 sendSubmission.ts).
+// 고객이 절차 단계에서 바로 보내는 글 · 「다 했습니다」. 여기는 계산만 한다(보내고 읽는 것은 sendSubmission.ts).
 // 한도는 규칙(firestore.rules)과 같다. 화면이 먼저 걸러, 규칙에 거절되기 전에 쉬운 말로 알린다.
 
 export type TextField = Extract<SubmitField, { kind: "text" }>;
-
-/** 입력칸 아래에 늘 붙는 안내. */
-export const NO_SECRET_TEXT = "비밀번호나 카드 번호는 적지 마세요. 계좌 · 주민번호 · 인증 코드도 받지 않습니다.";
 
 export type TextProblem = "empty" | "long" | "duns" | "email" | "card" | "password";
 
@@ -88,8 +85,7 @@ export function submissionsByKey(list: readonly SubmissionView[]): Record<string
   return out;
 }
 
-/** 「보내 주신 내용」 한 줄의 앞부분: 칸 이름과 값. */
-export function sentLabel(field: SubmitField | undefined, s: SubmissionView): string {
-  if (s.kind === "done") return [field?.label ?? "다 했습니다", s.note].filter(Boolean).join(" · ");
-  return `${field?.label ?? "보낸 글"} · ${s.value}`;
+/** 보낸 것 한 줄: 글이면 그 글, 「다 했습니다」면 칸 이름과 메모. */
+export function sentText(field: SubmitField | undefined, s: Pick<SubmissionView, "kind" | "value" | "note">): string {
+  return s.kind === "text" ? s.value : [field?.label ?? "다 했습니다", s.note].filter(Boolean).join(" · ");
 }

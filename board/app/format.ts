@@ -39,24 +39,15 @@ export function monthDayWeek(date: Date): string {
   return `${monthDay(date)}(${seoulWeekday.format(date)})`;
 }
 
-/** 파일 크기. 482760 → 「471KB」, 3500000 → 「3.3MB」. */
-export function fileSize(bytes: number): string {
-  const kb = Math.max(1, Math.round(bytes / 1024));
-  return kb < 1024 ? `${kb}KB` : `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+/** 「2026-12-24」. 서울의 오늘. */
+export function seoulDate(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
-/** 영상 길이. 12 → 「0:12」, 75 → 「1:15」. */
-export function clipLength(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-const seoulTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-
-/** 「12월 24일 14:05」. 서울 기준. */
-export function monthDayTime(date: Date): string {
-  const parts = seoulTime.formatToParts(date);
-  const h = parts.find((p) => p.type === "hour")?.value;
-  const m = parts.find((p) => p.type === "minute")?.value;
-  return `${monthDay(date)} ${h}:${m}`;
+/** 「A안으로」「보기로」. 앞말의 끝소리에 맞춘다. 한글로 끝나지 않으면 「이대로」. */
+export function toward(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (!(code >= 0 && code <= 11171)) return "이대로";
+  const tail = code % 28;
+  return `${word}${tail === 0 || tail === 8 ? "로" : "으로"}`;
 }
