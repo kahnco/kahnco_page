@@ -822,12 +822,12 @@ test("(두) 배정된 고객은 「진행해 주실 절차」를 순서대로 �
   await expect(page.locator("#progress h3")).toHaveText(["만드는 중", "이번에 만든 화면", "남은 일", "일정", "끝난 일"]);
   await expect(page.locator("#you h3")).toHaveText(["결정해 주실 사항 2개 답 기다림", "진행해 주실 절차 1 / 3"]);
   const steps = page.locator("#guide > ol > li");
-  await expect(steps.locator("summary")).toHaveText(["✓가게 사진", "2스토어 계정", "3가게 태블릿"]);
-  // 지금 할 단계(안 끝난 첫 단계)만 본문까지 보인다. 끝난 단계는 「나머지」에 접혀 있다.
-  await expect(steps.nth(0)).toBeHidden();
-  await expect(page.locator("#guide .tx:visible")).toHaveCount(1);
-  await expect(steps.nth(1).locator("h5")).toHaveText("신청에 필요한 것");
-  await expect(steps.nth(1).locator("ul li")).toHaveText(["가게 메일로 가입합니다.", "사업자등록증", "해외 결제가 되는 카드"]);
+  // 남은 단계는 모두 본문까지 보인다. 끝난 단계는 「끝난 단계 1개 보기」 한 줄에 접혀 있다.
+  await expect(steps.locator("summary")).toHaveText(["2스토어 계정", "3가게 태블릿"]);
+  await expect(page.locator("#guide .tx:visible")).toHaveCount(2);
+  await expect(page.locator("#guide > .asked")).toHaveText("끝난 단계 1개 보기");
+  await expect(steps.nth(0).locator("h5")).toHaveText("신청에 필요한 것");
+  await expect(steps.nth(0).locator("ul li")).toHaveText(["가게 메일로 가입합니다.", "사업자등록증", "해외 결제가 되는 카드"]);
 
   await page.locator("#faq-all > summary").click();
   const entries = page.locator("#faq .fold");
@@ -1032,7 +1032,8 @@ test("(우) 준비 단계의 링크를 누르면 접혀 있던 「자주 묻는 
   const net = watch(page);
   await openBoard(page, PEOPLE.dohyun);
   const q = "구글 개발자 계정은 어떻게 만드나요?";
-  const step = page.locator("#guide > ol > li").nth(1);
+  // 끝난 「가게 사진」은 접힌 줄 속에 있어 목록 맨 앞은 「스토어 계정」이다.
+  const step = page.locator("#guide > ol > li").nth(0);
   await expect(page.locator("#faq-all")).not.toHaveAttribute("open", "");
   const link = step.getByRole("link", { name: `자주 묻는 질문 「${q}」 보기` });
   await expect(step).not.toContainText("자세한 내용은 아래");
@@ -1079,7 +1080,7 @@ test("(추) 채운 버튼은 화면에 하나: 처음에는 없고, 가장 나�
   expect(await answersOf()).toHaveLength(1);
 });
 
-test("(그) 처음에는 지금 할 것만: 진행은 「지금」「다음」 두 줄, 질문은 첫 질문만, 준비는 지금 단계와 그다음 제목. 「보기」를 누르면 나머지가 펼쳐지고 다시 누르면 접힌다", async ({ page }) => {
+test("(그) 처음에는 지금 할 것만: 진행은 「지금」「다음」 두 줄, 질문은 첫 질문만, 준비는 남은 단계 모두(끝난 단계는 한 줄). 「보기」를 누르면 나머지가 펼쳐지고 다시 누르면 접힌다", async ({ page }) => {
   const step = (title: string, done = false) => ({ title, body: `${title} 설명입니다.`, ...(done ? { done } : {}) });
   await patchDocument(target, A1, { guide: [step("가", true), step("나"), step("다", true), step("라"), step("마"), step("바")] });
   const items = await listDocuments(target, `${A1}/items`);
@@ -1129,16 +1130,15 @@ test("(그) 처음에는 지금 할 것만: 진행은 「지금」「다음」 �
   // 진행해 주실 절차
   const guide = page.locator("#guide");
   await expect(guide.locator(".cnt")).toHaveText("2 / 6");
-  await expect(guide.locator("summary:visible")).toHaveText(["2나", "4라"]);
-  await expect(guide.locator(".tx:visible")).toHaveText(["나 설명입니다."]);
-  const rest = guide.locator("> .morel");
-  await expect(rest).toHaveText("나머지 4단계 보기");
+  await expect(guide.locator("summary:visible")).toHaveText(["2나", "4라", "5마", "6바"]);
+  await expect(guide.locator(".tx:visible")).toHaveText(["나 설명입니다.", "라 설명입니다.", "마 설명입니다.", "바 설명입니다."]);
+  const rest = guide.locator("> .asked");
+  await expect(rest).toHaveText("끝난 단계 2개 보기");
   await rest.click();
-  await expect(guide.locator("summary:visible")).toHaveText(["✓가", "2나", "✓다", "4라", "5마", "6바"]);
-  await expect(guide.locator("summary").first()).toBeFocused();
-  await expect(rest).toHaveText("나머지 4단계 접기");
+  await expect(guide.locator("summary:visible")).toHaveText(["2나", "4라", "5마", "6바", "✓가", "✓다"]);
+  await expect(rest).toHaveText("끝난 단계 접기");
   await rest.click();
-  await expect(guide.locator("summary:visible")).toHaveCount(2);
+  await expect(guide.locator("summary:visible")).toHaveCount(4);
 
   // 자주 묻는 질문
   const faq = page.locator("#faq");
@@ -1280,7 +1280,7 @@ for (const width of [320, 400, 768, 1280]) {
     const net = watch(page);
     await openBoard(page, PEOPLE.seojin);
     await expectNoSideScroll(page);
-    await page.locator("#guide > .morel").click();
+    await page.locator("#guide > .asked").click();
     await page.locator("#faq-all > summary").click();
     for (const d of await page.locator("#guide .fold, #faq .fold").all()) {
       if (!(await d.evaluate((el: HTMLDetailsElement) => el.open))) await d.locator("summary").click();
@@ -1403,6 +1403,80 @@ test("(스) 「결정해 주실 사항」과 「진행해 주실 절차」 사�
   await expect(page.locator("#guide")).toBeVisible();
   await expect(page.locator("#ask")).toHaveCount(0);
   await expect(split).toHaveCount(0);
+  await net.settle();
+  expect(net.errors).toEqual([]);
+});
+
+test("(크) 「진행해 주실 절차」: 남은 단계는 처음부터 모두 본문까지 펼쳐 있고, 끝난 단계만 「끝난 단계 N개 보기」 한 줄로 접힌다. 끝난 단계가 0개면 줄이 없다. 관리자 미리보기 · 어두운 화면 · 400px 도 같다", async ({ page, browser }) => {
+  const step = (title: string, done = false) => ({ title, body: `${title} 설명입니다.`, ...(done ? { done } : {}), ...(title === "라" ? { list: { title: "챙길 것", items: ["도장", "통장"] } } : {}) });
+  await patchDocument(target, A1, { guide: [step("가", true), step("나"), step("다", true), step("라"), step("마")] });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const net = watch(page);
+  await signIn(page, PEOPLE.seojin, `/p/${PROJECT_A1}`);
+  const guide = page.locator("#guide");
+  const fold = guide.locator("> .asked");
+  const check = async (on: Page) => {
+    const g = on.locator("#guide");
+    const f = g.locator("> .asked");
+    await expect(g.locator(".cnt")).toHaveText("2 / 5");
+    // 남은 단계 셋은 본문 · 목록까지 다 보인다. 「지금」(파란 원)은 남은 첫 단계 하나.
+    await expect(g.locator("summary:visible")).toHaveText(["2나", "4라", "5마"]);
+    await expect(g.locator(".tx:visible")).toHaveCount(3);
+    await expect(g.locator("h5:visible")).toHaveText("챙길 것");
+    await expect(g.locator("ul li:visible")).toHaveText(["도장", "통장"]);
+    await expect(g.locator(".cur")).toHaveCount(1);
+    await expect(g.locator(".cur summary")).toHaveText("2나");
+    // 끝난 단계는 한 줄. 「답한 질문 N개 보기」와 같은 모양이다.
+    await expect(f).toHaveText("끝난 단계 2개 보기");
+    await expect(f).toHaveAttribute("aria-expanded", "false");
+  };
+  await check(page);
+  // 나머지 단계를 접던 줄은 없다.
+  await expect(guide.locator(".morel")).toHaveCount(0);
+
+  // 펼치면 남은 단계 아래에 원래 순서대로, 제목만. 누르면 본문이 보인다. 다시 누르면 접힌다.
+  await fold.click();
+  await expect(fold).toHaveText("끝난 단계 접기");
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect(guide.locator("summary:visible")).toHaveText(["2나", "4라", "5마", "✓가", "✓다"]);
+  await expect(guide.locator(".ok .tx:visible")).toHaveCount(0);
+  await guide.locator(".ok summary").first().click();
+  await expect(guide.locator(".ok .tx:visible")).toHaveText(["가 설명입니다."]);
+  // 같은 모양: 글자 크기 · 색이 「답한 질문」 줄과 같다.
+  const look = (sel: string) => page.locator(sel).evaluate((el) => { const c = getComputedStyle(el); return [c.fontSize, c.color, c.display]; });
+  if (await asked(page).count()) expect(await look("#guide > .asked")).toEqual(await look("#ask .asked"));
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(guide.locator("summary:visible")).toHaveCount(3);
+
+  // 400px · 어두운 화면에서 펼친 채로도 가로 스크롤이 없다.
+  await page.setViewportSize({ width: 400, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await check(page);
+  await fold.click();
+  await expect(guide.locator("summary:visible")).toHaveCount(5);
+  await expectNoSideScroll(page);
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // 관리자의 「고객 화면 보기」도 같다.
+  const other = await browser.newContext();
+  const admin = await other.newPage();
+  await admin.setViewportSize({ width: 1280, height: 900 });
+  await signIn(admin, ADMIN, `/p/${PROJECT_A1}`);
+  await check(admin);
+  await other.close();
+
+  // 끝난 단계가 0개면 줄이 없고, 남은 단계는 모두 펼쳐 있다.
+  await patchDocument(target, A1, { guide: [step("나"), step("라")] });
+  await page.reload();
+  await expect(guide.locator(".cnt")).toHaveText("0 / 2");
+  await expect(guide.locator(".tx:visible")).toHaveCount(2);
+  await expect(fold).toHaveCount(0);
+  // 남은 단계가 0개면 지금처럼 절차 칸이 없다.
+  await patchDocument(target, A1, { guide: [step("나", true), step("라", true)] });
+  await page.reload();
+  await expect(page.locator("#ask")).toBeVisible();
+  await expect(guide).toHaveCount(0);
   await net.settle();
   expect(net.errors).toEqual([]);
 });

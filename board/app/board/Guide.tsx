@@ -1,64 +1,61 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { GuideStep } from "../../model";
-import { firstLook } from "../guide";
+import { splitSteps } from "../guide";
 import { Prose } from "./Prose";
 
 /**
- * 「진행해 주실 절차」 — 고객이 할 일을 순서대로. 제목 줄 오른쪽 끝에 회색 글자 「끝낸 수 / 전체」, 그 아래 진행 막대. 지금 할 단계(아직 안 끝난 첫 단계)만 펼쳐 두고 그다음 단계는 제목만 보인다.
- * 나머지는 「나머지 N단계 보기」를 누르면 제자리(순서대로)에 나타난다. 제목을 누르면 그 자리에서 설명이 펼쳐진다.
+ * 「진행해 주실 절차」 — 고객이 할 일을 순서대로. 제목 줄 오른쪽 끝에 회색 글자 「끝낸 수 / 전체」, 그 아래 진행 막대.
+ * 남은 단계(안 끝난 것)는 처음부터 모두 본문까지 펼쳐 두고, 그 첫 단계에 「지금」 표시(파란 원 번호).
+ * 끝난 단계는 「끝난 단계 N개 보기」 한 줄로 접는다(「답한 질문 N개 보기」와 같은 모양). 누르면 남은 단계 아래에 원래 순서대로 나타난다.
  */
 export function Guide({ steps }: { steps: readonly GuideStep[] }) {
-  const [all, setAll] = useState(false);
-  const list = useRef<HTMLOListElement>(null);
-  const { now, next } = firstLook(steps);
-  const finished = steps.filter((s) => s.done).length;
-  const rest = steps.map((_, i) => i).filter((i) => i !== now && i !== next);
-
-  useEffect(() => {
-    // 버튼은 목록 끝으로 밀려나므로, 새로 나타난 첫 단계로 초점을 옮긴다. 화면은 밀지 않는다.
-    if (all) list.current?.children[rest[0]]?.querySelector("summary")?.focus({ preventScroll: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all]);
+  const [shown, setShown] = useState(false);
+  const { now, left, done } = splitSteps(steps);
+  const row = (i: number) => {
+    const s = steps[i];
+    return (
+      <li key={i}>
+        <details className={s.done ? "fold ok" : i === now ? "fold cur" : "fold"} open={!s.done}>
+          <summary>
+            <span className="n tnum">{s.done ? <span role="img" aria-label="끝남">✓</span> : i + 1}</span>
+            <h4>{s.title}</h4>
+          </summary>
+          <div className="tx">
+            <Prose text={s.body} />
+            {s.list && (
+              <>
+                <h5>{s.list.title}</h5>
+                <ul>
+                  {s.list.items.map((t, j) => (
+                    <li key={j}>{t}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </details>
+      </li>
+    );
+  };
 
   return (
     <div className="guide" id="guide">
       <h3 className="blkh">
         진행해 주실 절차{" "}
         <span className="cnt tnum">
-          {finished} / {steps.length}
+          {done.length} / {steps.length}
         </span>
       </h3>
       <div className="bar" aria-hidden="true">
-        <i style={{ width: `${(finished / steps.length) * 100}%` }} />
+        <i style={{ width: `${(done.length / steps.length) * 100}%` }} />
       </div>
-      <ol ref={list}>
-        {steps.map((s, i) => (
-          <li key={i} hidden={!all && rest.includes(i)}>
-            <details className={s.done ? "fold ok" : i === now ? "fold cur" : "fold"} open={i === now}>
-              <summary>
-                <span className="n tnum">{s.done ? <span role="img" aria-label="끝남">✓</span> : i + 1}</span>
-                <h4>{s.title}</h4>
-              </summary>
-              <div className="tx">
-                <Prose text={s.body} />
-                {s.list && (
-                  <>
-                    <h5>{s.list.title}</h5>
-                    <ul>
-                      {s.list.items.map((t, j) => (
-                        <li key={j}>{t}</li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </div>
-            </details>
-          </li>
-        ))}
+      <ol>
+        {left.map(row)}
+        {shown && done.map(row)}
       </ol>
-      {rest.length > 0 && (
-        <button type="button" className={all ? "morel on tnum" : "morel tnum"} aria-expanded={all} onClick={() => setAll(!all)}>
-          나머지 {rest.length}단계 {all ? "접기" : "보기"}
+      {done.length > 0 && (
+        <button type="button" className={shown ? "asked on tnum" : "asked tnum"} aria-expanded={shown} onClick={() => setShown(!shown)}>
+          {shown ? "끝난 단계 접기" : `끝난 단계 ${done.length}개 보기`}
         </button>
       )}
     </div>
