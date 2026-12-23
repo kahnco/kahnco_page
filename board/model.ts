@@ -19,6 +19,8 @@ export const SUBCOLLECTIONS = {
   answers: "answers",
   media: "media",
   events: "events",
+  /** 고객이 올린 파일의 정보(누가 · 언제 · 이름 · 크기 · 단계). 파일 자체는 Storage 의 uploads 폴더에 있다. */
+  uploads: "uploads",
 } as const;
 
 /** 화면 쪽에서 아무도 읽고 쓰지 못하게 막아 둔 예전 컬렉션. */
@@ -51,6 +53,40 @@ export const projectPath = (projectId: string) =>
 /** Storage 에서 그림 · 영상 파일이 놓이는 경로. */
 export const mediaFilePath = (projectId: string, fileName: string) =>
   `${COLLECTIONS.projects}/${projectId}/media/${fileName}`;
+
+/** Storage 에서 고객이 올린 파일이 놓이는 경로. 단계(stepKey)마다 폴더가 하나. */
+export const uploadFilePath = (projectId: string, stepKey: string, fileName: string) =>
+  `${COLLECTIONS.projects}/${projectId}/uploads/${stepKey}/${fileName}`;
+
+/**
+ * 고객이 올리는 파일의 한도. 규칙(storage.rules, firestore.rules)과 같은 값이다. 바꾸면 규칙도 함께 바꾼다.
+ * 형식은 확장자로만 본다. 파일은 언제나 application/octet-stream · 내려받기(attachment)로 저장해,
+ * 받는 쪽 브라우저가 svg 같은 것을 화면 안에서 열지 않게 한다.
+ */
+export const UPLOAD_LIMITS = {
+  bytes: 50 * 1024 * 1024,
+  exts: ["pdf", "xlsx", "xls", "csv", "docx", "hwp", "png", "jpg", "jpeg", "svg", "ai", "eps", "zip"],
+  /** 원래 이름의 길이. */
+  name: 200,
+} as const;
+
+/** Storage 에 놓는 파일 이름: 「올린 시각(밀리초 13자리)-영문 숫자 이름.확장자」. 규칙이 같은 모양만 받는다. */
+export const UPLOAD_FILE_NAME = /^[0-9]{13}-[a-z0-9-]{0,40}[.](pdf|xlsx|xls|csv|docx|hwp|png|jpg|jpeg|svg|ai|eps|zip)$/;
+
+/**
+ * 고객 컴퓨터의 원래 이름을 적어 둘 모양으로: 보이지 않는 글자(글의 방향을 뒤집어 확장자를 속이는 것 포함) · 폴더 구분 ·
+ * 윈도우가 막는 글자를 빼고, 200자를 넘으면 확장자를 남기고 줄인다. 화면과 운영 스크립트(내려받는 이름)가 같이 쓴다.
+ */
+export function cleanUploadName(name: string): string {
+  const clean = name.replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]/gu, "").trim() || "file";
+  if (clean.length <= UPLOAD_LIMITS.name) return clean;
+  const dot = clean.lastIndexOf(".");
+  const ext = dot > 0 ? clean.slice(dot + 1).toLowerCase() : "";
+  return `${clean.slice(0, UPLOAD_LIMITS.name - ext.length - 1)}.${ext}`;
+}
+
+/** 단계 이름(판 파일의 guide[].upload). 규칙이 프로젝트 문서의 uploadKeys 에서 찾는다. */
+export const UPLOAD_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /**
  * boardAdmins/{emailKey} — 관리자. 문서가 있으면 그 이메일(인증을 마친 계정)이 관리자다.
@@ -112,6 +148,11 @@ export interface GuideStep {
   list?: { title: string; items: string[] };
   /** 끝난 단계. 흐리게 두고 「N단계 중 M단계 끝」에 센다. */
   done?: true;
+  /**
+   * 고객이 파일을 올리는 단계면 그 단계의 이름(UPLOAD_KEY 모양, 판 안에서 하나뿐).
+   * 이 단계 아래에 「파일 올리기」와 「보내 주신 파일」이 생긴다. 끝난 단계에도 목록은 남는다.
+   */
+  upload?: string;
 }
 
 /** 맨 위 「단계 줄」의 한 칸. 순서대로 적고, 지금 단계 하나에만 now 를 적는다(그 앞은 끝난 단계로 그린다). */
@@ -160,6 +201,11 @@ export interface BoardProject {
   guide?: GuideStep[];
   /** 맨 위의 단계 줄. 없으면 그리지 않는다. guide 와 같이 판 올리기만 넣는다. */
   stages?: Stage[];
+  /**
+   * 고객이 파일을 올릴 수 있는 단계 이름들(guide[].upload 를 모은 것). 판 올리기가 넣는다.
+   * 규칙이 이 목록으로 올리기를 허용한다(Storage 규칙은 문서를 2개까지만 읽으므로 guide 를 훑지 않고 이것을 본다).
+   */
+  uploadKeys?: string[];
   /**
    * 「지움」 표시. 관리자가 화면에서 프로젝트를 지우면 서버 시각이 적히고 memberEmails 가 비워진다.
    * 이 필드가 있는 프로젝트는 어느 고객에게도 보이지 않고 관리 화면에도 나오지 않는다. 화면 쪽에서는 되돌릴 수 없다.
@@ -254,6 +300,25 @@ export interface BoardMedia {
 
 /** 답의 길이 한도. 규칙(firestore.rules)과 같은 값이다. */
 export const ANSWER_LIMITS = { choice: 200, memo: 2000, itemId: 64 } as const;
+
+/**
+ * boardProjects/{projectId}/uploads/{uploadId} — 고객이 올린 파일 하나의 정보. 파일을 올린 뒤에 고객이 만든다.
+ * 고치거나 지울 수 없다(실수로 남의 파일을 덮거나 지우지 않게). 같은 프로젝트의 고객과 관리자가 읽는다.
+ */
+export interface BoardUpload {
+  /** guide[].upload 의 이름. */
+  stepKey: string;
+  /** Storage 의 파일 이름(UPLOAD_FILE_NAME). 경로는 uploadFilePath(projectId, stepKey, file). */
+  file: string;
+  /** 고객 컴퓨터에서의 원래 이름. */
+  name: string;
+  /** 바이트. */
+  size: number;
+  byUid: string;
+  byEmail: string;
+  byName: string;
+  at: Timestamp;
+}
 
 export type EventType = "view" | "media";
 

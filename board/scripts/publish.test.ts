@@ -7,6 +7,7 @@ import { solidPng } from "./png.ts";
 import {
   assertWritablePath,
   PROJECT_FIELDS,
+  uploadKeysOf,
   publishBoard,
   publishDir,
   PublishProblems,
@@ -196,6 +197,14 @@ describe("판 올리기 — 무엇을 쓰는가", () => {
       stages: [{ title: "설계", when: "1주차" }, { title: "만들기", now: true }],
     });
     expect(plan.summary).toMatchObject({ items: 5, itemsNew: 5, itemsRemoved: 0, media: 3, askOpen: 1, guide: 1, stages: 2, stageNow: "만들기", oldFaq: false });
+  });
+
+  it("파일 받는 단계의 이름을 프로젝트 문서의 uploadKeys 로 모은다. 하나도 없으면 지운다(undefined)", async () => {
+    expect(uploadKeysOf([{ title: "가", body: "나", upload: "brand-files" }, { title: "다", body: "라" }, { title: "마", body: "바", done: true, upload: "docs" }])).toEqual(["brand-files", "docs"]);
+    expect(uploadKeysOf([{ title: "가", body: "나" }])).toBeUndefined();
+    expect(uploadKeysOf(undefined)).toBeUndefined();
+    const { plan } = await publishBoard(seeded().store, first(), FILES, { now: NOW });
+    expect("uploadKeys" in plan.project && plan.project.uploadKeys).toBeUndefined();
   });
 
   it("답 · 열람 기록 · 볼 수 있는 사람은 건드리지 않는다: 그쪽으로 가는 쓰기가 하나도 없다", async () => {

@@ -312,6 +312,26 @@ button.ln[aria-expanded="true"]::after { transform: rotate(90deg); }
 .fa .tbtn { padding: 4px 0; font-size: 14.5px; }
 .fs { align-self: center; font-size: 13.5px; color: var(--text-3); }
 .fs:empty { display: none; }
+/* 파일 받는 단계: 보내 주신 파일 · 파일 올리기 */
+.upl { margin-top: 14px; }
+.upl h5 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
+.upl h5 .cnt { font-size: 13px; font-weight: 500; color: var(--text-3); }
+/* 절차 본문(.tx)의 점 목록 모양을 받지 않는다 */
+.tx .upl li { padding-left: 0; }
+.tx .upl li::before { content: none; }
+.tx .upl .files li { padding: 11px 14px; }
+.tx .upl .files li + li { margin-top: 8px; }
+.fw { font-size: 13px; line-height: 1.5; color: var(--text-3); }
+.upa { margin-top: 12px; }
+.upl .files + .upa { margin-top: 14px; }
+.upb { display: inline-block; width: auto; border-radius: 10px; padding: 9px 18px; font-weight: 600; color: var(--text); }
+.upb:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+.uph { margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--text-3); }
+.ups { margin-top: 8px; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+.ups:empty { display: none; }
+.upbar { margin-top: 8px; }
+.upe { margin-top: 8px; font-size: 14px; overflow-wrap: anywhere; }
+.tx .upe li + li { margin-top: 4px; }
 /* 누르면 펼쳐지는 줄 — 진행해 주실 절차 · 자주 묻는 질문 */
 .fold { border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }
 .fold summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 14px; padding: 13px 0; }

@@ -3,8 +3,10 @@ rules_version = '2';
 // node cto-board/scripts/merge-rules.ts 를 돌립니다. 이 프로젝트의 규칙은 이 파일 하나로 올립니다(cto-board/README.md).
 
 // 고객 현황판의 그림 · 영상 규칙.
-// 허용하는 것은 「그 프로젝트를 볼 수 있는 사람(또는 관리자)이 파일 하나를 받는 것」 하나뿐이다.
-// 폴더 목록 보기, 올리기, 고치기, 지우기는 화면 쪽에서 전부 거절된다(관리자 권한만 쓴다).
+// 허용하는 것은 둘뿐이다.
+//   1) 그 프로젝트를 볼 수 있는 사람(또는 관리자)이 파일 하나를 받는 것.
+//   2) 그 프로젝트의 고객(관리자 아님)이 파일을 받는 단계(uploadKeys)에 새 파일 하나를 올리는 것(uploads 폴더만).
+// 폴더 목록 보기, 덮어쓰기, 고치기, 지우기는 화면 쪽에서 전부 거절된다(관리자 권한만 쓴다).
 service firebase.storage {
   match /b/{bucket}/o {
 
@@ -42,6 +44,43 @@ service firebase.storage {
         && (email in project.memberEmails
               ? activePersonOf(email, project.clientId)
               : adminEmail(email));
+    }
+
+    // 고객이 올리는 쪽. 목록에 든 고객이어야 하고(관리자 갈래 없음 — 관리자가 고객 이름으로 올리지 않는다),
+    // 그 단계가 판에서 파일을 받는 단계(프로젝트 문서의 uploadKeys)여야 한다. 읽는 문서는 프로젝트 + 내 사람 문서, 2개.
+    function canUpload(pid, stepKey) {
+      let email = request.auth.token.email.lower();
+      let project = firestore.get(/databases/(default)/documents/boardProjects/$(pid)).data;
+      return !('deletedAt' in project)
+        && email in project.memberEmails
+        && stepKey in project.get('uploadKeys', [])
+        && activePersonOf(email, project.clientId);
+    }
+
+    // 올리는 파일의 모양. 값은 model.ts 의 UPLOAD_LIMITS · UPLOAD_FILE_NAME 과 같다.
+    //   크기: 1바이트 ~ 50MB. 이름: 「시각 13자리-영문 숫자.확장자」, 정해 둔 확장자만.
+    //   종류는 언제나 application/octet-stream, 받기는 언제나 내려받기(attachment) — 받는 쪽 화면이 svg · html 을 열지 않게.
+    //   덧붙이는 정보는 원래 이름(name)과 올린 사람(byUid, 로그인한 본인)뿐.
+    function goodUpload(fileName) {
+      return request.resource.size > 0
+        && request.resource.size <= 50 * 1024 * 1024
+        && fileName.matches('^[0-9]{13}-[a-z0-9-]{0,40}[.](pdf|xlsx|xls|csv|docx|hwp|png|jpg|jpeg|svg|ai|eps|zip)$')
+        && request.resource.contentType == 'application/octet-stream'
+        && request.resource.contentDisposition.matches('^attachment(;.*)?$')
+        && request.resource.metadata != null
+        && request.resource.metadata.keys().hasOnly(['name', 'byUid'])
+        && request.resource.metadata.byUid == request.auth.uid
+        && request.resource.metadata.name is string
+        && request.resource.metadata.name.size() > 0
+        && request.resource.metadata.name.size() <= 200;
+    }
+
+    match /boardProjects/{pid}/uploads/{stepKey}/{fileName} {
+      allow get: if verified() && canSee(pid);
+      // 그 이름의 파일이 아직 없을 때만 받는다(resource == null). 에뮬레이터는 있는 파일에 다시 쓰는 것도 create 로 판정하므로
+      // create 만 허용하는 것으로는 덮어쓰기를 막지 못한다. 그래서 「없을 때만」을 따로 적는다. 고치기 · 지우기는 누구도 못 한다.
+      allow create: if verified() && resource == null && goodUpload(fileName) && canUpload(pid, stepKey);
+      allow list, update, delete: if false;
     }
 
     match /boardProjects/{pid}/media/{fileName} {

@@ -67,6 +67,18 @@ describe("판 파일(board.json) 확인", () => {
     expect(withIt.ok && withIt.board.guide).toEqual(guide);
   });
 
+  it("절차의 단계에 파일 받는 이름(upload)을 적으면 그대로 실린다. 모양이 틀리거나 두 번 나오면 알려 준다", () => {
+    const guide = [{ title: "자료", body: "보내 주세요.", upload: "brand-files" }, { title: "확인", body: "봐 주세요.", done: true, upload: "check-2" }];
+    const r = validateBoardFile({ ...base(), guide });
+    expect(r.ok && r.board.guide).toEqual(guide);
+    for (const upload of [true, "", "Brand", "brand files", "-x", "a".repeat(41), "../x"]) {
+      const bad = validateBoardFile({ ...base(), guide: [{ title: "자료", body: "보내 주세요.", upload }] });
+      expect(!bad.ok && bad.errors.join("\n")).toMatch(/guide\[0\]\.upload: 파일을 받는 단계의 이름/);
+    }
+    const twice = validateBoardFile({ ...base(), guide: [guide[0], { ...guide[1], upload: "brand-files" }] });
+    expect(!twice.ok && twice.errors.join("\n")).toMatch(/guide: 파일을 받는 단계의 이름\(upload\)이 두 번/);
+  });
+
   it("단계 줄은 없어도 되고, 있으면 적힌 순서 그대로 실린다. 준비 단계의 done 은 true 일 때만 실린다", () => {
     const without = validateBoardFile({ ...base(), stages: [] });
     expect(without.ok && without.board).not.toHaveProperty("stages");

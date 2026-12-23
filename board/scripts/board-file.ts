@@ -3,7 +3,7 @@
 // 올리기 스크립트(publish.ts)가 이 파일을 읽어 현황판에 반영한다. 모양이 틀리면 한국어 문장으로 무엇이 틀렸는지 알려 준다.
 // 예시: board/examples/motungi-order-app/board.json
 
-import { ANSWER_LIMITS, type GuideStep, type ItemKind, type Stage } from "../model.ts";
+import { ANSWER_LIMITS, UPLOAD_KEY, type GuideStep, type ItemKind, type Stage } from "../model.ts";
 import { ACCEPTED, extensionOf, FORMATS, type MediaKind } from "./media-file.ts";
 
 /** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
@@ -81,7 +81,7 @@ const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "s
 const ITEM_KEYS = ["id", "title", "when", "body", "media", "before", "after", "files"];
 const ASK_KEYS = ["id", "title", "when", "short", "why", "options", "due", "memoHint", "closed"];
 const OPTION_KEYS = ["label", "desc", "recommended", "media"];
-const GUIDE_KEYS = ["title", "body", "list", "done"];
+const GUIDE_KEYS = ["title", "body", "list", "done", "upload"];
 const STAGE_KEYS = ["title", "when", "now"];
 /** 목록 하나에 적을 수 있는 수. 프로젝트 문서 하나에 들어가므로(문서 한도 1MB) 넉넉히 작게 둔다. */
 const MANY = { stages: 8, guide: 20, list: 20, files: 20 } as const;
@@ -200,6 +200,11 @@ export function validateBoardFile(input: unknown): BoardFileResult {
   const guide: GuideStep[] = rows("guide", GUIDE_KEYS).map(({ raw, where }) => {
     const step: GuideStep = { title: str(raw, "title", where, 80) ?? "", body: str(raw, "body", where, 600) ?? "" };
     if (flag(raw, "done", where)) step.done = true;
+    if (raw.upload !== undefined) {
+      if (typeof raw.upload !== "string" || !UPLOAD_KEY.test(raw.upload)) {
+        bad(`${where}.upload`, "파일을 받는 단계의 이름입니다. 영문 소문자 · 숫자 · 붙임표(-)로 40자까지 적습니다(예: \"brand-files\").");
+      } else step.upload = raw.upload;
+    }
     if (raw.list === undefined) return step;
     const at = `${where}.list`;
     if (!isObject(raw.list)) {
@@ -216,6 +221,9 @@ export function validateBoardFile(input: unknown): BoardFileResult {
     const items = list.items.map((v: unknown, j: number) => str({ [j]: v }, String(j), `${at}.items`, 200) ?? "");
     return { ...step, list: { title, items } };
   });
+
+  const uploadKeys = guide.flatMap((g) => (g.upload ? [g.upload] : []));
+  if (new Set(uploadKeys).size !== uploadKeys.length) bad("guide", "파일을 받는 단계의 이름(upload)이 두 번 나옵니다. 단계마다 다르게 적습니다.");
 
   // 그림 · 영상 목록
   const media: BoardFileMedia[] = [];

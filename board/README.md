@@ -16,6 +16,9 @@
 - **지우기(12-08)** — 관리 화면에서 프로젝트 · 사람 · 고객사를 지웁니다. 프로젝트는 「지움」 표시를 해서 바로 모든 화면에서 사라지게 하고,
   서버에 남은 문서와 파일은 정리 스크립트(`board:prod:purge`)가 실제로 지웁니다. 아래 「관리자」 장의 「지우기」를 보세요.
 
+- **고객이 파일 올리기(12-23)** — 판 파일의 절차 단계에 `"upload": "<이름>"` 을 적으면 그 단계 아래에 「파일 올리기」와 「보내 주신 파일」이 생깁니다.
+  그 프로젝트에 배정된 고객만 올리고(관리자는 보고 받기만), 같은 프로젝트의 고객끼리 서로 올린 것을 봅니다. 아래 「고객이 파일 올리기」 장을 보세요.
+
 - **배포 준비(12-08)** — 실제 프로젝트(`yourthoughts-5138d`)에 올릴 준비: 호스팅 대상 잇기, 응답 머리(CSP 등), 실제 프로젝트용 스크립트
   (관리자 명단 · 판 올리기 · 배포 직후 확인), 빌드와 묶음 확인, 올리는 순서. 아래 「실제로 올리기」 장을 보세요.
 
@@ -372,6 +375,7 @@ yarn board:prod:purge --project yourthoughts-5138d --i-understand-this-writes-to
 | `scripts/prod/admin.ts` | 실제용 관리자 명단 넣기 · 빼기 |
 | `scripts/prod/publish.ts` | 실제용 판 올리기. 에뮬레이터용과 같은 확인 · 같은 계획에 저장소 구현만 다름 |
 | `scripts/prod/verify.ts` | 배포 직후 확인. 확인용 자료(`zz-verify-`)를 만들어 서로의 것이 보이지 않는지, 지우면 바로 닫히는지 묻고 전부 지움 |
+| `scripts/prod/uploads.ts` | 고객이 올린 파일 목록과 내려받기(읽기만). 저장소 기준이라 정보 없이 파일만 있는 것도 보임. 이메일은 가려서 찍음 |
 | `scripts/prod/purge.ts` | 지운 프로젝트 정리. 지움 표시가 붙은 프로젝트의 파일 · 문서를 실제로 지움. 어긋난 것 점검(읽기만) |
 | `scripts/check-bundle.ts` | 묶음 확인. 빌드 끝과 호스팅 올리기 직전에 돕니다 |
 | `scripts/emulators.ts`, `scripts/storage-rules-lines.cjs` | 에뮬레이터를 띄우는 한 곳과, Storage 에뮬레이터가 멈추던 일을 고치는 끼움 코드 |
@@ -813,7 +817,8 @@ motungi-order-app/
   ],
   "guide": [                                      // 진행해 주실 절차. 순서대로(번호는 화면이 붙임). 없어도 됨. 20개까지
     { "title": "가게 사진", "body": "…보내 주십시오.", "done": true },   // 끝난 단계에만 done
-    { "title": "스토어 계정", "body": "…", "list": { "title": "신청에 필요한 것", "items": ["사업자등록증", "…"] } }   // 설명 아래 작은 목록
+    { "title": "스토어 계정", "body": "…", "list": { "title": "신청에 필요한 것", "items": ["사업자등록증", "…"] } },   // 설명 아래 작은 목록
+    { "title": "로고 파일", "body": "…", "upload": "logo-files" }   // 고객이 파일을 올리는 단계. 이름은 영문 소문자 · 숫자 · 붙임표 40자, 판 안에서 하나씩
   ],
 
   "done": [                                       // 끝난 일. 먼저 한 일부터 적습니다
@@ -917,6 +922,23 @@ JPEG 의 EXIF 를 지우면 「돌려서 보여 주라」는 표시도 사라집
 
 같은 폴더를 두 길로 올려 에뮬레이터에 남은 문서 · 파일을 글자 하나까지 견주는 시험이 있습니다(`tests-prod/publish.test.ts`. 항목 17 · 그림 정보 13 · 파일 14 · 프로젝트 문서).
 
+## 고객이 파일 올리기 (12-23)
+
+- **어디에** — 판 파일의 `guide[]` 단계에 `"upload": "logo-files"` 처럼 이름을 적습니다. 판 올리기가 그 이름들을 프로젝트 문서의 `uploadKeys` 로 모아 둡니다.
+  그 단계 아래에 「보내 주신 파일」 목록과 「파일 올리기」 버튼이 생깁니다. 끝난 단계(`done`)에는 버튼 없이 목록만 남습니다.
+  판에서 `upload` 를 빼고 다시 올리면 그 단계에는 더 올릴 수 없습니다(이미 올라온 파일과 정보는 그대로).
+- **누가** — 그 프로젝트에 배정된, 이메일 인증을 마친 고객만 올립니다. 같은 프로젝트의 고객과 관리자가 목록을 보고 내려받습니다.
+  관리자는 미리보기에서도 올리지 못합니다(버튼이 없고 규칙도 거절).
+- **한도** — 파일당 50MB, 형식은 pdf · xlsx · xls · csv · docx · hwp · png · jpg · jpeg · svg · ai · eps · zip(확장자로 봄). 빈 파일은 받지 않습니다.
+- **어디에 놓이나** — `boardProjects/{pid}/uploads/{단계 이름}/{올린 시각 13자리}-{영문 숫자 이름}.{확장자}`. 원래 이름은 파일의 메타데이터(`name`)와
+  Firestore 정보에 적습니다. 정보는 `boardProjects/{pid}/uploads/{자동 번호}` = `{ stepKey, file, name, size, byUid, byEmail, byName, at }`.
+- **안전** — 파일은 언제나 `application/octet-stream` · `Content-Disposition: attachment` 로만 놓입니다(규칙이 다른 것은 거절).
+  화면은 받은 내용을 octet-stream 으로 바꿔 이름을 붙여 저장하게 할 뿐, svg 등을 화면 안에서 열지 않습니다.
+  덮어쓰기 · 고치기 · 지우기 · 폴더 목록은 누구도(올린 본인도, 관리자도) 못 합니다. 정보 문서도 만들기만 됩니다.
+- **알림** — CTO 는 `yarn -s board:prod:uploads --project yourthoughts-5138d --since <ISO 시각>` 로 새로 올라온 것을 보고 `--out <폴더>` 로 받습니다.
+- **시험** — 규칙 `tests/uploads.test.ts`, 화면 `e2e/upload.spec.ts`(올리기 · 목록 · 다른 고객의 내려받기 · 크기 · 형식 · 실패 · 관리자 미리보기),
+  운영 스크립트 `tests-prod/uploads.test.ts`, 계산 `app/uploads.test.ts`.
+
 ## 실제 프로젝트용 스크립트 (`board/scripts/prod/`)
 
 ```bash
@@ -930,6 +952,9 @@ yarn board:prod:publish <프로젝트 폴더> --project yourthoughts-5138d --i-u
 
 # 배포 직후 확인 (확인용 자료를 만들었다가 전부 지웁니다)
 yarn board:prod:verify --project yourthoughts-5138d --i-understand-this-writes-to-production
+
+# 고객이 올린 파일 보기 · 내려받기 (읽기만 합니다. --out 을 주면 그 폴더로 받고, 있는 파일은 덮어쓰지 않습니다)
+yarn -s board:prod:uploads --project yourthoughts-5138d [--since 2026-12-20T00:00:00+09:00] [--out ~/Downloads/board-uploads]
 
 # 지운 프로젝트 정리 (관리 화면에서 지운 프로젝트의 문서 · 파일을 실제로 지웁니다)
 yarn board:prod:purge --dry-run --project yourthoughts-5138d
@@ -1230,7 +1255,7 @@ gcloud storage buckets update gs://yourthoughts-5138d.firebasestorage.app --cors
 gcloud storage buckets describe gs://yourthoughts-5138d.firebasestorage.app --format="default(cors_config)" --project yourthoughts-5138d --account <계정>
 ```
 
-- 저장소 이름은 사장님이 ④에서 알려 준 것으로 바꿉니다. `board/storage.cors.json` 은 현황판 주소 둘(`https://board.kahnco.me`, `https://kahnco-board.web.app`)에서 오는 `GET` · `HEAD` 와 `Authorization` 머리만 받습니다.
+- 저장소 이름은 사장님이 ④에서 알려 준 것으로 바꿉니다. `board/storage.cors.json` 은 현황판 주소 둘(`https://board.kahnco.me`, `https://kahnco-board.web.app`)에서 오는 `GET` · `HEAD`(받기)와 `POST` · `PUT`(고객의 파일 올리기, 12-23), `Authorization` 과 이어 올리기(`X-Goog-Upload-*`) 머리만 받습니다.
 - 확인: 둘째 명령에 주소 둘이 보인다. 6번 확인의 CORS 네 줄이 통과. 넣지 않으면 화면의 그림이 전부 「불러오지 못했습니다」가 된다.
 - 되돌리기: `gcloud storage buckets update gs://… --clear-cors --project yourthoughts-5138d --account <계정>`
 

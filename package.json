@@ -35,6 +35,7 @@
     "board:prod:publish": "node board/scripts/prod/publish.ts",
     "board:prod:verify": "node board/scripts/prod/verify.ts",
     "board:prod:purge": "node board/scripts/prod/purge.ts",
+    "board:prod:uploads": "node board/scripts/prod/uploads.ts",
     "cto:emulators": "node cto-board/scripts/emulators.ts start auth,firestore,storage",
     "cto:merge-rules": "node cto-board/scripts/merge-rules.ts",
     "test:cto:rules": "node cto-board/scripts/merge-rules.ts --check && node cto-board/scripts/emulators.ts exec firestore,storage \"vitest run --config cto-board/vitest.config.ts\"",
