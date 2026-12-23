@@ -172,17 +172,16 @@ export interface BoardPerson {
 
 export type ProjectState = "진행 중" | "끝남";
 
-/** 「진행해 주실 절차」의 한 단계. 번호는 적지 않는다(목록의 순서가 번호다). */
+/** 고객이 하실 절차의 한 단계. 화면에서는 「보내 주실 것」의 한 줄(또는 묶은 줄의 한 칸)이 된다. */
 export interface GuideStep {
   title: string;
   body: string;
   /** 설명 아래에 붙는 작은 목록(「보내 주실 자료」). 없어도 된다. */
   list?: { title: string; items: string[] };
-  /** 끝난 단계. 흐리게 두고 「N단계 중 M단계 끝」에 센다. */
+  /** 끝난 단계. 목록에서 빠지고 「끝난 일」에 보인다. */
   done?: true;
   /**
-   * 고객이 이 단계에서 바로 보내는 칸들(파일 · 글 · 다 했습니다). 본문 아래에 놓이고, 보낸 것은 「보내 주신 내용」으로 쌓인다.
-   * 끝난 단계에는 칸 없이 보낸 것만 남는다. 옛 판의 upload: "이름" 은 [{ kind: "file", key: "이름" }] 과 같다.
+   * 고객이 이 단계에서 바로 보내는 칸들(파일 · 글 · 다 했습니다). 본문 아래에 놓이고, 보낸 것은 「끝난 일」에도 쌓인다. 옛 판의 upload: "이름" 은 [{ kind: "file", key: "이름" }] 과 같다.
    */
   submit?: SubmitField[];
 }
@@ -195,16 +194,31 @@ export interface Stage {
   now?: true;
 }
 
-/** 「자주 묻는 질문」 하나. */
+/**
+ * 「보내 주실 것」 목록의 한 줄(판 파일의 tasks). 질문(ask)과 절차 단계(guide)를 어느 줄에 어떤 이름으로 묶을지만 적는다.
+ * 답 · 제출 · 파일이 저장되는 자리와 열쇠는 여기서 정하지 않는다: 질문의 id 와 submit[].key 그대로다.
+ */
+export interface TaskRow {
+  title: string;
+  /** 「2026-12-30」이면 「12월 30일(수)까지」, 그날이 오면 「오늘까지」로 바뀐다. 그 밖의 글자는 그대로(「되도록 빨리」). */
+  due?: string;
+  /** 이 줄에 넣을 것, 차례대로. 질문의 id 또는 그 단계의 제출 칸 이름(submit[].key 가운데 하나). */
+  parts: string[];
+  /** 앞 단계. part 를 받기 전에는 이 줄에 설명(body)만 보이고 오른쪽에 label 이 붙는다. */
+  after?: { part: string; label: string };
+  /** 줄을 열면 보이는 설명. 없으면 질문의 why, 단계의 body. */
+  body?: string;
+  /** 칸 아래의 바깥 링크(「번호가 없어요」). done 을 적으면 누른 뒤에 그 「다 했습니다」 칸의 버튼이 조용히 나온다. */
+  link?: { label: string; url: string; done?: string };
+}
+
+/** 한 판에 적을 수 있는 줄 수와 한 줄에 묶을 수 있는 수. */
+export const TASK_LIMITS = { rows: 12, parts: 6 } as const;
+
+/** 「자주 묻는 질문」 하나. 글은 모든 프로젝트가 같고 화면(app/faq.ts)에 들어 있다. */
 export interface FaqEntry {
   q: string;
   a: string;
-}
-
-/** 「자주 묻는 질문」의 소제목 하나와 그 아래 질문들. 글은 모든 프로젝트가 같고 화면(app/faq.ts)에 들어 있다. */
-export interface FaqGroup {
-  title: string;
-  entries: readonly FaqEntry[];
 }
 
 /** boardProjects/{projectId} — 문서 번호는 추측할 수 없는 무작위 20자. */
@@ -227,12 +241,16 @@ export interface BoardProject {
   /** 「일정」의 납품 예정 날짜 글자. 없으면 그 줄을 그리지 않는다. 판 올리기가 넣는다. */
   deliveryDue?: string;
   /**
-   * 「진행해 주실 절차」. 없으면 그 칸을 그리지 않는다. 판 올리기만 넣는다:
+   * 절차의 단계. 고객이 보낼 칸(submit)이 여기 있다. 없어도 된다. 판 올리기만 넣는다:
    * 규칙이 화면 쪽에서 고치게 해 주는 것은 memberEmails 와 지움 표시뿐이라, 관리자도 화면으로는 쓰지 못한다.
    */
   guide?: GuideStep[];
   /** 맨 위의 단계 줄. 없으면 그리지 않는다. guide 와 같이 판 올리기만 넣는다. */
   stages?: Stage[];
+  /** 「보내 주실 것」 목록의 줄들. 없으면 화면이 질문과 절차를 하나씩 한 줄로 놓는다. guide 와 같이 판 올리기만 넣는다. */
+  tasks?: TaskRow[];
+  /** 목록 맨 아래의 한 줄(「… 칸코테크가 먼저 연락드립니다.」). */
+  tasksNote?: string;
   /**
    * 고객이 파일을 올릴 수 있는 단계 이름들(guide[].upload 를 모은 것). 판 올리기가 넣는다.
    * 규칙이 이 목록으로 올리기를 허용한다(Storage 규칙은 문서를 2개까지만 읽으므로 guide 를 훑지 않고 이것을 본다).
@@ -278,12 +296,12 @@ export function optionMediaIds(o: { mediaIds?: unknown; mediaId?: unknown }): st
 export interface BoardItem {
   kind: ItemKind;
   title: string;
-  /** 「칸코테크 작업 현황」 줄을 누르면 펼쳐지는 상세 글. 없으면 빈 글자. 줄바꿈과 「- 」 목록을 살려 그린다. */
+  /** 「끝난 일」의 제목 아래에 보이는 상세 글. 없으면 빈 글자. 줄바꿈과 「- 」 목록을 살려 그린다. */
   body: string;
   when: string;
   order: number;
   mediaIds: string[];
-  /** 줄을 펼치면 보이는 첨부(mediaId). 그림 · 영상 · PDF · 그 밖의 파일. 예전에 올린 판에는 없다. */
+  /** 「끝난 일」에서 여는 첨부(mediaId). 그림 · 영상 · PDF · 그 밖의 파일. 예전에 올린 판에는 없다. */
   fileIds?: string[];
   /** 고친 전 · 후 그림의 mediaId. */
   before?: string;
@@ -292,13 +310,13 @@ export interface BoardItem {
   why?: string;
   options?: AskOption[];
   due?: string;
-  /** 「정한 것 기록」에 적는 짧은 이름(「받으러 오는 시간 간격」). 없으면 title. */
+  /** 「보내 주실 것」과 「끝난 일」의 줄에 적는 짧은 이름(「받으러 오는 시간 간격」). 없으면 title. */
   short?: string;
   /** 메모 칸에 흐리게 보이는 예시 글. */
   memoHint?: string;
   /**
-   * 이미 답대로 작업을 마친 질문. 「결정해 주실 사항」에서 빠지고 건수에도 세지 않는다.
-   * 받은 답은 「정한 것 기록」에 그대로 남는다(답은 지우지 않는다).
+   * 이미 답대로 작업을 마친 질문. 「보내 주실 것」에서 빠지고 건수에도 세지 않는다.
+   * 받은 답은 「끝난 일」에 그대로 남는다(답은 지우지 않는다).
    */
   closed?: boolean;
 }

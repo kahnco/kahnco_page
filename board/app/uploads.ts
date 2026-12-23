@@ -1,6 +1,6 @@
 import { cleanUploadName, UPLOAD_FILE_NAME, UPLOAD_KEY, UPLOAD_LIMITS, uploadFilePath } from "../model";
 
-// 고객이 「진행해 주실 절차」의 파일 받는 단계에 올리는 파일. 여기는 계산만 한다(올리고 받는 것은 sendUpload.ts).
+// 고객이 절차의 파일 받는 단계에 올리는 파일. 여기는 계산만 한다(올리고 받는 것은 sendUpload.ts).
 // 한도와 이름 모양은 규칙(storage.rules · firestore.rules)과 같다. 화면이 먼저 걸러, 규칙에 거절되기 전에 쉬운 말로 알린다.
 
 /** 저장소에 놓을 때의 종류. 무엇을 올리든 이것 하나다(받는 쪽 브라우저가 화면 안에서 열지 않게). */

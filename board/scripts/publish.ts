@@ -10,7 +10,7 @@
 // 하는 일
 //   1) board.json 을 확인한다(board-file.ts). 틀린 곳을 전부 한국어로 알려 주고 멈춘다.
 //   2) media/ 의 파일을 확인한다(media-file.ts): 종류, 크기 한도, 이름과 내용이 맞는지. 그림은 부가 정보를 지운다.
-//   3) 프로젝트 문서의 「판의 내용」만 고친다: headline, week, weeksTotal, askOpen, updatedAt, nextUpdate, deliveryDue, guide, stages, uploadKeys, submitKeys.
+//   3) 프로젝트 문서의 「판의 내용」만 고친다: headline, week, weeksTotal, askOpen, updatedAt, nextUpdate, deliveryDue, guide, stages, tasks, tasksNote, uploadKeys, submitKeys.
 //      예전 판이 남긴 faq 는 지운다(「자주 묻는 질문」은 모든 프로젝트가 같아서 화면 app/faq.ts 에 들어 있다).
 //   4) 항목(items) · 그림 정보(media)를 이름(id) 그대로 다시 쓴다. 파일에서 빠진 것은 지운다. 그림 파일을 올린다.
 // 여러 번 돌려도 결과가 같다(이름이 같으면 같은 문서를 덮어쓴다). 내용이 같은 파일은 다시 올리지 않는다.
@@ -62,7 +62,7 @@ export interface PublishStore {
 }
 
 /** 프로젝트 문서에서 올리기가 고칠 수 있는 필드. faq 는 언제나 지우기만 한다. 이 밖의 것(memberEmails, clientId, title, state …)은 쓰지 않는다. */
-export const PROJECT_FIELDS = ["headline", "week", "weeksTotal", "askOpen", "updatedAt", "nextUpdate", "deliveryDue", "guide", "stages", "uploadKeys", "submitKeys", "faq"] as const;
+export const PROJECT_FIELDS = ["headline", "week", "weeksTotal", "askOpen", "updatedAt", "nextUpdate", "deliveryDue", "guide", "stages", "tasks", "tasksNote", "uploadKeys", "submitKeys", "faq"] as const;
 
 export interface PublishPlan {
   projectId: string;
@@ -87,6 +87,8 @@ export interface PublishPlan {
     /** 단계 줄의 칸 수와 지금 단계의 이름. 줄이 없으면 0 과 빈 글자. */
     stages: number;
     stageNow: string;
+    /** 「보내 주실 것」의 줄 제목들. 적지 않은 판이면 빈 목록. */
+    tasks: string[];
     /** 파일에 예전 faq 가 남아 있어 올리지 않고 뺐는가. */
     oldFaq: boolean;
     bytes: number;
@@ -235,6 +237,9 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
       deliveryDue: board.deliveryDue,
       guide: board.guide?.map(({ list, ...step }) => (list ? { ...step, list: { ...list } } : step)),
       stages: board.stages?.map((s) => ({ ...s })),
+      // 「보내 주실 것」의 줄들. 적지 않은 판을 올리면 지운다(질문과 절차가 하나씩 한 줄이 된다).
+      tasks: board.tasks?.map(({ after, link, ...t }) => ({ ...t, ...(after ? { after: { ...after } } : {}), ...(link ? { link: { ...link } } : {}) })),
+      tasksNote: board.tasksNote,
       // 고객이 파일을 올릴 수 있는 단계. 규칙이 이 목록을 본다. 없으면 지운다(그 뒤로는 아무 단계에도 올리지 못한다. 이미 올라온 파일과 정보는 그대로).
       uploadKeys: uploadKeysOf(board.guide),
       // 고객이 글 · 다 했습니다를 보낼 수 있는 칸. 없으면 지운다(이미 받은 것은 그대로).
@@ -257,6 +262,7 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
       submitFields: submitKeysOf(board.guide)?.length ?? 0,
       stages: board.stages?.length ?? 0,
       stageNow: board.stages?.find((s) => s.now)?.title ?? "",
+      tasks: board.tasks?.map((t) => t.title) ?? [],
       oldFaq: board.hasOldFaq === true,
       bytes,
       stripped,
@@ -413,6 +419,7 @@ export function summaryLines(title: string, plan: PublishPlan, dryRun: boolean, 
     ...s.attached.map((a) => `    첨부 ${a.name} (${size(a.bytes)})`),
     s.stages > 0 ? `  단계 줄 ${s.stages}칸 (지금: ${s.stageNow})` : "  단계 줄 없음",
     `  진행해 주실 절차 ${s.guide}단계${s.uploadSteps + s.submitFields > 0 ? ` (제출 칸: 파일 ${s.uploadSteps}개 · 글 · 다 했습니다 ${s.submitFields}개)` : ""}`,
+    s.tasks.length > 0 ? `  보내 주실 것 ${s.tasks.length}줄: ${s.tasks.join(" / ")}` : "  보내 주실 것의 묶음(tasks)이 없습니다. 질문과 절차가 하나씩 한 줄로 보입니다",
     ...(s.oldFaq ? ["  board.json 의 faq 는 올리지 않습니다. 자주 묻는 질문은 모든 프로젝트가 같은 글을 봅니다. 파일에서 빼 주세요."] : []),
     `  확인해 주실 것 ${s.askOpen}건이 답을 기다립니다`,
     "  건드리지 않은 것: 답, 열람 기록, 볼 수 있는 사람",

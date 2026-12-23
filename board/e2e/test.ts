@@ -23,7 +23,15 @@ export async function keepFonts(context: BrowserContext): Promise<void> {
       kept.set(
         url,
         route.fetch({ timeout: 5_000 }).then(
-          async (res) => ({ status: res.status(), headers: res.headers(), body: await res.body() }),
+          // 받는 도중에 그 맥락이 닫히면 본문을 읽지 못한다. 그 한 번만 버리고 다음 맥락에서 다시 받는다.
+          async (res) => {
+            try {
+              return { status: res.status(), headers: res.headers(), body: await res.body() };
+            } catch {
+              kept.delete(url);
+              return null;
+            }
+          },
           () => null,
         ),
       );

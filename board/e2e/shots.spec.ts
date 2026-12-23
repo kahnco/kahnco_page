@@ -3,7 +3,7 @@ import { expect, test, type Browser, type Page } from "./test.ts";
 import { INVITED, NEW_PASSWORD, PEOPLE, STRANGER } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { APP_ORIGIN } from "../playwright.config.ts";
-import { passwordBox, resetLinkFor, signIn, signUp, verifyLinkFor, unfoldBoard } from "./helpers.ts";
+import { passwordBox, resetLinkFor, signIn, signUp, verifyLinkFor, boardReady } from "./helpers.ts";
 import { makeSheet, takeShot } from "./shot-helpers.ts";
 
 // 돌아가는 화면을 그림으로 남긴다. 평소 시험에서는 건너뛴다.
@@ -65,8 +65,7 @@ test("화면 그림", async ({ page, browser }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("맡기신 프로젝트입니다");
   await shot(page, "projects-390.png");
   await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
-  await unfoldBoard(page);
-  await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
+  await boardReady(page);
   await shot(page, "board-390.png");
   await page.getByRole("button", { name: "로그아웃" }).click();
   await expect(page.getByText("로그아웃했습니다.")).toBeVisible();

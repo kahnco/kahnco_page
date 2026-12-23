@@ -1,38 +1,32 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { emailKey } from "../../model";
-import { getClient } from "../admin/data";
-import { currentAnswers, openQuestions, recordLines, unansweredCount, type AnswerView } from "../answers";
+import { currentAnswers, unansweredCount, type AnswerView } from "../answers";
 import { Faq } from "../board/Faq";
-import { Progress } from "../board/Progress";
-import { Records } from "../board/Records";
+import { Log } from "../board/Log";
+import { Sheet } from "../board/Sheet";
 import type { Zoomed } from "../board/Shot";
 import { Stages } from "../board/Stages";
+import { Todo } from "../board/Todo";
 import { Viewer } from "../board/Viewer";
-import { YourTurn } from "../board/YourTurn";
 import { Header } from "../components/Header";
-import {
-  loadBoard,
-  recordEvent,
-  sendAnswer,
-  type AnswerDraft,
-  type BoardView,
-} from "../data";
+import { KAKAO_URL } from "../contact";
+import { loadBoard, recordEvent, sendAnswer, type AnswerDraft, type BoardView } from "../data";
 import { auth } from "../firebase";
-import { monthDay, monthDayWeek, weekLine } from "../format";
+import { monthDay, seoulDate } from "../format";
+import { logLines } from "../log";
 import { releaseMedia } from "../media";
 import { sendSubmission } from "../sendSubmission";
 import { sendUpload } from "../sendUpload";
 import { submissionsByKey, type SubmissionView } from "../submissions";
+import { buildRows, nextNews } from "../tasks";
 import { uploadsByStep, type UploadView } from "../uploads";
 import { useSignOut } from "../useSignOut";
 
 interface BoardScreenProps {
-  /** 머리 줄 오른쪽에 보일 이름. 답에 적히는 이름이기도 하다(사람 문서의 이름). */
+  /** 답 · 파일에 적히는 이름(사람 문서의 이름). */
   who: string;
   email: string;
-  /** 고객사 이름. 맨 위에 프로젝트 이름과 나란히 보인다. 관리자로 들어오면 고객사 문서에서 읽는다. */
-  clientName?: string;
   /** 프로젝트가 하나뿐이면 「내 프로젝트」로 돌아가는 글자를 붙이지 않는다. */
   single: boolean;
   /** 관리자가 「고객 화면 보기」로 들어온 경우. 화면은 고객이 보는 것과 같고, 답은 보낼 수 없다. */
@@ -57,13 +51,12 @@ function firstViewThisSession(uid: string, projectId: string): boolean {
 }
 
 /**
- * 현황판(12-22 시안 「F」). 연회색 바탕에 맨 위 이름 · 지금 상태 · 단계 줄, 그 아래 흰 카드를 한 줄로 쌓는다(PC · 폰 같음):
- * 고객님께서 해 주실 일 → 칸코테크 작업 현황 → 정한 것 기록 → 자주 묻는 질문.
- * 해 주실 일이 0개면 그 카드는 한 줄로 접히고 작업 현황이 맨 위로 온다.
- * 처음에는 지금 할 것만 보이고 나머지는 「… 보기」로 펼친다.
- * 관리자가 「고객 화면 보기」로 들어오면 같은 화면을 읽기만 한다(답 보내기 · 열람 기록 없음).
+ * 현황판(12-24 시안 「A」). 위에 지금 상태 한 문장과 진행 막대, 그 아래 「보내 주실 것」 카드 하나
+ * (왼쪽 줄 목록, 오른쪽에 열린 줄 하나), 맨 아래 글자 링크 셋(끝난 일 · 자주 묻는 질문 · 카카오톡 문의).
+ * 끝난 프로젝트는 보낼 것이 없으므로 그 자리에 끝난 일 목록이 그대로 놓인다.
+ * 관리자가 「고객 화면 보기」로 들어오면 같은 화면을 읽기만 한다(보내기 · 열람 기록 없음).
  */
-export function BoardScreen({ who, email, clientName, single, admin, onWaiting }: BoardScreenProps) {
+export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScreenProps) {
   const { projectId = "" } = useParams();
   const backTo = admin ? { to: `/admin/p/${projectId}`, label: "관리", aria: "관리 화면으로" } : undefined;
   const signOut = useSignOut();
@@ -75,7 +68,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   // 이 화면에서 보낸 글 · 다 했습니다.
   const [notes, setNotes] = useState<SubmissionView[]>([]);
   const [zoomed, setZoomed] = useState<Zoomed | null>(null);
-  const [adminClient, setAdminClient] = useState<string>();
+  const [sheet, setSheet] = useState<"log" | "faq">();
 
   useEffect(() => {
     let alive = true;
@@ -84,6 +77,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
     setMine([]);
     setNotes([]);
     setZoomed(null);
+    setSheet(undefined);
     loadBoard(projectId).then(
       (board) => {
         if (!alive) return;
@@ -103,16 +97,12 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
     };
   }, [projectId, admin]);
 
-  // 관리자에게도 고객이 보는 것과 같은 고객사 이름을 보인다. 읽지 못하면 이름만 빠진다.
-  const clientId = admin && state.step === "ready" ? state.board.project.clientId : "";
-  useEffect(() => {
-    let alive = true;
-    setAdminClient(undefined);
-    if (clientId) getClient(clientId).then((c) => alive && setAdminClient(c?.name), () => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [clientId]);
+  // 줄은 화면을 열 때의 자료로 한 번 정한다. 보는 동안 답을 보내도 줄이 사라지거나 자리를 옮기지 않는다.
+  const opened = state.step === "ready" ? state.board : undefined;
+  const rows = useMemo(
+    () => (opened ? buildRows(opened.tasks, opened.items, opened.guide, new Set(opened.answers.map((a) => a.itemId))) : []),
+    [opened],
+  );
 
   // 지금 센 건수를 목록 쪽에 알린다. 답을 보내면 「내 프로젝트」로 돌아갔을 때 바로 줄어 있다.
   useEffect(() => {
@@ -125,7 +115,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   if (state.step !== "ready") {
     return (
       <div className="board">
-        <Header who={who} onSignOut={signOut} />
+        <Header onSignOut={signOut} />
         <main aria-busy={state.step === "loading"}>
           {state.step !== "loading" && (
             <div className="page">
@@ -156,21 +146,11 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   const { project, items, media } = board;
   const done = project.state === "끝남";
   const answers = [...board.answers, ...sent];
-  const uploads = uploadsByStep([...board.uploads, ...mine]);
-  const submissions = submissionsByKey([...board.submissions, ...notes]);
-  const questions = done ? [] : openQuestions(items);
-  const current = currentAnswers(answers);
-  // 「N개 답 기다림」의 N: 아직 아무도 답하지 않은 질문. 프로젝트 문서의 askOpen 이 아니라 항목과 답으로 센다.
-  const waiting = done ? 0 : unansweredCount(items, answers);
-  const steps = done ? [] : board.guide;
-  // 카드의 순서는 화면을 열 때의 자료로 한 번 정한다. 보는 동안 마지막 답을 보내도 누르던 카드가 자리를 옮기지 않는다.
-  const settled = done || (unansweredCount(items, board.answers) === 0 && steps.every((s) => s.done));
-  const had = !done && (steps.length > 0 || items.some((it) => it.kind === "ask"));
+  const uploads = [...board.uploads, ...mine];
+  const submissions = [...board.submissions, ...notes];
   const myEmail = emailKey(email);
 
-  const say = done
-    ? project.deliveredAt && `${monthDay(project.deliveredAt)}에 넘겨 드렸습니다`
-    : project.weeksTotal > 0 && weekLine(project.week, project.weeksTotal);
+  const sub = done ? project.deliveredAt && `${monthDay(project.deliveredAt)}에 넘겨 드렸습니다.` : project.nextUpdate && nextNews(project.nextUpdate);
 
   const send = async (draft: AnswerDraft) => {
     const uid = auth.currentUser?.uid;
@@ -201,53 +181,61 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
     if (!admin && uid) recordEvent(projectId, uid, "media").catch(() => undefined);
   };
 
-  const work = <Progress key="work" board={board} onZoom={setZoomed} onFile={fileOpened} />;
-  const yours = (
-    <YourTurn
-      key="yours"
-      questions={questions}
-      media={media}
-      onZoom={setZoomed}
-      current={current}
-      waiting={waiting}
-      steps={steps}
-      settled={settled}
-      had={had}
-      canAnswer={!admin}
-      myEmail={myEmail}
-      onSend={send}
-      uploads={uploads}
-      onUpload={upload}
-      submissions={submissions}
-      onSubmit={submit}
-    />
-  );
+  const log = <Log lines={logLines(board, answers, uploads, submissions)} onZoom={setZoomed} onFile={fileOpened} />;
+  const named = admin || !single;
 
   return (
     <div className="board">
-      <Header back={!single} backTo={backTo} who={who} onSignOut={signOut} onBoard />
+      <Header brand={named ? project.title : undefined} back={!single} backTo={backTo} onSignOut={signOut} />
       <main>
         <section className="hero">
-          <p className="pjn">{[project.title, admin ? adminClient : clientName].filter(Boolean).join(" · ")}</p>
           <h1>{done ? "끝난 프로젝트입니다" : project.headline}</h1>
-          {say && <p className="say tnum">{say}</p>}
+          {sub && <p className="sub">{sub}</p>}
           <Stages stages={board.stages} finished={done} />
         </section>
-
-        <div className="cards">
-          {settled ? [work, yours] : [yours, work]}
-          <Records lines={recordLines(items, answers)} />
-          <Faq />
-        </div>
+        {done ? (
+          <section className="todo over" aria-label="끝난 일">
+            <h2>끝난 일</h2>
+            {log}
+          </section>
+        ) : (
+          <Todo
+            key={project.id}
+            rows={rows}
+            items={items}
+            guide={board.guide}
+            media={media}
+            got={{ answers: currentAnswers(answers), uploads: uploadsByStep(uploads), submissions: submissionsByKey(submissions) }}
+            note={board.tasksNote}
+            today={seoulDate(new Date())}
+            canSend={!admin}
+            myEmail={myEmail}
+            onAnswer={send}
+            onUpload={upload}
+            onSubmit={submit}
+            onZoom={setZoomed}
+          />
+        )}
       </main>
-      <footer className="foot on-board tnum">
-        {project.updatedAt > 0 && <p>마지막 갱신은 {monthDayWeek(new Date(project.updatedAt))}입니다.</p>}
-        <p>
-          {admin
-            ? "관리자로 보고 있습니다. 고객에게 보이는 화면과 같습니다."
-            : `${email} 로 로그인했습니다. 이 현황판은 등록된 분만 볼 수 있습니다.`}
-        </p>
-      </footer>
+      <nav className="links" aria-label="더 보기">
+        {!done && (
+          <button type="button" onClick={() => setSheet("log")}>
+            끝난 일
+          </button>
+        )}
+        <button type="button" onClick={() => setSheet("faq")}>
+          자주 묻는 질문
+        </button>
+        <a href={KAKAO_URL} target="_blank" rel="noopener noreferrer">
+          카카오톡 문의
+        </a>
+      </nav>
+      <Sheet title="끝난 일" open={sheet === "log"} onClose={() => setSheet(undefined)}>
+        {!done && log}
+      </Sheet>
+      <Sheet title="자주 묻는 질문" open={sheet === "faq"} onClose={() => setSheet(undefined)}>
+        <Faq />
+      </Sheet>
       <Viewer zoomed={zoomed} onClose={() => setZoomed(null)} />
     </div>
   );

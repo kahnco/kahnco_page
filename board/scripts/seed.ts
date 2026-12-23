@@ -116,7 +116,7 @@ export async function seed(target: EmulatorTarget = readTarget()): Promise<void>
   // 예시 프로젝트(모퉁이빵집 예약 주문 앱)는 판 올리기로 채운다. 실제로 판을 올리는 길과 같은 길이다.
   await publishDir(target, EXAMPLE_DIR, { now: new Date(EXAMPLE_PUBLISHED_AT) });
 
-  // 예전에 받아 둔 답(「정한 것 기록」). 답은 고객이 만드는 것이라 판 올리기는 쓰지 않는다. 씨앗만 지어내어 넣는다.
+  // 예전에 받아 둔 답(「끝난 일」에 보인다). 답은 고객이 만드는 것이라 판 올리기는 쓰지 않는다. 씨앗만 지어내어 넣는다.
   for (const a of PAST_ANSWERS) {
     await setDocument(target, `boardProjects/${a.projectId}/answers/${a.id}`, {
       itemId: a.itemId,

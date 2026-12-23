@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { CSP_ORIGIN } from "../playwright.csp.config.ts";
 import { PDF_NAME, publishWithFiles, ZIP_NAME } from "../e2e/attach.ts";
-import { passwordBox, signIn, signUp, slideReel, unfoldBoard } from "../e2e/helpers.ts";
+import { passwordBox, signIn, signUp, boardReady, openLog, paneOf, rowOf } from "../e2e/helpers.ts";
 import { SMOKE_ENV } from "../scripts/csp-smoke.ts";
 import { baseUrl, bucketOf, continueUrlOf, latestMail, latestResetCode, latestVerifyCode, readTarget } from "../scripts/emulator.ts";
 import { ADMIN, INVITED, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
@@ -122,36 +122,35 @@ test("응답 머리: 문서 · 깊은 주소 · 묶음 파일에 올라갈 설�
 test("고객: 로그인 → 목록 → 현황판의 그림 · 영상 · 크게 보기 · 답 보내기 → 로그아웃. CSP 위반 0건", async ({ page, context }) => {
   const seen = await bridge(context);
   const { violations, errors } = await watchCsp(page);
-  // 넓은 화면에서는 맨 위 줄의 그림이 한 번에 다 보인다(좁은 화면에서는 가려진 그림을 나중에 받는다).
   await page.setViewportSize({ width: 1280, height: 800 });
 
   await signIn(page, PEOPLE.seojin);
   await expect(h1(page)).toHaveText("맡기신 프로젝트입니다");
   await expect(page.locator("ol.list > li").first()).toContainText("확인해 주실 것 2건");
   await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
-  await unfoldBoard(page);
-  await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
+  await boardReady(page);
 
   // 그림: 로그인 표를 실어 받은 것을 이 탭 안의 주소(blob:)로 그린다. 실제로 그려졌는지(가로가 0이 아닌지) 본다.
-  await slideReel(page);
-  await expect(page.locator(".reel img")).toHaveCount(6);
-  const drawn = await page.locator(".reel img").evaluateAll((els) => els.map((e) => [(e as HTMLImageElement).src.slice(0, 5), (e as HTMLImageElement).naturalWidth > 0]));
-  expect(drawn).toEqual(Array.from({ length: 6 }, () => ["blob:", true]));
+  const pic = paneOf(page).locator(".shots img");
+  await expect(pic).toHaveCount(1);
+  await expect.poll(() => pic.evaluate((e: HTMLImageElement) => [e.src.slice(0, 5), e.naturalWidth > 0])).toEqual(["blob:", true]);
 
-  // 영상: 누르면 그 자리에서 재생된다(media-src blob:).
-  await page.getByRole("button", { name: /시간 고르기 짧은 영상 재생/ }).click();
-  await expect.poll(() => page.locator(".reel video").evaluate((v: HTMLVideoElement) => v.src.startsWith("blob:") && !v.paused && v.currentTime > 0)).toBe(true);
-
-  // 크게 보기.
-  await page.getByRole("button", { name: "주문 내역 화면 크게 보기" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  // 크게 보기, 「끝난 일」의 영상(media-src blob:).
+  const viewer = page.getByRole("dialog", { name: "화면 크게 보기" });
+  await paneOf(page).getByRole("button", { name: /크게 보기$/ }).click();
+  await expect(viewer.locator("img")).toBeVisible();
   await page.keyboard.press("Escape");
+  const log = await openLog(page);
+  await log.getByRole("button", { name: "받으러 올 시간 고르기 화면 보기" }).click();
+  await expect.poll(() => viewer.locator("video").evaluate((v: HTMLVideoElement) => v.src.startsWith("blob:") && !v.paused && v.currentTime > 0)).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(log).toBeHidden();
 
   // 답 보내기(Firestore 쓰기).
-  const q = page.locator('[data-item="ask-slot"]');
-  await q.getByRole("radio", { name: /30분 간격/ }).check();
-  await q.getByRole("button", { name: "보내기" }).click();
-  await expect(page.locator("#ask .pill")).toHaveText("1개 답 기다림");
+  await paneOf(page).getByRole("checkbox", { name: "30분 간격 고르기" }).check();
+  await paneOf(page).getByRole("button", { name: "30분 간격으로 정하기" }).click();
+  await expect(rowOf(page, "받으러 오는 시간 간격")).toContainText("보냄");
 
   // 글꼴: 스타일시트(style-src)와 글꼴 파일(font-src)이 막히지 않았다. CDN 에 닿지 않는 환경이면 이 줄은 건너뛴다.
   const sheet = await page.evaluate(() => Array.from(document.styleSheets).some((s) => (s.href ?? "").includes("cdn.jsdelivr.net")));
@@ -177,13 +176,13 @@ test("첨부: PDF 는 새 탭의 PDF 보기로 열리고, 파일은 내려받아
     await bridge(context);
     const { violations, errors } = await watchCsp(page);
     await signIn(page, PEOPLE.seojin, `/p/${PROJECT_A1}`);
-    await unfoldBoard(page);
-    await page.getByRole("button", { name: "화면 설계를 확정했습니다" }).click();
-    const [tab] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: `${PDF_NAME} 미리보기` }).click()]);
+    await boardReady(page);
+    const log = await openLog(page);
+    const [tab] = await Promise.all([context.waitForEvent("page"), log.getByRole("button", { name: `${PDF_NAME} 파일 보기` }).click()]);
     await tab.waitForURL(/^blob:/);
     expect(await tab.evaluate(() => document.contentType)).toBe("application/pdf");
     await tab.close();
-    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: `${ZIP_NAME} 내려받기` }).click()]);
+    const [download] = await Promise.all([page.waitForEvent("download"), log.getByRole("button", { name: `${ZIP_NAME} 파일 내려받기` }).click()]);
     expect(download.suggestedFilename()).toBe(ZIP_NAME);
     expect(violations).toEqual([]);
     expect(loud(errors)).toEqual([]);
@@ -244,9 +243,8 @@ test("관리자: 로그인 → 고객사 → 프로젝트(지우기 확인 줄�
   await expect(ask.getByRole("button", { name: "프로젝트 지우기" })).toBeEnabled();
   await ask.getByRole("button", { name: "취소" }).click();
   await page.getByRole("link", { name: "고객 화면 보기" }).click();
-  await unfoldBoard(page);
-  await slideReel(page);
-  await expect(page.locator(".reel img")).toHaveCount(6);
+  await boardReady(page);
+  await expect(paneOf(page).locator(".shots img")).toHaveCount(1);
   expect(violations).toEqual([]);
   expect(loud(errors)).toEqual([]);
 });
@@ -269,11 +267,10 @@ test("일부러 풀어 보기: connect-src 에서 저장소 주소를 빼면 그
     await page.setViewportSize({ width: 1280, height: 800 });
     await signIn(page, PEOPLE.seojin, `http://127.0.0.1:5943/p/${PROJECT_A1}`);
     // 글과 질문은 그대로 나오지만(Firestore 는 허용), 그림은 한 장도 오지 않는다.
-    await unfoldBoard(page);
-    await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
+    await boardReady(page);
     await expect.poll(() => violations.length).toBeGreaterThan(0);
     expect(violations.every((v) => v.startsWith("connect-src https://firebasestorage.googleapis.com"))).toBe(true);
-    await expect(page.locator(".reel img")).toHaveCount(0);
+    await expect(page.locator("main img")).toHaveCount(0);
   } finally {
     await new Promise((ok) => server.close(ok));
     server.closeAllConnections();

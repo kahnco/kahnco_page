@@ -23,7 +23,7 @@ import {
   tokenFor,
   verifyLinkFor,
   watch,
-  writeMembers, unfoldBoard,
+  writeMembers, boardReady,
 } from "./helpers.ts";
 
 const target = readTarget();
@@ -132,7 +132,7 @@ test("(거) 관리자가 고객사 · 사람 · 프로젝트를 만들고 배정
   // 프로젝트가 하나뿐이라 바로 그 현황판이다.
   await expect(person).toHaveURL(new RegExp(`/p/${projectId}$`));
   await expect(h1(person)).toHaveText("프로젝트를 준비하고 있습니다");
-  await expect(person.locator(".hero .pjn")).toContainText(NEW_PROJECT);
+  await expect(person.locator(".todo")).toContainText("지금은 보내 주실 것이 없습니다.");
   // 정확히 그 프로젝트 하나. 다른 고객의 것은 화면에도 요청 · 응답에도 없다.
   const token = await tokenFor(NEW_PERSON.email, NEW_PERSON.password);
   const clientId = clientUrl.split("/").pop()!;
@@ -368,9 +368,9 @@ test("(버) 관리자는 어느 프로젝트든 고객이 보는 화면 그대�
   await page.getByRole("link", { name: "고객 화면 보기" }).click();
   await expect(page).toHaveURL(new RegExp(`/p/${PROJECT_A1}$`));
   await expect(h1(page)).toHaveText("지금은 예약 시간을 고르는 화면을 만들고 있습니다");
-  await unfoldBoard(page);
-  await expect(page.getByRole("heading", { name: "이번에 만든 화면" })).toBeVisible();
-  await expect(page.getByText("관리자로 보고 있습니다. 고객에게 보이는 화면과 같습니다.")).toBeVisible();
+  await boardReady(page);
+  await expect(page.getByText("고객 화면에서는 여기서 제출합니다. 관리자는 보낼 수 없습니다.")).toHaveCount(1 + 1);
+  await expect(page.getByText("고객 화면에서는 여기서 제출합니다. 관리자는 보낼 수 없습니다.").filter({ visible: true })).toHaveCount(1);
   await net.settle();
   // 읽기만 했다: 쓰기 요청(commit)이 하나도 없다.
   expect(net.requests.filter((r) => r.includes(":commit") || r.includes(":batchWrite"))).toEqual([]);

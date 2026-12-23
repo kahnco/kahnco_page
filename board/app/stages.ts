@@ -12,18 +12,6 @@ export function toStages(value: unknown): Stage[] {
   return stages.filter((s) => s.now).length === 1 ? stages : [];
 }
 
-/** 「1~3일차」는 착수한 날부터 센 날이다. 단계 줄 밖에서 홀로 읽힐 때는 「착수」를 붙인다. */
-const fromStart = (when: string) => (/^\d+(~\d+)?일차$/.test(when) ? `착수 ${when}` : when);
-
-/** 단계 줄 아래 한 줄: 몇 번째 단계인지와 다음 단계. 끝난 프로젝트이거나 지금 단계를 모르면 null. */
-export function stageLine(stages: readonly Stage[], finished: boolean): { at: string; rest: string } | null {
-  const now = stages.findIndex((s) => s.now);
-  if (finished || now < 0) return null;
-  const next = stages[now + 1];
-  const after = next ? `다음은 ${next.title}${next.when ? `(${fromStart(next.when)})` : ""}` : "마지막 단계입니다";
-  return { at: `${now + 1} / ${stages.length} 단계`, rest: ` · ${stages[now].title} · ${after}` };
-}
-
 export type StageStep = "done" | "now" | "next";
 
 /** 칸마다 끝남 · 지금 · 다음. 끝난 프로젝트는 전부 끝남. */

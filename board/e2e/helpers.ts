@@ -269,24 +269,24 @@ export function firestoreRequests(net: { requests: string[] }): string[] {
 /** 어느 고객의 것이든, 프로젝트 자료임을 알 수 있는 글자 전부. */
 export const ALL_PROJECT_MARKERS = PROJECTS.flatMap((p) => [p.id, p.title, p.headline]);
 
-/** 접힌 「칸코테크 작업 현황」의 나머지와 모든 질문을 펼친다(처음에는 지금 할 것만 보인다). 이미 펼친 것은 그대로 둔다. */
-export async function unfoldBoard(page: Page) {
-  await expect(page.locator("#progress")).toBeVisible();
-  for (const d of await page.locator("#progress > .more, #ask > .q").all()) {
-    if (!(await d.evaluate((el: HTMLDetailsElement) => el.open))) await d.locator("> summary").click();
-    await expect(d).toHaveAttribute("open", "");
-  }
+// ---- 현황판 화면 ----
+
+/** 「보내 주실 것」의 줄 하나(제목으로). 누르면 그 줄이 열린다. */
+export const rowOf = (page: Page, title: string) => page.locator(".row", { hasText: title });
+/** 지금 열려 있는 줄의 내용. 언제나 하나다. */
+export const paneOf = (page: Page) => page.locator(".pane:visible");
+
+/** 현황판이 다 그려질 때까지 기다린다(보내 주실 것 카드, 끝난 프로젝트는 끝난 일 카드). */
+export async function boardReady(page: Page) {
+  await expect(page.locator(".todo")).toBeVisible();
 }
 
-/** 「이번에 만든 화면」 줄을 끝까지 밀었다가 돌아온다. 가려진 그림은 가까이 와야 받는다. */
-export async function slideReel(page: Page) {
-  await page.locator(".reel .strip").scrollIntoViewIfNeeded();
-  await page.locator(".reel .strip").evaluate(async (el) => {
-    for (const left of [el.scrollWidth / 2, el.scrollWidth, 0]) {
-      el.scrollTo({ left, behavior: "instant" });
-      await new Promise((ok) => setTimeout(ok, 200));
-    }
-  });
+/** 맨 아래 「끝난 일」을 눌러 연 창. */
+export async function openLog(page: Page) {
+  await page.getByRole("button", { name: "끝난 일", exact: true }).click();
+  const log = page.getByRole("dialog", { name: "끝난 일" });
+  await expect(log).toBeVisible();
+  return log;
 }
 
 export async function expectNoSideScroll(page: Page) {
