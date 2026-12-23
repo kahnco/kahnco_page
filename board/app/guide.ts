@@ -15,8 +15,8 @@ export function toGuide(value: unknown): GuideStep[] {
   });
 }
 
-/** 처음에 보일 두 단계: 아직 안 끝난 첫 단계(펼쳐 둔다)와 그다음 안 끝난 단계(제목만). 없으면 -1. */
-export function firstLook(steps: readonly GuideStep[]): { now: number; next: number } {
-  const now = steps.findIndex((s) => !s.done);
-  return { now, next: steps.findIndex((s, i) => i > now && !s.done) };
+/** 절차를 나눈다: 남은 단계(처음부터 모두 펼침)와 끝난 단계(한 줄로 접음), 각각 원래 순서. now 는 남은 첫 단계(「지금」), 없으면 -1. */
+export function splitSteps(steps: readonly GuideStep[]): { now: number; left: number[]; done: number[] } {
+  const left = steps.flatMap((s, i) => (s.done ? [] : [i]));
+  return { now: left[0] ?? -1, left, done: steps.flatMap((s, i) => (s.done ? [i] : [])) };
 }
