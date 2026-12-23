@@ -13,9 +13,11 @@ import {
 import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, SUBCOLLECTIONS, type EventType, type GuideStep, type Stage, type ItemKind, type MediaType, type ProjectState } from "../model";
 import { freshAt, needsRecount, unansweredCount, type AnswerView } from "./answers";
 import { db } from "./firebase";
-import { toGuide } from "./guide";
+import { fileKeys, sendKeys, toGuide } from "./guide";
+import { loadSubmissions } from "./sendSubmission";
 import { loadUploads } from "./sendUpload";
 import { toStages } from "./stages";
+import type { SubmissionView } from "./submissions";
 import type { UploadView } from "./uploads";
 import { projectListQuery } from "./queries";
 
@@ -104,6 +106,8 @@ export interface BoardView {
   stages: Stage[];
   /** 고객이 올린 파일. 절차에 파일 받는 단계가 없으면 읽지 않고 빈 목록. */
   uploads: UploadView[];
+  /** 고객이 보낸 글 · 다 했습니다. 절차에 그런 칸이 없으면 읽지 않고 빈 목록. */
+  submissions: SubmissionView[];
 }
 
 function millis(value: unknown): number {
@@ -201,7 +205,7 @@ export function isDenied(err: unknown): boolean {
 
 /**
  * 현황판 하나. 볼 수 없으면 null.
- * 읽는 것: 프로젝트 문서 1 + 항목 전부 + 그림 정보 전부 + 답 전부(+ 절차에 파일 받는 단계가 있으면 올라온 파일의 정보 전부). 질의는 넷(또는 다섯)이고 전부 이 프로젝트 아래다
+ * 읽는 것: 프로젝트 문서 1 + 항목 전부 + 그림 정보 전부 + 답 전부(+ 절차에 파일 칸이 있으면 올라온 파일의 정보 전부, 글 · 다 했습니다 칸이 있으면 보낸 것 전부). 질의는 넷(많으면 여섯)이고 전부 이 프로젝트 아래다
  * (여러 프로젝트를 한 번에 읽는 질의는 쓰지 않는다. 규칙이 거절한다).
  * 「확인해 주실 것 N건」은 항목과 답으로 화면에서 센다. 그래서 답을 읽는 만큼(답 1개 = 읽기 1건) 더 든다.
  * 그림 파일 자체는 여기서 받지 않는다. 화면에 보일 때 하나씩 받는다(media.ts).
@@ -213,11 +217,12 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
     // 지운 프로젝트는 없는 것과 같다(고객에게는 규칙이 거절하고, 관리자에게는 여기서 거른다).
     if (!snap.exists() || isDeletedProject(snap.data())) return null;
     const guide = toGuide(snap.data().guide);
-    const [itemsSnap, mediaSnap, answersSnap, uploads] = await Promise.all([
+    const [itemsSnap, mediaSnap, answersSnap, uploads, submissions] = await Promise.all([
       getDocs(query(collection(ref, SUBCOLLECTIONS.items), orderBy("order"))),
       getDocs(collection(ref, SUBCOLLECTIONS.media)),
       getDocs(query(collection(ref, SUBCOLLECTIONS.answers), orderBy("at"))),
-      guide.some((s) => s.upload) ? loadUploads(projectId) : Promise.resolve([]),
+      guide.some((s) => fileKeys(s).length > 0) ? loadUploads(projectId) : Promise.resolve([]),
+      guide.some((s) => sendKeys(s).length > 0) ? loadSubmissions(projectId) : Promise.resolve([]),
     ]);
     const items: ItemView[] = itemsSnap.docs.map((d) => {
       const v = d.data();
@@ -280,7 +285,7 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
       };
     });
     const d = snap.data();
-    return { project: toProject(snap.id, d), items, media, answers, guide, stages: toStages(d.stages), uploads };
+    return { project: toProject(snap.id, d), items, media, answers, guide, stages: toStages(d.stages), uploads, submissions };
   } catch (err) {
     if (isDenied(err)) return null;
     throw err;

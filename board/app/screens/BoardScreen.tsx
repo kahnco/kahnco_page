@@ -21,7 +21,9 @@ import {
 import { auth } from "../firebase";
 import { monthDay, monthDayWeek, weekLine } from "../format";
 import { releaseMedia } from "../media";
+import { sendSubmission } from "../sendSubmission";
 import { sendUpload } from "../sendUpload";
+import { submissionsByKey, type SubmissionView } from "../submissions";
 import { uploadsByStep, type UploadView } from "../uploads";
 import { useSignOut } from "../useSignOut";
 
@@ -70,6 +72,8 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   const [sent, setSent] = useState<AnswerView[]>([]);
   // 이 화면에서 올린 파일. 다시 읽지 않고 목록에 바로 더한다.
   const [mine, setMine] = useState<UploadView[]>([]);
+  // 이 화면에서 보낸 글 · 다 했습니다.
+  const [notes, setNotes] = useState<SubmissionView[]>([]);
   const [zoomed, setZoomed] = useState<Zoomed | null>(null);
   const [adminClient, setAdminClient] = useState<string>();
 
@@ -78,6 +82,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
     setState({ step: "loading" });
     setSent([]);
     setMine([]);
+    setNotes([]);
     setZoomed(null);
     loadBoard(projectId).then(
       (board) => {
@@ -152,6 +157,7 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
   const done = project.state === "끝남";
   const answers = [...board.answers, ...sent];
   const uploads = uploadsByStep([...board.uploads, ...mine]);
+  const submissions = submissionsByKey([...board.submissions, ...notes]);
   const questions = done ? [] : openQuestions(items);
   const current = currentAnswers(answers);
   // 「N개 답 기다림」의 N: 아직 아무도 답하지 않은 질문. 프로젝트 문서의 askOpen 이 아니라 항목과 답으로 센다.
@@ -181,6 +187,14 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
     setMine((prev) => [...prev, made]);
   };
 
+  // 단계의 글 칸 · 다 했습니다를 보낸다. 고객만(규칙도 관리자를 거절한다).
+  const submit = async (draft: { stepKey: string; kind: "text" | "done"; value: string; note: string }) => {
+    const uid = auth.currentUser?.uid;
+    if (admin || !uid) throw new Error("보낼 수 없는 계정입니다.");
+    const made = await sendSubmission(projectId, draft, { uid, email: myEmail, name: who });
+    setNotes((prev) => [...prev, made]);
+  };
+
   // 첨부를 미리 보거나 내려받은 기록. 고객만. 실패해도 화면은 달라지지 않는다.
   const fileOpened = () => {
     const uid = auth.currentUser?.uid;
@@ -203,6 +217,8 @@ export function BoardScreen({ who, email, clientName, single, admin, onWaiting }
       onSend={send}
       uploads={uploads}
       onUpload={upload}
+      submissions={submissions}
+      onSubmit={submit}
     />
   );
 

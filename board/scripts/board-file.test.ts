@@ -67,16 +67,44 @@ describe("판 파일(board.json) 확인", () => {
     expect(withIt.ok && withIt.board.guide).toEqual(guide);
   });
 
-  it("절차의 단계에 파일 받는 이름(upload)을 적으면 그대로 실린다. 모양이 틀리거나 두 번 나오면 알려 준다", () => {
+  it("옛 upload 는 파일 칸 하나로 바뀌어 실린다. 모양이 틀리거나 칸 이름이 두 번 나오면 알려 준다", () => {
     const guide = [{ title: "자료", body: "보내 주세요.", upload: "brand-files" }, { title: "확인", body: "봐 주세요.", done: true, upload: "check-2" }];
     const r = validateBoardFile({ ...base(), guide });
-    expect(r.ok && r.board.guide).toEqual(guide);
+    expect(r.ok && r.board.guide).toEqual([
+      { title: "자료", body: "보내 주세요.", submit: [{ kind: "file", key: "brand-files" }] },
+      { title: "확인", body: "봐 주세요.", done: true, submit: [{ kind: "file", key: "check-2" }] },
+    ]);
     for (const upload of [true, "", "Brand", "brand files", "-x", "a".repeat(41), "../x"]) {
       const bad = validateBoardFile({ ...base(), guide: [{ title: "자료", body: "보내 주세요.", upload }] });
       expect(!bad.ok && bad.errors.join("\n")).toMatch(/guide\[0\]\.upload: 파일을 받는 단계의 이름/);
     }
     const twice = validateBoardFile({ ...base(), guide: [guide[0], { ...guide[1], upload: "brand-files" }] });
-    expect(!twice.ok && twice.errors.join("\n")).toMatch(/guide: 파일을 받는 단계의 이름\(upload\)이 두 번/);
+    expect(!twice.ok && twice.errors.join("\n")).toMatch(/guide: 제출 칸 이름\(upload · submit\[\]\.key\)이 두 번/);
+  });
+
+  it("submit 의 파일 · 글 · 다 했습니다 칸이 그대로 실린다. 틀린 칸은 무엇이 틀렸는지 알려 준다", () => {
+    const submit = [
+      { kind: "text", key: "duns", label: "D-U-N-S 번호", example: "123456789", format: "duns" },
+      { kind: "done", key: "duns-done", label: "신청했습니다", hint: "받은 날짜" },
+      { kind: "file", key: "logo", label: "로고 파일" },
+      { kind: "done", key: "invite" },
+    ];
+    const r = validateBoardFile({ ...base(), guide: [{ title: "D-U-N-S", body: "신청해 주세요.", submit }] });
+    expect(r.ok && r.board.guide).toEqual([{ title: "D-U-N-S", body: "신청해 주세요.", submit }]);
+    const err = (f: unknown) => {
+      const bad = validateBoardFile({ ...base(), guide: [{ title: "가", body: "나", submit: [f] }] });
+      return !bad.ok && bad.errors.join("\n");
+    };
+    expect(err({ kind: "photo", key: "a" })).toMatch(/submit\[0\]: .*kind 는 file · text · done/);
+    expect(err({ kind: "text", key: "a" })).toMatch(/submit\[0\]\.label: 값이 없습니다/);
+    expect(err({ kind: "text", key: "A B", label: "가" })).toMatch(/submit\[0\]\.key: 칸 이름/);
+    expect(err({ kind: "text", key: "a", label: "가", format: "phone" })).toMatch(/submit\[0\]\.format: 형식 검사입니다\. duns · email/);
+    expect(err({ kind: "text", key: "a", label: "가", example: "4111 1111 1111 1111" })).toMatch(/submit\[0\]\.example: 카드 번호/);
+    expect(err({ kind: "done", key: "a", format: "duns" })).toMatch(/submit\[0\]\.format: 알 수 없는 이름/);
+    const empty = validateBoardFile({ ...base(), guide: [{ title: "가", body: "나", submit: [] }] });
+    expect(!empty.ok && empty.errors.join("\n")).toMatch(/guide\[0\]\.submit: .*1개에서 4개까지/);
+    const dup = validateBoardFile({ ...base(), guide: [{ title: "가", body: "나", upload: "x", submit: [{ kind: "done", key: "x" }] }] });
+    expect(!dup.ok && dup.errors.join("\n")).toMatch(/두 번/);
   });
 
   it("단계 줄은 없어도 되고, 있으면 적힌 순서 그대로 실린다. 준비 단계의 done 은 true 일 때만 실린다", () => {

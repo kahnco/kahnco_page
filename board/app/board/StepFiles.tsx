@@ -7,10 +7,12 @@ export type SendFile = (stepKey: string, file: File, progress: (ratio: number) =
 
 interface StepFilesProps {
   stepKey: string;
-  /** 이 단계에 올라온 파일, 새것이 위. */
+  /** 칸 이름(판 파일의 label). 없으면 「파일」. */
+  label?: string;
+  /** 이 칸에 올라온 파일, 새것이 위. */
   files: readonly UploadView[];
-  /** 올리기 버튼을 보일까. 관리자 미리보기와 끝난 단계에는 없다(목록은 보인다). */
-  canUpload: boolean;
+  /** send: 고객이 올린다. preview: 관리자 미리보기(버튼이 보이지만 누를 수 없다). list: 끝난 단계(목록만). */
+  mode: "send" | "preview" | "list";
   onSend: SendFile;
 }
 
@@ -20,7 +22,7 @@ type Busy = { name: string; at: number; of: number; ratio: number };
  * 파일 받는 단계 아래의 「보내 주신 파일」 목록과 「파일 올리기」.
  * 여러 개를 고르면 하나씩 차례로 올린다. 형식 · 크기가 맞지 않는 것은 올리지 않고 무엇이 왜 안 됐는지 알린다.
  */
-export function StepFiles({ stepKey, files, canUpload, onSend }: StepFilesProps) {
+export function StepFiles({ stepKey, label, files, mode, onSend }: StepFilesProps) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<Busy>();
   const [done, setDone] = useState(0);
@@ -53,10 +55,12 @@ export function StepFiles({ stepKey, files, canUpload, onSend }: StepFilesProps)
     setDone(sent);
   };
 
-  if (!canUpload && files.length === 0) return null;
+  if (mode === "list" && files.length === 0) return null;
+  const preview = mode === "preview";
   const pct = busy ? Math.round(busy.ratio * 100) : 0;
   return (
-    <div className="upl">
+    <div className="upl" data-key={stepKey}>
+      {label && <p className="sbl">{label}</p>}
       {files.length > 0 && (
         <>
           <h5>보내 주신 파일 <span className="cnt tnum">{files.length}개</span></h5>
@@ -67,10 +71,10 @@ export function StepFiles({ stepKey, files, canUpload, onSend }: StepFilesProps)
           </ul>
         </>
       )}
-      {canUpload && (
+      {mode !== "list" && (
         <div className="upa">
-          <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => pick(e.target.files)} />
-          <button type="button" className="btn2 upb" disabled={!!busy} onClick={() => input.current?.click()}>
+          {!preview && <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => pick(e.target.files)} />}
+          <button type="button" className="btn2 upb" disabled={preview || !!busy} onClick={() => input.current?.click()}>
             {busy ? "올리는 중입니다" : files.length > 0 ? "파일 더 올리기" : "파일 올리기"}
           </button>
           <p className="uph">{KINDS_TEXT} 파일을 하나에 50MB 까지 올리실 수 있습니다. 올린 파일은 지우거나 바꿀 수 없으니, 고칠 것이 있으면 새로 올려 주세요.</p>

@@ -317,10 +317,10 @@ button.ln[aria-expanded="true"]::after { transform: rotate(90deg); }
 .upl h5 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
 .upl h5 .cnt { font-size: 13px; font-weight: 500; color: var(--text-3); }
 /* 절차 본문(.tx)의 점 목록 모양을 받지 않는다 */
-.tx .upl li { padding-left: 0; }
-.tx .upl li::before { content: none; }
-.tx .upl .files li { padding: 11px 14px; }
-.tx .upl .files li + li { margin-top: 8px; }
+.tx .sub li { padding-left: 0; }
+.tx .sub li::before { content: none; }
+.tx .sub .files li { padding: 11px 14px; }
+.tx .sub .files li + li { margin-top: 8px; }
 .fw { font-size: 13px; line-height: 1.5; color: var(--text-3); }
 .upa { margin-top: 12px; }
 .upl .files + .upa { margin-top: 14px; }
@@ -332,6 +332,35 @@ button.ln[aria-expanded="true"]::after { transform: rotate(90deg); }
 .upbar { margin-top: 8px; }
 .upe { margin-top: 8px; font-size: 14px; overflow-wrap: anywhere; }
 .tx .upe li + li { margin-top: 4px; }
+/* 단계의 제출 칸: 글 · 다 했습니다 · 보내 주신 내용. 관리자 미리보기(.pre)는 칸이 같은 자리에 흐리게 */
+.sub { margin-top: 14px; }
+.sub > * + * { margin-top: 16px; }
+.sub > .upl { margin-top: 16px; }
+.sub > .upl:first-child { margin-top: 0; }
+.subp, .subn { font-size: 13px; line-height: 1.55; color: var(--text-3); }
+.sub.pre .sbf, .sub.pre .upa { opacity: 0.75; }
+.sbl { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+.sbl em { font-style: normal; font-weight: 400; color: var(--text-3); }
+.upl > .sbl { margin-bottom: 0; }
+.upl > .sbl + h5, .upl > .sbl + .upa { margin-top: 8px; }
+.sbr { display: flex; gap: 8px; }
+.sbi { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 16px; line-height: 1.5; }
+.sbi[aria-invalid="true"] { border-color: var(--soon); }
+.sbi[disabled] { cursor: not-allowed; }
+.sbb { flex: none; border-radius: 10px; padding: 9px 18px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.sbh { margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--text-3); }
+.sbe { margin-top: 6px; font-size: 14px; }
+.sbe:empty, .sbs:empty { display: none; }
+.sbs { margin-top: 6px; font-size: 14px; color: var(--text-2); }
+.sent-l h5 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
+.sent-l h5 .cnt { font-size: 13px; font-weight: 500; color: var(--text-3); }
+.sv { overflow-wrap: anywhere; }
+/* 단계 제목 옆: 보내 주셨습니다 · 확인 중 */
+.guide .fold summary .chk { flex: none; margin-left: auto; align-self: center; font-size: 12.5px; font-weight: 500; color: var(--text-3); white-space: nowrap; }
+@media (max-width: 480px) {
+  .sbr { flex-wrap: wrap; }
+  .sbi { flex-basis: 100%; }
+}
 /* 누르면 펼쳐지는 줄 — 진행해 주실 절차 · 자주 묻는 질문 */
 .fold { border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }
 .fold summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 14px; padding: 13px 0; }

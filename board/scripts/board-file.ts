@@ -3,7 +3,7 @@
 // 올리기 스크립트(publish.ts)가 이 파일을 읽어 현황판에 반영한다. 모양이 틀리면 한국어 문장으로 무엇이 틀렸는지 알려 준다.
 // 예시: board/examples/motungi-order-app/board.json
 
-import { ANSWER_LIMITS, UPLOAD_KEY, type GuideStep, type ItemKind, type Stage } from "../model.ts";
+import { ANSWER_LIMITS, looksSecret, TEXT_FORMATS, UPLOAD_KEY, type GuideStep, type ItemKind, type Stage, type SubmitField, type TextFormat } from "../model.ts";
 import { ACCEPTED, extensionOf, FORMATS, type MediaKind } from "./media-file.ts";
 
 /** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
@@ -81,10 +81,16 @@ const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "s
 const ITEM_KEYS = ["id", "title", "when", "body", "media", "before", "after", "files"];
 const ASK_KEYS = ["id", "title", "when", "short", "why", "options", "due", "memoHint", "closed"];
 const OPTION_KEYS = ["label", "desc", "recommended", "media"];
-const GUIDE_KEYS = ["title", "body", "list", "done", "upload"];
+const GUIDE_KEYS = ["title", "body", "list", "done", "upload", "submit"];
+const SUBMIT_KEYS: Record<SubmitField["kind"], string[]> = {
+  file: ["kind", "key", "label"],
+  text: ["kind", "key", "label", "example", "format"],
+  done: ["kind", "key", "label", "hint"],
+};
+const KEY_HINT = "영문 소문자 · 숫자 · 붙임표(-)로 40자까지 적습니다(예: \"brand-files\").";
 const STAGE_KEYS = ["title", "when", "now"];
 /** 목록 하나에 적을 수 있는 수. 프로젝트 문서 하나에 들어가므로(문서 한도 1MB) 넉넉히 작게 둔다. */
-const MANY = { stages: 8, guide: 20, list: 20, files: 20 } as const;
+const MANY = { stages: 8, guide: 20, list: 20, files: 20, submit: 4 } as const;
 const MEDIA_KEYS = ["file", "name", "caption", "seconds", "w", "h", "poster"];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -200,11 +206,49 @@ export function validateBoardFile(input: unknown): BoardFileResult {
   const guide: GuideStep[] = rows("guide", GUIDE_KEYS).map(({ raw, where }) => {
     const step: GuideStep = { title: str(raw, "title", where, 80) ?? "", body: str(raw, "body", where, 600) ?? "" };
     if (flag(raw, "done", where)) step.done = true;
+    // 제출 칸. 옛 upload: "이름" 은 파일 칸 하나로 바꿔 담는다(올리는 문서에는 submit 만 남는다).
+    const submit: SubmitField[] = [];
     if (raw.upload !== undefined) {
       if (typeof raw.upload !== "string" || !UPLOAD_KEY.test(raw.upload)) {
-        bad(`${where}.upload`, "파일을 받는 단계의 이름입니다. 영문 소문자 · 숫자 · 붙임표(-)로 40자까지 적습니다(예: \"brand-files\").");
-      } else step.upload = raw.upload;
+        bad(`${where}.upload`, `파일을 받는 단계의 이름입니다. ${KEY_HINT}`);
+      } else submit.push({ kind: "file", key: raw.upload });
     }
+    if (raw.submit !== undefined) {
+      if (!Array.isArray(raw.submit) || raw.submit.length === 0 || raw.submit.length > MANY.submit) {
+        bad(`${where}.submit`, `[ ] 로 감싼 칸 목록이고 1개에서 ${MANY.submit}개까지입니다.`);
+      } else {
+        raw.submit.forEach((f: unknown, j: number) => {
+          const at = `${where}.submit[${j}]`;
+          if (!isObject(f) || !(typeof f.kind === "string" && f.kind in SUBMIT_KEYS)) {
+            bad(at, "{ kind, key, ... } 로 적고, kind 는 file · text · done 가운데 하나입니다.");
+            return;
+          }
+          const kind = f.kind as SubmitField["kind"];
+          onlyKeys(f, SUBMIT_KEYS[kind], at);
+          if (typeof f.key !== "string" || !UPLOAD_KEY.test(f.key)) {
+            bad(`${at}.key`, `칸 이름입니다. ${KEY_HINT}`);
+            return;
+          }
+          const key = f.key;
+          const label = str(f, "label", at, 40, kind === "text");
+          if (kind === "file") submit.push({ kind, key, ...(label ? { label } : {}) });
+          else if (kind === "text") {
+            const example = str(f, "example", at, 60, false);
+            if (example && looksSecret(example)) bad(`${at}.example`, "카드 번호 · 비밀번호처럼 보이는 예시는 적지 않습니다.");
+            let format: TextFormat | undefined;
+            if (f.format !== undefined) {
+              if ((TEXT_FORMATS as readonly unknown[]).includes(f.format)) format = f.format as TextFormat;
+              else bad(`${at}.format`, `형식 검사입니다. ${TEXT_FORMATS.join(" · ")} 가운데 하나를 적거나 빼 둡니다.`);
+            }
+            if (label) submit.push({ kind, key, label, ...(example ? { example } : {}), ...(format ? { format } : {}) });
+          } else {
+            const hint = str(f, "hint", at, 60, false);
+            submit.push({ kind, key, ...(label ? { label } : {}), ...(hint ? { hint } : {}) });
+          }
+        });
+      }
+    }
+    if (submit.length > 0) step.submit = submit;
     if (raw.list === undefined) return step;
     const at = `${where}.list`;
     if (!isObject(raw.list)) {
@@ -222,8 +266,8 @@ export function validateBoardFile(input: unknown): BoardFileResult {
     return { ...step, list: { title, items } };
   });
 
-  const uploadKeys = guide.flatMap((g) => (g.upload ? [g.upload] : []));
-  if (new Set(uploadKeys).size !== uploadKeys.length) bad("guide", "파일을 받는 단계의 이름(upload)이 두 번 나옵니다. 단계마다 다르게 적습니다.");
+  const submitKeys = guide.flatMap((g) => (g.submit ?? []).map((f) => f.key));
+  if (new Set(submitKeys).size !== submitKeys.length) bad("guide", "제출 칸 이름(upload · submit[].key)이 두 번 나옵니다. 칸마다 다르게 적습니다.");
 
   // 그림 · 영상 목록
   const media: BoardFileMedia[] = [];
