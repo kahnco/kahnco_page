@@ -239,7 +239,7 @@ test("관리자: 로그인 → 고객사 → 프로젝트(지우기 확인 줄�
   // 「프로젝트 지우기」의 확인 줄: 함께 지워질 것을 서버에 세어 묻는 요청(수만 묻는 질의)도 CSP 아래에서 통한다. 지우지는 않는다.
   await page.getByRole("button", { name: "프로젝트 지우기" }).click();
   const ask = page.getByRole("group", { name: "프로젝트 지우기" });
-  await expect(ask).toContainText("항목 17개 · 그림과 파일 13개");
+  await expect(ask).toContainText("항목 17개 · 그림과 파일 17개");
   await expect(ask.getByRole("button", { name: "프로젝트 지우기" })).toBeEnabled();
   await ask.getByRole("button", { name: "취소" }).click();
   await page.getByRole("link", { name: "고객 화면 보기" }).click();

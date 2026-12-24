@@ -39,6 +39,13 @@ describe("줄 만들기", () => {
     expect(toTasks(tasks)).toEqual(tasks);
     expect(toTasks([{ title: "가", parts: ["a"], link: { label: "나", url: "javascript:alert(1)" } }])).toEqual([{ title: "가", parts: ["a"] }]);
   });
+  it("안내(link.steps)는 그대로 읽는다. 하나라도 모양이 다르면 안내만 버리고 링크는 남긴다", () => {
+    const link = { label: "없어요", url: "https://x.y" };
+    const read = (steps: unknown) => toTasks([{ title: "가", parts: ["a"], link: { ...link, steps } }])[0].link;
+    const one = { text: "이름을 적습니다.", media: "m-1" };
+    expect(read([one, { ...one, more: 1 }])).toEqual({ ...link, steps: [one, one] });
+    for (const v of [undefined, null, "글", [], [one, { text: "그림 없음" }], [one, null], Array(9).fill(one)]) expect(read(v)).toEqual(link);
+  });
 });
 
 describe("줄의 상태", () => {

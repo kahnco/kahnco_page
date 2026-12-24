@@ -133,6 +133,10 @@
     "m-opt-30min": { "file": "opt-30min.png", "caption": "30분 간격" },
     "m-opt-1hour": { "file": "opt-1hour.png", "caption": "1시간 간격" },
     "m-opt-dim": { "file": "opt-dim.png", "caption": "흐리게 두고 품절로 표시" },
-    "m-opt-hide": { "file": "opt-hide.png", "caption": "목록에서 숨기기" }
+    "m-opt-hide": { "file": "opt-hide.png", "caption": "목록에서 숨기기" },
+    "m-guide-1": { "file": "guide-1.png", "caption": "신청 안내 1" },
+    "m-guide-2": { "file": "guide-2.png", "caption": "신청 안내 2" },
+    "m-guide-3": { "file": "guide-3.png", "caption": "신청 안내 3" },
+    "m-guide-4": { "file": "guide-4.png", "caption": "신청 안내 4" }
   }
 }

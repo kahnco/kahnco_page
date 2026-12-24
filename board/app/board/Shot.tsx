@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import type { MediaView } from "../data";
 import { useMedia } from "../media";
 
@@ -11,6 +12,8 @@ export interface Pic {
 export interface Zoomed {
   pics: readonly Pic[];
   at: number;
+  /** 글자가 많은 넓은 그림: 휴대폰에서 창보다 크게 놓고 밀어서 본다. 값은 처음에 가운데 올 자리(그림의 왼쪽 위가 0, 0). */
+  pan?: { x: number; y: number };
 }
 
 /** 그림 정보가 없거나 크기를 모르면 휴대폰 화면의 비율로 자리를 잡는다. */
@@ -23,7 +26,7 @@ export function ratioOf(media: MediaView): number {
  * 파일은 화면 가까이 왔을 때 로그인한 사람의 자격으로 받는다. 받기 전에도 자리는 같은 크기라 화면이 밀리지 않는다.
  * onZoom 이 있으면 누를 수 있다.
  */
-export function Shot({ media, label, onZoom }: Pic & { onZoom?: () => void }) {
+export function Shot({ media, label, onZoom }: Pic & { onZoom?: (e: MouseEvent<HTMLButtonElement>) => void }) {
   const { spot, state, url } = useMedia<HTMLSpanElement>(media.path);
   const screen = (
     <span className="scr" ref={spot} style={{ aspectRatio: ratioOf(media) }} data-state={state}>

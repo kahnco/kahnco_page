@@ -3,7 +3,7 @@
 // 올리기 스크립트(publish.ts)가 이 파일을 읽어 현황판에 반영한다. 모양이 틀리면 한국어 문장으로 무엇이 틀렸는지 알려 준다.
 // 예시: board/examples/motungi-order-app/board.json
 
-import { ANSWER_LIMITS, looksSecret, OPTION_MEDIA_MAX, TASK_LIMITS, TEXT_FORMATS, UPLOAD_KEY, type GuideStep, type ItemKind, type Stage, type SubmitField, type TaskRow, type TextFormat } from "../model.ts";
+import { ANSWER_LIMITS, looksSecret, OPTION_MEDIA_MAX, TASK_LIMITS, TEXT_FORMATS, UPLOAD_KEY, type GuideStep, type ItemKind, type LinkStep, type Stage, type SubmitField, type TaskRow, type TextFormat } from "../model.ts";
 import { ACCEPTED, extensionOf, FORMATS, type MediaKind } from "./media-file.ts";
 
 /** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
@@ -510,16 +510,33 @@ export function validateBoardFile(input: unknown): BoardFileResult {
     if (row.after && !body) bad(`${where}.body`, "앞 단계를 기다리는 줄에는 그동안 보일 설명을 적습니다.");
     if (raw.link !== undefined) {
       const at = `${where}.link`;
-      if (!isObject(raw.link)) bad(at, "{ label, url, done } 으로 적습니다.");
+      if (!isObject(raw.link)) bad(at, "{ label, url, done, steps } 로 적습니다.");
       else {
-        onlyKeys(raw.link, ["label", "url", "done"], at);
+        onlyKeys(raw.link, ["label", "url", "done", "steps"], at);
         const label = str(raw.link, "label", at, 30) ?? "";
         const url = str(raw.link, "url", at, 300) ?? "";
         if (url && !/^https:\/\/[^\s"<>]+$/.test(url)) bad(`${at}.url`, "https:// 로 시작하는 주소여야 합니다.");
         const done = str(raw.link, "done", at, 40, false);
         const fields = guide.filter((_, i) => row.parts.some((p) => targetOf(p) === `guide:${i}`)).flatMap((g) => g.submit ?? []);
         if (done && !fields.some((f) => f.kind === "done" && f.key === done)) bad(`${at}.done`, `이 줄의 단계에 「${done}」라는 다 했습니다(done) 칸이 없습니다.`);
-        row.link = { label, url, ...(done ? { done } : {}) };
+        // 화면 캡처로 따라 하는 안내. 단계마다 한 문장과 그림 하나.
+        const steps: LinkStep[] = [];
+        if (raw.link.steps !== undefined) {
+          const list = raw.link.steps;
+          if (!Array.isArray(list) || list.length === 0 || list.length > TASK_LIMITS.steps) {
+            bad(`${at}.steps`, `[ ] 로 감싼 { text, media } 목록이고 1개에서 ${TASK_LIMITS.steps}개까지입니다.`);
+          } else {
+            list.forEach((s: unknown, j: number) => {
+              const spot = `${at}.steps[${j}]`;
+              if (!isObject(s)) return bad(spot, "{ text, media } 로 적습니다.");
+              onlyKeys(s, ["text", "media"], spot);
+              const text = str(s, "text", spot, TASK_LIMITS.stepText);
+              const pic = ref(s.media, `${spot}.media`, "image");
+              if (text && pic) steps.push({ text, media: pic });
+            });
+          }
+        }
+        row.link = { label, url, ...(done ? { done } : {}), ...(steps.length > 0 ? { steps } : {}) };
       }
     }
     return row;

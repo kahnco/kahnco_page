@@ -90,8 +90,8 @@ describe("지운 프로젝트 정리 — 실제용 스크립트", () => {
     expect(await markDeleted(await tokenOf(ADMIN), PROJECT_A1)).toBe(200);
     const found = await findDeleted(conn);
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ id: PROJECT_A1, title: "모퉁이빵집 예약 주문 앱", clientId: CLIENT_A, files: 14, skip: undefined });
-    expect(found[0].docs).toMatchObject({ items: 17, media: 13, answers: 3 });
+    expect(found[0]).toMatchObject({ id: PROJECT_A1, title: "모퉁이빵집 예약 주문 앱", clientId: CLIENT_A, files: 18, skip: undefined });
+    expect(found[0].docs).toMatchObject({ items: 17, media: 17, answers: 3 });
     expect(found[0].deletedAt).toMatch(/^20\d\d-\d\d-\d\dT/);
   });
 
@@ -110,8 +110,8 @@ describe("지운 프로젝트 정리 — 실제용 스크립트", () => {
     const text = purgeLines(conn.target, result, [], true).join("\n");
     expect(text).toContain("(읽기만 했습니다)");
     expect(text).toMatch(new RegExp(`지울 것\\s+${PROJECT_A1} 「모퉁이빵집 예약 주문 앱」`));
-    expect(text).toContain("answers 3 · items 17 · media 13");
-    expect(text).toContain("파일 14개");
+    expect(text).toContain("answers 3 · items 17 · media 17");
+    expect(text).toContain("파일 18개");
     expect(text).toContain("지울 프로젝트 1개 · 건너뛸 것 0개");
   });
 

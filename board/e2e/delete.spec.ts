@@ -39,7 +39,7 @@ async function project(projectId: string): Promise<{ members: string[]; deleted:
   };
 }
 
-/** 예시 폴더의 판을 그 프로젝트 번호로 올린다(항목 17 · 그림 정보 13 · 파일 14). */
+/** 예시 폴더의 판을 그 프로젝트 번호로 올린다(항목 17 · 그림 정보 17 · 파일 18). */
 async function publishExampleTo(projectId: string): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "board-e2e-delete-"));
   cpSync(EXAMPLE_DIR, dir, { recursive: true });
@@ -150,7 +150,7 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   await page.getByRole("button", { name: "프로젝트 지우기" }).click();
   const projectAsk = page.getByRole("group", { name: "프로젝트 지우기" });
   await expect(projectAsk).toContainText(
-    `「${P1}」 프로젝트를 지울까요? 항목 17개 · 그림과 파일 13개 · 답 1건이 함께 지워집니다. 볼 수 있는 사람 1명은 바로 볼 수 없게 됩니다. 지우면 화면에서는 되돌릴 수 없습니다.`,
+    `「${P1}」 프로젝트를 지울까요? 항목 17개 · 그림과 파일 17개 · 답 1건이 함께 지워집니다. 볼 수 있는 사람 1명은 바로 볼 수 없게 됩니다. 지우면 화면에서는 되돌릴 수 없습니다.`,
   );
   await expect(projectAsk).toContainText("지운 프로젝트는 고객 화면과 관리 화면에서 바로 사라집니다. 서버에 남은 파일과 기록은 정리 작업 때 완전히 지워집니다.");
   // 취소하면 아무것도 바뀌지 않는다.
@@ -194,8 +194,8 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   await waitForQuiet(ctx);
   expect(refused.length).toBeGreaterThan(0);
   expect(refused.every((s) => s === 403)).toBe(true);
-  // 거절된 그림을 되풀이해 달라고 하지 않는다(파일 하나에 요청 한 번. 올린 파일은 14개다).
-  expect(refused.length).toBeLessThanOrEqual(14);
+  // 거절된 그림을 되풀이해 달라고 하지 않는다(파일 하나에 요청 한 번. 올린 파일은 18개다).
+  expect(refused.length).toBeLessThanOrEqual(18);
   await expect(person.getByRole("dialog", { name: "화면 크게 보기" })).toContainText("불러오지 못했습니다");
   expect(crashes).toEqual([]);
   expect(pnet.errors.filter((e) => !e.startsWith("Failed to load resource"))).toEqual([]);

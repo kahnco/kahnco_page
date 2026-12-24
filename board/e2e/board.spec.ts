@@ -538,7 +538,7 @@ test("판을 다시 올려도 답은 그대로다. 목록의 「확인해 주실
   const { plan, uploaded } = await publishDir(target, EXAMPLE_DIR);
   // 바뀐 파일이 없으므로 다시 올린 파일도 없다.
   expect(uploaded).toBe(0);
-  expect(plan.summary).toMatchObject({ items: 17, itemsNew: 0, itemsRemoved: 0, media: 13, mediaRemoved: 0, askOpen: 1 });
+  expect(plan.summary).toMatchObject({ items: 17, itemsNew: 0, itemsRemoved: 0, media: 17, mediaRemoved: 0, askOpen: 1 });
   await publishDir(target, EXAMPLE_DIR);
 
   expect(JSON.stringify(await listDocuments(target, `${A1}/answers`))).toBe(before);
