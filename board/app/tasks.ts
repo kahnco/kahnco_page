@@ -1,4 +1,4 @@
-import { TASK_LIMITS, UPLOAD_KEY, type GuideStep, type TaskRow } from "../model";
+import { TASK_LIMITS, UPLOAD_KEY, type GuideStep, type LinkStep, type TaskRow } from "../model";
 import type { AnswerView } from "./answers";
 import type { ItemView } from "./data";
 import { monthDayWeek } from "./format";
@@ -23,6 +23,13 @@ export interface Got {
   submissions: Record<string, SubmissionView[]>;
 }
 
+/** 안내의 단계들. 하나라도 모양이 다르면 순서가 끊긴 안내가 되므로 통째로 버린다(그러면 링크로 바로 간다). */
+function toSteps(value: unknown): LinkStep[] {
+  if (!Array.isArray(value) || value.length > TASK_LIMITS.steps) return [];
+  const steps = rows(value).flatMap((s) => (filled(s.text) && filled(s.media) ? [{ text: s.text, media: s.media }] : []));
+  return steps.length === value.length ? steps : [];
+}
+
 /** 프로젝트 문서의 tasks 를 화면이 쓰는 모양으로. 없거나 모양이 다른 것은 버린다(예전 판에는 이 필드가 없다). */
 export function toTasks(value: unknown): TaskRow[] {
   return rows(value)
@@ -32,6 +39,7 @@ export function toTasks(value: unknown): TaskRow[] {
       if (!filled(t.title) || parts.length === 0) return [];
       const after = t.after as Record<string, unknown> | null | undefined;
       const link = t.link as Record<string, unknown> | null | undefined;
+      const steps = toSteps(link?.steps);
       return [
         {
           title: t.title,
@@ -40,7 +48,14 @@ export function toTasks(value: unknown): TaskRow[] {
           ...(filled(t.body) ? { body: t.body } : {}),
           ...(filled(after?.part) && filled(after?.label) ? { after: { part: after.part, label: after.label } } : {}),
           ...(filled(link?.label) && filled(link?.url) && link.url.startsWith("https://")
-            ? { link: { label: link.label, url: link.url, ...(typeof link.done === "string" && UPLOAD_KEY.test(link.done) ? { done: link.done } : {}) } }
+            ? {
+                link: {
+                  label: link.label,
+                  url: link.url,
+                  ...(typeof link.done === "string" && UPLOAD_KEY.test(link.done) ? { done: link.done } : {}),
+                  ...(steps.length > 0 ? { steps } : {}),
+                },
+              }
             : {}),
         },
       ];

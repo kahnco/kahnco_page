@@ -12,6 +12,8 @@ export function Viewer({ zoomed, onClose }: { zoomed: Zoomed | null; onClose: ()
   const box = useRef<HTMLDialogElement>(null);
   const [at, setAt] = useState(0);
   const touchX = useRef<number | null>(null);
+  const room = useRef<HTMLDivElement>(null);
+  const pan = zoomed?.pan;
 
   useEffect(() => {
     setAt(zoomed?.at ?? 0);
@@ -20,6 +22,13 @@ export function Viewer({ zoomed, onClose }: { zoomed: Zoomed | null; onClose: ()
     if (zoomed && !el.open) el.showModal();
     if (!zoomed && el.open) el.close();
   }, [zoomed]);
+
+  // 누른 곳이 가운데 오게 민다. 그림의 자리는 받기 전에도 같은 크기라 바로 밀 수 있다.
+  useEffect(() => {
+    const el = room.current;
+    if (!el || !pan) return;
+    el.scrollTo(pan.x * el.scrollWidth - el.clientWidth / 2, pan.y * el.scrollHeight - el.clientHeight / 2);
+  }, [pan]);
 
   const count = zoomed?.pics.length ?? 0;
   const go = (step: number) => setAt((i) => (i + step + count) % count);
@@ -59,7 +68,15 @@ export function Viewer({ zoomed, onClose }: { zoomed: Zoomed | null; onClose: ()
     >
       {shown && (
         <div className="big-in" style={{ "--r": ratioOf(shown.media) } as React.CSSProperties}>
-          {shown.media.type === "video" ? <Movie key={shown.media.id} {...shown} /> : <Shot key={shown.media.id} {...shown} />}
+          {pan ? (
+            <div className="pan" ref={room} tabIndex={0} role="group" aria-label="크게 본 그림" style={{ "--w": `${shown.media.w}px` } as React.CSSProperties}>
+              <Shot {...shown} />
+            </div>
+          ) : shown.media.type === "video" ? (
+            <Movie key={shown.media.id} {...shown} />
+          ) : (
+            <Shot key={shown.media.id} {...shown} />
+          )}
           <p className="big-n" aria-live="polite">
             {shown.label}
           </p>

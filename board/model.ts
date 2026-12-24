@@ -208,12 +208,18 @@ export interface TaskRow {
   after?: { part: string; label: string };
   /** 줄을 열면 보이는 설명. 없으면 질문의 why, 단계의 body. */
   body?: string;
-  /** 칸 아래의 바깥 링크(「번호가 없어요」). done 을 적으면 누른 뒤에 그 「다 했습니다」 칸의 버튼이 조용히 나온다. */
-  link?: { label: string; url: string; done?: string };
+  /**
+   * 칸 아래의 바깥 링크(「번호가 없어요」). done 을 적으면 누른 뒤에 그 「다 했습니다」 칸의 버튼이 조용히 나온다.
+   * steps 가 있으면 바로 나가지 않고 화면 캡처로 따라 하는 안내 창이 먼저 열린다.
+   */
+  link?: { label: string; url: string; done?: string; steps?: LinkStep[] };
 }
 
-/** 한 판에 적을 수 있는 줄 수와 한 줄에 묶을 수 있는 수. */
-export const TASK_LIMITS = { rows: 12, parts: 6 } as const;
+/** 안내의 한 단계: 짧은 한 문장과 캡처 한 장(media 목록의 이름). */
+export type LinkStep = { text: string; media: string };
+
+/** 한 판에 적을 수 있는 줄 수, 한 줄에 묶을 수 있는 수, 안내의 단계 수와 한 문장의 길이. */
+export const TASK_LIMITS = { rows: 12, parts: 6, steps: 8, stepText: 60 } as const;
 
 /** 「자주 묻는 질문」 하나. 글은 모든 프로젝트가 같고 화면(app/faq.ts)에 들어 있다. */
 export interface FaqEntry {

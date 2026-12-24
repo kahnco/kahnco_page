@@ -54,19 +54,19 @@ afterAll(async () => {
 });
 
 describe("판 올리기 — 실제용(Admin SDK)과 에뮬레이터용이 같은 결과를 남긴다", () => {
-  it("같은 폴더를 올리면 프로젝트 문서 · 항목 17개 · 그림 정보 13개 · 파일 14개가 글자 하나 다르지 않다", async () => {
+  it("같은 폴더를 올리면 프로젝트 문서 · 항목 17개 · 그림 정보 17개 · 파일 18개가 글자 하나 다르지 않다", async () => {
     await fresh();
     await publishDir(emu, EXAMPLE_DIR, { now: NOW });
     const viaEmulator = await projectSnapshot(PROJECT_A1);
     expect(viaEmulator.items).toHaveLength(17);
-    expect(viaEmulator.media).toHaveLength(13);
-    expect(viaEmulator.files).toHaveLength(14);
+    expect(viaEmulator.media).toHaveLength(17);
+    expect(viaEmulator.files).toHaveLength(18);
 
     await wipeBoard();
     expect((await projectSnapshot(PROJECT_A1)).items).toHaveLength(0);
     const { plan, uploaded } = await publishDirProd(conn, EXAMPLE_DIR, { now: NOW });
-    expect(uploaded).toBe(14);
-    expect(plan.summary).toMatchObject({ items: 17, itemsNew: 17, media: 13 });
+    expect(uploaded).toBe(18);
+    expect(plan.summary).toMatchObject({ items: 17, itemsNew: 17, media: 17 });
     expect(await projectSnapshot(PROJECT_A1)).toEqual(viaEmulator);
   });
 
@@ -118,7 +118,7 @@ describe("판 올리기 — 실제용(Admin SDK)과 에뮬레이터용이 같은
 
     await fresh();
     const { plan } = await publishDirProd(conn, dir, { now: NOW });
-    expect(plan.summary).toMatchObject({ items: 15, itemsRemoved: 2, media: 12, mediaRemoved: 1 });
+    expect(plan.summary).toMatchObject({ items: 15, itemsRemoved: 2, media: 16, mediaRemoved: 1 });
     expect(plan.deleteFiles.sort()).toEqual([`${A1}/media/m-time.poster.png`, `${A1}/media/m-time.webm`]);
     expect(await projectSnapshot(PROJECT_A1)).toEqual(viaEmulator);
   });

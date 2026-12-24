@@ -92,8 +92,10 @@ export function Todo({ rows, items, guide, media, got, note, today, canSend, myE
             field={quiet?.kind === "done" ? quiet : undefined}
             state={partState(p, got)}
             canSend={canSend}
+            media={media}
             onSend={onSubmit}
             onDone={onDone}
+            onZoom={onZoom}
           />
         )}
       </>

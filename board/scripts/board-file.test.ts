@@ -290,6 +290,13 @@ describe("판 파일 — 「보내 주실 것」의 묶음(tasks)", () => {
     { title: "계정", parts: ["apple"], after: { part: "duns", label: "번호 다음" }, body: "나중에 합니다." },
   ];
 
+  const stepsOf = (steps: unknown) => [{ ...good[0], link: { ...good[0].link, steps } }];
+
+  it("화면 캡처 안내(link.steps)도 적은 그대로 실린다", () => {
+    const tasks = stepsOf([{ text: "이름을 적습니다.", media: "m-a" }, { text: "보냅니다.", media: "m-a" }]);
+    const r = validateBoardFile(withTasks(tasks));
+    expect(r.ok && r.board.tasks).toEqual(tasks);
+  });
   it("적은 그대로 실린다. 없어도 된다", () => {
     const r = validateBoardFile(withTasks(good, { tasksNote: "먼저 연락드립니다." }));
     expect(r.ok && [r.board.tasks, r.board.tasksNote]).toEqual([good, "먼저 연락드립니다."]);
@@ -305,6 +312,12 @@ describe("판 파일 — 「보내 주실 것」의 묶음(tasks)", () => {
     ["없는 날짜", [{ title: "가", due: "2026-02-30", parts: ["duns"] }], /날짜는/],
     ["https 가 아닌 주소", [{ ...good[0], link: { label: "가", url: "http://a.b" } }], /https/],
     ["링크가 없는 칸을 가리킴", [{ ...good[0], link: { ...good[0].link, done: "apple" } }], /done\) 칸이 없습니다/],
+    ["안내가 비었음", stepsOf([]), /steps.*1개에서 8개/],
+    ["안내가 아홉 단계", stepsOf(Array(9).fill({ text: "가", media: "m-a" })), /steps.*1개에서 8개/],
+    ["안내의 그림이 목록에 없음", stepsOf([{ text: "가", media: "nope" }]), /steps\[0\]\.media.*nope/],
+    ["안내의 문장이 없음", stepsOf([{ media: "m-a" }]), /steps\[0\]\.text/],
+    ["안내의 문장이 김", stepsOf([{ text: "가".repeat(61), media: "m-a" }]), /60자까지/],
+    ["안내에 모르는 이름", stepsOf([{ text: "가", media: "m-a", url: "b" }]), /steps\[0\]\.url/],
     ["빈 묶음", [{ title: "가", parts: [] }], /1개에서/],
   ])("%s → 멈춘다", (_, tasks, message) => expect(errorsOf(withTasks(tasks)).join("\n")).toMatch(message));
 });

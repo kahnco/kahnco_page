@@ -236,10 +236,33 @@ h1:focus-visible { outline: 0; }
 .sheet-in { padding: 28px; }
 .sheet h2 { margin-bottom: 8px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
 .sheet .go { margin-top: 18px; }
+/* 캡처로 따라 하는 안내. 그림 자리의 높이는 가장 긴 그림(--tall)에 맞추고 창 높이의 절반쯤을 넘지 않는다 */
+.wide { width: min(880px, calc(100vw - 32px)); }
+.wide .sheet-in { position: relative; padding: 24px 28px; }
+.pane .wide h2 { display: block; padding-right: 60px; margin-bottom: 14px; font-size: 22px; }
+.sheet-in > .tbtn { position: absolute; top: 20px; right: 20px; padding: 8px; }
+.cap { container-type: size; display: grid; place-items: center; width: 100%; aspect-ratio: var(--tall); max-height: 56dvh; }
+.cap-in { width: min(100cqw, calc(100cqh * var(--r))); }
+/* 모든 단계의 문장을 한 자리에 겹쳐 두고 지금 것만 보인다: 자리의 높이가 가장 긴 문장에 맞는다 */
+.cap-t { display: grid; margin-top: 14px; font-size: 18px; font-weight: 600; }
+.cap-t > * { grid-area: 1 / 1; }
+.cap-t > [aria-hidden] { visibility: hidden; }
+.bar { display: flex; gap: 4px; margin-top: 10px; }
+.bar i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+.bar .on { background: var(--btn); }
+.cap-a { display: flex; justify-content: flex-end; align-items: center; gap: 24px; margin-top: 16px; }
+.board .cap-a .go { display: inline-flex; align-items: center; justify-content: center; min-width: 120px; height: 52px; margin: 0; }
+.cap-a .tbtn { padding: 12px 8px; }
+.cap-b { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 20px; min-height: 42px; margin-top: 6px; }
+.cap-b a, .cap-b .tbtn { padding: 8px 0; }
+.cap-b a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
 .big { max-width: calc(100vw - 32px); }
 .big-in { padding: 16px; text-align: center; }
 /* 그림은 창 높이와 폭 안에서 가장 크게. --r 은 그림의 가로 ÷ 세로 */
 .big .pic { width: min(calc(100vw - 64px), 1100px, calc(min(78dvh, 900px) * var(--r))); margin: 0 auto; }
+/* 글자가 많은 캡처: 창보다 커도 글자가 읽히는 폭(1000px, 원본보다 크게는 아님)으로 놓고 밀어서 본다 */
+.big .pan { width: min(calc(100vw - 64px), 1100px); max-height: min(78dvh, calc(100dvh - 210px)); overflow: auto; overscroll-behavior: contain; }
+.big .pan .pic { width: max(min(1000px, var(--w)), min(calc(100vw - 64px), 1100px, calc(min(78dvh, 900px) * var(--r)))); }
 .big-n { margin: 10px 0; color: var(--text-2); font-size: 15px; }
 .big-a { display: flex; justify-content: center; align-items: center; gap: 24px; }
 
@@ -269,6 +292,8 @@ h1:focus-visible { outline: 0; }
   .pick label { padding: 11px 0; }
   .shots { display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
   .shots .pic { flex: 0 0 150px; scroll-snap-align: start; }
+  .wide .sheet-in { padding: 16px; }
+  .sheet-in > .tbtn { top: 12px; right: 8px; }
   .links { flex-wrap: wrap; gap: 10px 22px; padding-top: 16px; }
   .over { padding: 18px; }
 }
