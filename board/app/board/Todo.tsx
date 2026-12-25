@@ -8,6 +8,7 @@ import { OutLink } from "./OutLink";
 import { Prose } from "./Prose";
 import type { Zoomed } from "./Shot";
 import { TextSend, type SendSubmit } from "./TextSend";
+import { useNarrow } from "./useNarrow";
 
 interface TodoProps {
   rows: readonly Row[];
@@ -32,12 +33,17 @@ interface TodoProps {
  * 「보내 주실 것」 — 왼쪽에 줄 목록, 오른쪽에 열린 줄 하나. 휴대폰에서는 열린 줄이 그 줄 바로 아래에 펼쳐진다.
  * 문서에서는 언제나 「줄 → 그 줄의 내용」 순서이고(읽는 순서 · 탭 순서가 같다), 넓은 화면에서만 CSS 가 내용을 오른쪽 칸에 놓는다.
  * 닫힌 줄의 내용도 그대로 두고 감추기만 한다: 다른 줄을 보고 와도 적던 것과 올리던 파일이 남는다.
+ * 휴대폰에서는 열린 줄을 다시 누르면 접힌다. 넓은 화면은 오른쪽 칸이 비지 않게 늘 하나가 열려 있다.
  * 줄의 순서와 자리는 바뀌지 않는다. 보내면 그 줄에 「보냄」이 붙고 다음에 보낼 줄이 열린다.
  */
 export function Todo({ rows, items, guide, media, got, note, today, canSend, myEmail, onAnswer, onUpload, onSubmit, onZoom }: TodoProps) {
   const ready = rows.map((r) => isReady(r, items, guide, got));
   const states = rows.map((r, i) => rowState(r, ready[i], got));
   const [cur, setCur] = useState(() => nextRow(states));
+  // 휴대폰에서 열린 줄을 다시 눌러 접었는가. cur 는 그대로 두어, 넓은 화면이 되면 그 줄이 열려 있다.
+  const [folded, setFolded] = useState(false);
+  const narrow = useNarrow();
+  const shown = narrow && folded ? -1 : cur;
   // 방금 받은 것의 이름. 새로 열린 줄 맨 위에 「… 잘 받았습니다.」로 보인다.
   const [thanks, setThanks] = useState("");
   const [sent, setSent] = useState<{ row: number }>();
@@ -47,6 +53,7 @@ export function Todo({ rows, items, guide, media, got, note, today, canSend, myE
   useEffect(() => {
     if (!sent) return;
     setCur(states[sent.row] === "open" ? sent.row : nextRow(states, sent.row));
+    setFolded(false);
     setThanks(rows[sent.row].title);
     // 보낸 순간의 상태로 한 번만 정한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,6 +62,14 @@ export function Todo({ rows, items, guide, media, got, note, today, canSend, myE
     // 누른 단추가 사라졌으므로 초점을 「잘 받았습니다」로 옮겨 읽히게 한다. 휴대폰에서는 새로 열린 줄이 보이게 된다.
     if (thanks) said.current?.focus();
   }, [thanks, sent]);
+
+  const press = (i: number) => {
+    setThanks("");
+    const fold = narrow && i === shown;
+    setFolded(fold);
+    // 모두 보낸 뒤에 다시 열어 본 줄을 접으면 「모두 보내 주셨습니다」로 돌아간다.
+    setCur(fold && nextRow(states) < 0 ? -1 : i);
+  };
 
   const thanked = thanks && (
     <p className="note" tabIndex={-1} ref={said}>
@@ -138,42 +153,41 @@ export function Todo({ rows, items, guide, media, got, note, today, canSend, myE
       <h2 className="todo-h" id="todo-h">
         보내 주실 것
       </h2>
-      {rows.length > 0 && (
-        <ul>
-          {rows.map((r, i) => (
-            <li key={r.id} data-row={r.id}>
-              <button
-                type="button"
-                className={states[i] === "sent" ? "row sent" : "row"}
-                aria-expanded={i === cur}
-                aria-controls={`pane-${r.id}`}
-                onClick={() => {
-                  setCur(i);
-                  setThanks("");
-                }}
-              >
-                <span>{r.title}</span>
-                {right(i)}
-              </button>
-              <div className="pane" id={`pane-${r.id}`} hidden={i !== cur}>
-                {i === cur && thanked}
-                <h2>{r.title}</h2>
-                {!canSend && states[i] !== "locked" && states[i] !== "info" && (
-                  <p className="note">고객 화면에서는 여기서 제출합니다. 관리자는 보낼 수 없습니다.</p>
-                )}
-                {inside(r, i)}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {cur < 0 && (
-        <div className="pane rest">
-          {thanked}
-          <p className="desc">{rows.length > 0 ? "모두 보내 주셨습니다. 감사합니다." : "지금은 보내 주실 것이 없습니다."}</p>
-        </div>
-      )}
-      {note && <p className="contact">{note}</p>}
+      <div className="card">
+        {rows.length > 0 && (
+          <ul>
+            {rows.map((r, i) => (
+              <li key={r.id} data-row={r.id}>
+                <button
+                  type="button"
+                  className={states[i] === "sent" ? "row sent" : "row"}
+                  aria-expanded={i === shown}
+                  aria-controls={`pane-${r.id}`}
+                  onClick={() => press(i)}
+                >
+                  <span>{r.title}</span>
+                  {right(i)}
+                </button>
+                <div className="pane" id={`pane-${r.id}`} hidden={i !== shown}>
+                  {i === cur && thanked}
+                  <h2>{r.title}</h2>
+                  {!canSend && states[i] !== "locked" && states[i] !== "info" && (
+                    <p className="note">고객 화면에서는 여기서 제출합니다. 관리자는 보낼 수 없습니다.</p>
+                  )}
+                  {inside(r, i)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {cur < 0 && (
+          <div className="pane rest">
+            {thanked}
+            <p className="desc">{rows.length > 0 ? "모두 보내 주셨습니다. 감사합니다." : "지금은 보내 주실 것이 없습니다."}</p>
+          </div>
+        )}
+        {note && <p className="contact">{note}</p>}
+      </div>
     </section>
   );
 }

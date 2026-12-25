@@ -16,7 +16,7 @@ import { FAQ } from "../app/faq.ts";
 import { ADMIN, CLIENT_B_MARKERS, PAST_ANSWERS, PEOPLE, PROJECT_A1, PROJECT_A2, PROJECT_B1 } from "../scripts/fixtures.ts";
 import { publishDir } from "../scripts/publish.ts";
 import { EXAMPLE_DIR, seed } from "../scripts/seed.ts";
-import { boardReady, expectNoSideScroll, openLog, paneOf, readStatus, rowOf, signIn, tokenFor, trackRequests, waitForQuiet, watch } from "./helpers.ts";
+import { boardReady, expectNoSideScroll, openLog, openRow, paneOf, readStatus, rowOf, signIn, tokenFor, trackRequests, waitForQuiet, watch } from "./helpers.ts";
 
 // 현황판의 내용: 그림 · 영상, 크게 보기, 답 보내기, 끝난 일, 자주 묻는 질문, 열람 기록, 관리자의 읽기 전용 화면.
 // 씨앗의 판에는 묶음(tasks)이 없다. 예전 판이 새 화면에서 그대로 보이고 답할 수 있는지를 여기서 함께 본다.
@@ -588,7 +588,7 @@ test("답하면 목록의 건수도 바로 준다: 판을 다시 올리지 않�
 
   // 나머지 하나도 답하면 목록에서 건수가 사라진다(새로 고친 뒤에도).
   await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
-  await rowOf(page, SOLDOUT).click();
+  await openRow(page, SOLDOUT);
   await choose(page, "목록에서 숨기기");
   await expect(rowOf(page, SOLDOUT)).toContainText("보냄");
   await page.getByRole("link", { name: "내 프로젝트" }).click();
@@ -624,6 +624,9 @@ test("빈 상태: 보낼 것이 없는 판, 모두 보낸 뒤, 끝난 프로젝�
   await expect(paneOf(page)).toHaveText("모두 보내 주셨습니다. 감사합니다.");
   await rowOf(page, "가게 이름을").click();
   await expect(paneOf(page).getByRole("button", { name: "보내기" })).toBeVisible();
+  await expect(page.locator(".todo")).not.toContainText("모두 보내 주셨습니다");
+  await rowOf(page, "가게 이름을").click();
+  await expect(paneOf(page)).toHaveText("모두 보내 주셨습니다. 감사합니다.");
 
   // 끝난 프로젝트: 단계는 전부 끝남, 할 일 대신 끝난 일
   await patchDocument(target, base, { state: "끝남", stages: [{ title: "설계", now: true }, { title: "제출" }], guide: [{ title: "가", body: "나" }] });

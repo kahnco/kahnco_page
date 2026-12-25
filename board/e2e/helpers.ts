@@ -273,7 +273,13 @@ export const ALL_PROJECT_MARKERS = PROJECTS.flatMap((p) => [p.id, p.title, p.hea
 
 /** 「보내 주실 것」의 줄 하나(제목으로). 누르면 그 줄이 열린다. */
 export const rowOf = (page: Page, title: string) => page.locator(".row", { hasText: title });
-/** 지금 열려 있는 줄의 내용. 언제나 하나다. */
+/** 그 줄을 연다. 이미 열려 있으면 그대로 둔다(휴대폰에서는 다시 누르면 접힌다). */
+export async function openRow(page: Page, title: string) {
+  const row = rowOf(page, title);
+  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+}
+/** 지금 열려 있는 줄의 내용. 하나이거나, 휴대폰에서 모두 접었으면 없다. */
 export const paneOf = (page: Page) => page.locator(".pane:visible");
 
 /** 현황판이 다 그려질 때까지 기다린다(보내 주실 것 카드, 끝난 프로젝트는 끝난 일 카드). */
