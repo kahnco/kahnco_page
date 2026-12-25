@@ -64,6 +64,7 @@ describe("progress board", () => {
     const html = readFileSync(join(pub, PROGRESS_EXAMPLE_HREF), "utf8");
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(html).toContain("가상의 「모퉁이빵집 예약 주문 앱」으로 꾸민 예시입니다. 실제 고객이 아니며");
+    expect(html).toContain("실제 현황판은 등록하신 이메일로 로그인한 분만 볼 수 있습니다.");
     expect(html).not.toContain("시안");
     expect(html).not.toContain("화요일과 금요일");
   });

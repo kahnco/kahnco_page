@@ -33,8 +33,8 @@ export default function Progress() {
         <div className="board-in">
           <h2 className="reveal">진행 상황은 현황판 하나로 보여 드립니다</h2>
           <p className="sub reveal">
-            개발자가 쓰는 관리 도구를 배우실 필요가 없습니다. 주소 하나를 열면 지금까지 만든 화면과, 정해 주셔야 할 것이
-            보입니다. 휴대폰에서도 그대로 보입니다.
+            개발자가 쓰는 관리 도구를 배우실 필요가 없습니다. 메일로 받은 링크를 누르면 지금까지 만든 화면과, 정해 주셔야 할
+            것이 보입니다. 다른 분은 볼 수 없고, 휴대폰에서도 그대로 보입니다.
           </p>
           <p className="go">
             <a className="lk" href={PROGRESS_EXAMPLE_HREF}>
