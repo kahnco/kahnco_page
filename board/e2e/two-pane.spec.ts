@@ -2,7 +2,7 @@ import { expect, test, type Page } from "./test.ts";
 import { listDocuments, patchDocument, readTarget, stringOf } from "../scripts/emulator.ts";
 import { ADMIN, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
-import { boardReady, expectNoSideScroll, openLog, paneOf, rowOf, signIn, trackRequests, waitForQuiet, watch } from "./helpers.ts";
+import { boardReady, expectNoSideScroll, openLog, openRow, paneOf, rowOf, signIn, trackRequests, waitForQuiet, watch } from "./helpers.ts";
 
 // 「보내 주실 것」 카드(12-24 시안 「A」): 판의 tasks 로 묶은 줄, 앞 단계를 기다리는 줄, 여러 단계를 차례로 받는 줄,
 // 모양(넓은 화면은 왼쪽 목록 · 오른쪽 하나, 휴대폰은 그 줄 바로 아래), 글자 대비.
@@ -120,7 +120,7 @@ test("관리자 미리보기: 같은 화면에서 칸만 흐리다. 안내는 �
   await open(page, ADMIN);
   await expect(page.locator(".row")).toHaveCount(5);
   for (const title of ["시간 간격", "D-U-N-S 번호", "묶음에 없는 자료"]) {
-    await rowOf(page, title).click();
+    await openRow(page, title);
     await expect(paneOf(page).getByText("고객 화면에서는 여기서 제출합니다. 관리자는 보낼 수 없습니다.")).toHaveCount(1);
     for (const el of await paneOf(page).locator("input:not([hidden]), textarea, .go").all()) await expect(el).toBeDisabled();
   }
@@ -152,6 +152,77 @@ test("모양: 넓으면 왼쪽 목록 · 오른쪽 하나(줄을 바꿔도 목�
   // 막대 아래에는 지금 단계의 이름 하나.
   await expect(page.locator(".stage-now")).toBeVisible();
   await expect(page.locator(".stage-now")).toHaveText("화면 만들기");
+});
+
+test("접기: 휴대폰에서 열린 줄을 다시 누르면 접힌다(키보드로도). 모두 접어도 틀린 글이 없고, 넓은 화면은 늘 하나가 열려 있다", async ({ page }) => {
+  await open(page);
+  const slot = rowOf(page, "시간 간격");
+  const opened = page.locator('.row[aria-expanded="true"]');
+  await paneOf(page).getByLabel("의견").fill("적던 글");
+  await slot.click();
+  await expect(opened).toHaveCount(0);
+  await expect(paneOf(page)).toHaveCount(0);
+  await expect(page.locator(".todo")).not.toContainText("모두 보내 주셨습니다");
+  await expect(page.locator(".todo")).not.toContainText("지금은 보내 주실 것이 없습니다");
+  // 키보드로 열고 접는다. 초점은 그 줄에 남고, 적던 것도 남는다.
+  await slot.focus();
+  await page.keyboard.press("Enter");
+  await expect(slot).toHaveAttribute("aria-expanded", "true");
+  await expect(paneOf(page).getByLabel("의견")).toHaveValue("적던 글");
+  await page.keyboard.press("Space");
+  await expect(slot).toHaveAttribute("aria-expanded", "false");
+  await expect(slot).toBeFocused();
+  // 접은 채로 넓어지면 그 줄이 열려 있고, 넓은 화면에서는 다시 눌러도 접히지 않는다.
+  await page.setViewportSize({ width: 801, height: 844 });
+  await expect(paneOf(page).locator("h2")).toHaveText("시간 간격");
+  await slot.click();
+  await expect(slot).toHaveAttribute("aria-expanded", "true");
+  await expect(paneOf(page)).toHaveCount(1);
+  await page.setViewportSize({ width: 800, height: 844 });
+  await expect(opened).toHaveCount(1);
+  await slot.click();
+  await expect(opened).toHaveCount(0);
+  // 접었다가 다른 줄에서 보내면 다음 줄이 열린다.
+  await rowOf(page, "D-U-N-S 번호").click();
+  await paneOf(page).getByLabel("D-U-N-S 번호").fill("123456789");
+  await paneOf(page).getByRole("button", { name: "보내기" }).click();
+  await expect(rowOf(page, "앱 스토어 계정")).toHaveAttribute("aria-expanded", "true");
+  await expect(paneOf(page).locator(".note")).toHaveText("D-U-N-S 번호 잘 받았습니다.");
+});
+
+test("휴대폰 목록: 제목은 카드 밖 왼쪽 선에, 긴 제목 · 긴 기한 · 큰 글자에서도 서로 겹치지 않는다", async ({ page }) => {
+  const late = [{ title: "새 애플 계정 만들기", due: "2025-12-24", parts: ["duns"] }, { title: "아주 길어서 두 줄로 내려가는 제목의 자료 보내 주시기", due: "회사 메일을 만드신 다음에 천천히", parts: ["docs"] }];
+  await patchDocument(target, A1, { tasks: late });
+  await open(page);
+  for (const [width, zoom] of [[320, 1], [320, 1.5], [390, 1], [430, 1], [800, 1]]) {
+    await page.setViewportSize({ width, height: 844 });
+    // 글자만 키운 모습(기기의 글자 크기 설정).
+    await page.evaluate((z) => document.querySelectorAll<HTMLElement>(".todo-h, .row, .row > *").forEach((e) => {
+      e.style.fontSize = "";
+      if (z !== 1) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * z}px`;
+    }), zoom);
+    await expectNoSideScroll(page);
+    const at = await page.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      return {
+        h1: box("h1").left,
+        title: box(".todo-h").left,
+        gap: box(".card").top - box(".todo-h").bottom,
+        rows: Array.from(document.querySelectorAll(".row")).map((r) => {
+          const [me, a, b] = [r, r.children[0], r.children[1] ?? r.children[0]].map((e) => e.getBoundingClientRect());
+          return { height: me.height, apart: b === a || r.children.length < 2 ? 1 : b.left - a.right, inside: Math.min(a.top - me.top, b.top - me.top, me.bottom - a.bottom, me.bottom - b.bottom), arrow: me.right - b.right };
+        }),
+      };
+    });
+    expect(at.title).toBe(at.h1);
+    expect(at.gap).toBeGreaterThanOrEqual(0);
+    for (const r of at.rows) {
+      expect(r.height).toBeGreaterThanOrEqual(58);
+      expect(r.apart).toBeGreaterThan(0);
+      expect(r.inside).toBeGreaterThanOrEqual(0);
+      expect(r.arrow).toBeGreaterThanOrEqual(36);
+    }
+  }
 });
 
 /** 눈에 보이는 글자마다 바탕과의 대비. 4.5 에 못 미치는 것만 돌려준다(누를 수 없는 칸은 뺀다). */
@@ -188,7 +259,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     for (const width of [320, 400, 768, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       for (const r of await page.locator(".row").all()) {
-        await r.click();
+        if ((await r.getAttribute("aria-expanded")) === "false") await r.click();
         await expectNoSideScroll(page);
         expect(await lowContrast(page)).toEqual([]);
       }

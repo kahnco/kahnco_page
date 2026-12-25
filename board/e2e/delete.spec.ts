@@ -6,7 +6,7 @@ import { baseUrl, bucketOf, getDocumentFields, listDocuments, readTarget } from 
 import { ADMIN, CLIENT_A, NEW_PASSWORD } from "../scripts/fixtures.ts";
 import { publishDir } from "../scripts/publish.ts";
 import { EXAMPLE_DIR } from "../scripts/seed.ts";
-import { listProjects, readStatus, signIn, signUp, tokenFor, verifyLinkFor, waitForQuiet, watch, boardReady, openLog, paneOf, rowOf } from "./helpers.ts";
+import { listProjects, readStatus, signIn, signUp, tokenFor, verifyLinkFor, waitForQuiet, watch, boardReady, openLog, openRow, paneOf, rowOf } from "./helpers.ts";
 
 // 관리 화면의 지우기: 프로젝트(지움 표시) · 사람 · 고객사.
 // 관리자가 만들고 → 배정하고 → 고객이 보고 → 관리자가 지우면 → 고객이 바로 보지 못한다(글 · 기록 · 그림 파일).
@@ -185,7 +185,7 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   person.on("response", (r) => {
     if (r.url().startsWith(STORAGE)) refused.push(r.status());
   });
-  await rowOf(person, "다 팔린 빵 표시").click();
+  await openRow(person, "다 팔린 빵 표시");
   await paneOf(person).getByRole("checkbox").check();
   await paneOf(person).getByRole("button", { name: /정하기$/ }).click();
   await expect(paneOf(person).getByRole("alert")).toHaveText("보내지 못했습니다. 잠시 뒤에 다시 해 주세요. 적으신 내용은 그대로 있습니다.");
