@@ -49,7 +49,7 @@ async function bridge(context: BrowserContext) {
 test.use({ baseURL: CSP_ORIGIN });
 test.afterEach(({ context }) => context.unrouteAll({ behavior: "ignoreErrors" }));
 
-test("응답 머리 아래에서 로그인 · 명단 확인 · 재설정 메일이 되고 CSP 위반이 없다. 구글 로그인 흔적도 없다", async ({ page, context, request }) => {
+test("응답 머리 아래에서 로그인 · 명단 확인 · 재설정 메일 · 답 보내기가 되고 CSP 위반이 없다. 구글 로그인 흔적도 없다", async ({ page, context, request }) => {
   await clearAll(target);
   await ensureAccount(READER);
   await setDocument(target, `cto_readers/${READER}`, {});
@@ -79,6 +79,8 @@ test("응답 머리 아래에서 로그인 · 명단 확인 · 재설정 메일�
 
   await page.getByRole("button", { name: "로그인 화면으로" }).click();
   await signIn(page, READER);
-  await expect(page.locator("#projects button").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#board h1")).toHaveText("고를 것 1", { timeout: 30_000 });
+  await page.getByRole("button", { name: "가", exact: true }).click();
+  await expect(page.locator(".told")).toContainText("보냈습니다", { timeout: 30_000 });
   expect(violations).toEqual([]);
 });

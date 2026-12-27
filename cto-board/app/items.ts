@@ -1,13 +1,17 @@
 // 판 자료(cto_items · cto_answers · cto_entries)를 화면이 쓰는 모양으로 가다듬는다. 저장된 모양은 바꾸지 않는다.
 // 자료는 도구(tools/ctoboard.py)가 손으로 쓴 JSON 이라 빠진 칸 · 다른 모양이 있을 수 있다. 화면이 깨지지 않게 여기서 거른다.
 
-export interface Option { key: string; label: string; desc: string; recommended: boolean }
+export interface Option { key: string; label: string; desc: string; recommended: boolean; image?: string }
 export interface Clip { kind: "image" | "video"; path: string; label: string; loop?: boolean; poster?: string }
 export interface Item {
   id: string; project: string; status: string; rank: number; ts: number; doneAt: number;
+  /** 볼 것을 올린 시각. 없으면(0) 볼 것이 아니다. */
+  lookAt: number;
   name: string; title: string; line: string; explain: string[]; howToCheck: string[]; whatToJudge: string[];
   ctoNote: string; result: string; notePlaceholder: string;
   options: Option[]; media: Clip[]; embeds: { path: string; label: string }[]; links: { url: string; label: string }[];
+  /** 해 볼 파일. url 이 없으면 채팅으로 보낸 것이다. */
+  file?: { name: string; how: string; url?: string };
 }
 export interface Answer { choice: string; note: string; savedAt: string; seenByCto: boolean }
 export interface Entry {
@@ -35,10 +39,15 @@ export function filePath(raw: unknown): string | null {
 /** 바깥 주소(https)는 그대로, 나머지는 저장소 경로로. */
 export const place = (raw: unknown) => (/^https:\/\//.test(str(raw)) ? str(raw) : filePath(raw));
 
+const srcOf = (v: unknown) => (typeof v === "object" && v !== null ? ((v as Raw).src ?? (v as Raw).path ?? (v as Raw).url) : v);
+function fileOf(v: unknown): Item["file"] {
+  const o: Raw = typeof v === "object" && v !== null ? (v as Raw) : { name: v };
+  return str(o.name) ? { name: str(o.name), how: str(o.how), url: place(o.url) ?? undefined } : undefined;
+}
 function clips(d: Raw): Clip[] {
   const one = (kind: Clip["kind"], v: unknown): Clip[] => {
     const o: Raw = typeof v === "object" && v !== null ? (v as Raw) : { src: v };
-    const path = place(o.src ?? o.path ?? o.url);
+    const path = place(srcOf(o));
     return path ? [{ kind, path, label: str(o.label ?? o.caption), loop: o.loop === true, poster: place(o.poster) ?? undefined }] : [];
   };
   return [...list(d.videos).flatMap((v) => one("video", v)), ...list(d.images).flatMap((v) => one("image", v))];
@@ -54,10 +63,11 @@ function extras(d: Raw) {
 export function toItem(id: string, d: Raw): Item {
   const title = str(d.title);
   return {
-    id, title, project: str(d.project), status: str(d.status), rank: Number(d.rank) || 99, ts: time(d.ts), doneAt: time(d.doneAt) || time(d.ts),
+    id, title, project: str(d.project), status: str(d.status), rank: Number(d.rank) || 99, ts: time(d.ts), doneAt: time(d.doneAt) || time(d.ts), lookAt: time(d.lookAt),
     name: str(d.short) || title || id, line: str(d.line), explain: texts(d.explain), howToCheck: texts(d.howToCheck), whatToJudge: texts(d.whatToJudge),
     ctoNote: str(d.ctoNote), result: str(d.result), notePlaceholder: str(d.notePlaceholder),
-    options: raws(d.options).flatMap((o) => (str(o.key) ? [{ key: str(o.key), label: str(o.label) || str(o.key), desc: str(o.desc), recommended: o.recommended === true }] : [])),
+    options: raws(d.options).flatMap((o) => (str(o.key) ? [{ key: str(o.key), label: str(o.label) || str(o.key), desc: str(o.desc), recommended: o.recommended === true, image: place(srcOf(o.image)) ?? undefined }] : [])),
+    file: fileOf(d.file),
     ...extras(d),
   };
 }
@@ -76,80 +86,88 @@ export function toEntry(id: string, d: Raw): Entry {
 
 // ---- 프로젝트 ----
 const NAMES: Record<string, string> = {
-  firewood: "밤지기", dugout: "덕아웃", peerclub: "피어클럽", kmong: "외주", lightson: "점등", sunrelight: "해로 가는 배",
-  "walk-quiet": "워카", verafable: "verafable", ceothebusiness: "ceothebusiness", common: "공통",
+  firewood: "밤지기", dugout: "덕아웃", newgame: "작전판", kahnco: "칸코테크", peerclub: "피어클럽", kmong: "외주", lightson: "점등", sunrelight: "해로 가는 배",
+  "walk-quiet": "워카", common: "공통",
 };
-const ALIAS: Record<string, string> = { "새 게임": "firewood", 밤지기: "firewood", 덕아웃: "dugout", 피어클럽: "peerclub", 크몽: "kmong", 외주: "kmong", 점등: "lightson", 워카: "walk-quiet" };
-/** 탭에 없는 프로젝트(칸코테크 · CTO · 새 기획 …)는 「공통」에 모인다. */
-export function groupOf(project: string): string {
-  const p = ALIAS[project] ?? project;
-  return Object.hasOwn(NAMES, p) ? p : "common";
-}
-export const groupName = (g: string) => NAMES[g] ?? g;
-/** 줄에 적는 프로젝트 이름. 「공통」에 모인 것은 원래 이름을 보인다. */
-export function projectName(project: string): string {
-  const g = groupOf(project);
-  if (g !== "common") return groupName(g);
-  return { kahnco: "칸코테크", common: "공통", "": "공통" }[project] ?? project;
-}
+const ALIAS: Record<string, string> = { "새 게임": "firewood", 크몽: "kmong", ...Object.fromEntries(Object.entries(NAMES).map(([id, name]) => [name, id])) };
+/** 같은 프로젝트를 다르게 적은 것을 하나로 모은다. 모르는 이름은 그대로 한 프로젝트다. */
+export const groupOf = (project: string) => (Object.hasOwn(ALIAS, project) ? ALIAS[project] : project || "common");
+export const projectName = (project: string) => { const g = groupOf(project); return Object.hasOwn(NAMES, g) ? NAMES[g] : g; };
 
 // ---- 어디에 놓이나 ----
 export const isAnswered = (a?: Answer) => Boolean(a && (a.choice || a.note));
 /** 답을 받는 항목인가: 선택지가 있거나, 답을 기다린다고 적힌 것. */
 export const isQuestion = (it: Item) => it.options.length > 0 || it.status === "waiting" || it.status === "ask";
-export type Bucket = "todo" | "doing" | "done";
-/** 정해 주실 것 · 진행 중(답하신 뒤 CTO 가 처리하는 것 포함) · 끝난 일. */
-export function bucketOf(it: Item, a?: Answer): Bucket {
-  if (it.status === "done") return "done";
-  return isQuestion(it) && !isAnswered(a) ? "todo" : "doing";
+/** 고를 것: 끝나지 않았고 답이 없는 질문. */
+export const isAsk = (it: Item, a?: Answer) => it.status !== "done" && isQuestion(it) && !isAnswered(a);
+/** 볼 것: 올린 시각(lookAt)이 본 시각보다 뒤이고 고를 것이 아닌 것. 다시 올리면 저절로 다시 볼 것이 된다. */
+export const isLook = (it: Item, a?: Answer, seenAt = 0) => it.lookAt > seenAt && !isAsk(it, a);
+/** 고를 것이 먼저(rank 순서), 그다음 볼 것(최근 순서). */
+export function leftOf(items: Item[], answers: Record<string, Answer>, seen: Record<string, number>): { asks: Item[]; looks: Item[] } {
+  return {
+    asks: items.filter((it) => isAsk(it, answers[it.id])).sort((x, y) => x.rank - y.rank || y.ts - x.ts),
+    looks: items.filter((it) => isLook(it, answers[it.id], seen[it.id])).sort((x, y) => y.lookAt - x.lookAt),
+  };
 }
-export const byRank = (x: Item, y: Item) => x.rank - y.rank || y.ts - x.ts;
-export const isStale = (it: Item, now: number) => !isQuestion(it) && it.status !== "done" && now - it.ts > 3 * 864e5;
+export function headline(asks: number, looks: number, touched: boolean): string {
+  if (asks || looks) return [asks && `고를 것 ${asks}`, looks && `볼 것 ${looks}`].filter(Boolean).join(", ");
+  return touched ? "다 보셨습니다" : "지금은 안 보셔도 됩니다";
+}
 
-export interface Tab { id: string; name: string; waiting: number }
-/** 「전체」가 맨 앞, 그다음은 답 기다림이 있는 것 → 진행 중인 것 → 최근 것. */
-export function tabsOf(items: Item[], answers: Record<string, Answer>, entries: Entry[]): Tab[] {
-  const seen = new Map<string, { waiting: number; doing: number; last: number }>();
-  const get = (g: string) => seen.get(g) ?? seen.set(g, { waiting: 0, doing: 0, last: 0 }).get(g)!;
-  for (const it of items) {
-    const g = get(groupOf(it.project)), b = bucketOf(it, answers[it.id]);
-    if (b === "todo") g.waiting++;
-    if (b === "doing") g.doing++;
-    g.last = Math.max(g.last, it.ts, it.doneAt);
+// ---- 진행 중: 프로젝트마다 한 줄 ----
+const DAY = 864e5;
+export interface Project { id: string; name: string; now: string; last: number; items: Item[] }
+/**
+ * running(지금 도는 일)이 있으면 그 말을 먼저 쓰고, 없으면 진행 중 항목의 가장 최근 한 줄.
+ * running 은 「덕아웃 담당: 타격음 녹음」 처럼 앞에 프로젝트를 적는다. 어느 프로젝트인지 모르는 줄은 「공통」에 둔다.
+ */
+export function projectsOf(items: Item[], answers: Record<string, Answer>, running: string[], now: number): { active: Project[]; resting: Project[] } {
+  const by = new Map<string, Project>();
+  const get = (id: string) => by.get(id) ?? by.set(id, { id, name: projectName(id), now: "", last: 0, items: [] }).get(id)!;
+  for (const it of [...items].sort((a, b) => b.ts - a.ts)) if (it.status !== "done" && !isAsk(it, answers[it.id])) get(groupOf(it.project)).items.push(it);
+  for (const p of by.values()) p.now = p.items.find((it) => it.line)?.line ?? p.items[0].name;
+  // 끝낸 일 · 새로 올린 볼 것도 그 프로젝트가 움직였다는 뜻이다.
+  for (const it of items) { const p = by.get(groupOf(it.project)); if (p) p.last = Math.max(p.last, it.ts, it.lookAt, it.status === "done" ? it.doneAt : 0); }
+  const said = new Map<string, string[]>();
+  const names = [...new Set([...Object.keys(NAMES), ...Object.keys(ALIAS), ...items.map((it) => it.project)])].filter(Boolean);
+  for (const line of running) {
+    // 이름 뒤에는 쌍점이나 빈칸이 온다: 「덕아웃 담당: 녹음」 · 「덕아웃 녹음」 · 「dugout: 녹음」
+    const name = names.find((n) => line.startsWith(n) && /^(\s|[:：])/.test(line.slice(n.length)));
+    const rest = name && line.slice(name.length).replace(/^\s*(담당)?\s*[:：]?\s*/, "");
+    const to = rest ? groupOf(name!) : "common";
+    said.set(to, [...(said.get(to) ?? []), rest || line]);
   }
-  for (const e of entries) for (const id of e.groups) get(id).last = Math.max(get(id).last, e.ts);
-  const own = [...seen].sort(([, a], [, b]) => Number(b.waiting > 0) - Number(a.waiting > 0) || Number(b.doing > 0) - Number(a.doing > 0) || b.last - a.last);
-  return [{ id: "all", name: "전체", waiting: own.reduce((n, [, g]) => n + g.waiting, 0) }, ...own.map(([id, g]) => ({ id, name: groupName(id), waiting: g.waiting }))];
+  for (const [id, lines] of said) Object.assign(get(id), { now: lines.join(", "), last: now });
+  const all = [...by.values()].sort((a, b) => b.last - a.last);
+  const rests = (p: Project) => now - p.last > 7 * DAY;
+  return { active: all.filter((p) => !rests(p)), resting: all.filter(rests) };
 }
+/** 「4일 전」. 하루가 안 됐으면 적지 않는다. */
+export const ago = (ts: number, now: number) => (ts && now - ts >= DAY ? `${Math.floor((now - ts) / DAY)}일 전` : "");
+
+// ---- 끝난 일: 끝난 항목과 옛 보고 ----
+export interface Done { key: string; ts: number; groups: string[]; name: string; item?: Item; entry?: Entry }
+export function doneOf(items: Item[], entries: Entry[]): Done[] {
+  return [
+    ...items.filter((it) => it.status === "done").map((it): Done => ({ key: it.id, ts: it.doneAt, groups: [groupOf(it.project)], name: it.name, item: it })),
+    ...entries.map((e): Done => ({ key: `entry/${e.id}`, ts: e.ts, groups: e.groups, name: e.title, entry: e })),
+  ].sort((a, b) => b.ts - a.ts);
+}
+
+// ---- 답 ----
+/** 규칙(cto_answers)이 받는 글 길이. */
+export const NOTE_MAX = 4000;
+/** 앞에 적은 글을 덮지 않고 줄을 바꿔 잇는다. */
+export const joinNote = (before: string, text: string) => [before, text].filter(Boolean).join("\n");
+export const labelOf = (it: Item, choice: string) => it.options.find((o) => o.key === choice)?.label ?? choice;
 
 // ---- 글 ----
-/** 접힌 줄에 보이는 짧은 결과. 제목과 같은 말은 되풀이하지 않는다. */
-export function briefOf(it: Item, a?: Answer): string {
-  // 답하셨고 아직 끝나지 않은 것은 무엇을 고르셨는지를 보인다.
-  if (it.status !== "done" && isQuestion(it) && isAnswered(a)) return `고르신 것: ${it.options.find((o) => o.key === a!.choice)?.label ?? (a!.choice || a!.note)}`;
-  const all = it.status === "done" ? [it.result, it.line, it.ctoNote] : [it.line, it.result, it.ctoNote];
-  return [...all, it.explain[0] ?? ""].find((t) => t && t !== it.name) ?? "";
-}
-/** 긴 글을 처음 보일 만큼과 나머지로 가른다. limit 을 조금 넘는 정도면 그대로 다 보인다. */
-export function headOf(paras: string[], limit = 260): string[] | null {
-  if (paras.join("").length <= limit * 1.4) return null;
-  const head: string[] = [];
-  let left = limit;
-  for (const p of paras) {
-    if (p.length > left) {
-      // 문장 끝에서 자른다. 마땅한 자리가 없고 아직 보인 것이 없을 때만 글자 수로 자른다.
-      const cut = Math.max(...[". ", "? ", "! ", "\n"].map((s) => p.lastIndexOf(s, left)));
-      if (cut > 40) head.push(p.slice(0, cut + 1).trimEnd());
-      else if (!head.length) head.push(`${p.slice(0, left).trimEnd()}…`);
-      break;
-    }
-    head.push(p);
-    left -= p.length;
-  }
-  return head;
-}
+/** 제목 아래 바로 보이는 한 줄. */
+export const lineOf = (it: Item) => [it.line, it.title].find((t) => t && t !== it.name) ?? "";
 export function when(ts: number): string {
   if (!ts) return "";
   const d = new Date(ts), p = (n: number) => String(n).padStart(2, "0");
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+/** 오늘이면 시각만. */
+export const clock = (ts: number, now: number) => (new Date(ts).toDateString() === new Date(now).toDateString() ? when(ts).split(" ").pop()! : when(ts));

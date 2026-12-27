@@ -6,10 +6,13 @@ Firestore · Storage REST 를 IAM 계정의 접근 토큰으로 부른다(보안
 
     ctoboard.py get <path>
     ctoboard.py list <collection> [--where seenByCto=false] [--order -savedAt] [--limit N]
-    ctoboard.py set   <path> <json 파일 또는 -> [--if-version <updateTime>]
-    ctoboard.py merge <path> <json 파일 또는 -> [--if-version <updateTime>]
+    ctoboard.py set   <path> <json 파일 또는 -> [--if-version <updateTime>] [--look]
+    ctoboard.py merge <path> <json 파일 또는 -> [--if-version <updateTime>] [--look]
     ctoboard.py upload <로컬 파일> <cto/ 아래 경로>
     ctoboard.py status --running "일 하나" "일 둘" ...
+
+cto_items 를 set · merge 할 때 ts(날짜)가 없으면 지금 시각을 넣는다. merge 는 판에 이미 ts 가 있으면 그것을 그대로 둔다.
+--look 을 주면 lookAt 도 지금으로 — 화면의 「볼 것」에 올라간다. 사장님이 본 시각은 cto_seen/<항목 id> 의 at 이다.
 
 결과는 JSON 한 줄씩(표준 출력). 실패는 JSON 한 줄(표준 오류)과 종료 코드 1. 토큰은 어디에도 찍지 않는다.
 
@@ -299,6 +302,22 @@ def now_iso() -> str:
     return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def stamp(path: str, data: dict, current: dict | None, look: bool, now: str) -> dict:
+    """cto_items 에 날짜가 빠진 채 올라가지 않게 한다. current 는 merge 할 때 판에 있는 문서의 내용(set 이면 None)."""
+    if not path.strip("/").startswith("cto_items/"):
+        if look:
+            raise ToolError("--look 은 cto_items 에만 씁니다")
+        return data
+    out = dict(data)
+    if not out.get("ts"):
+        out.pop("ts", None)  # 빈 ts 로 판의 날짜를 지우지 않는다
+        if not (current or {}).get("ts"):
+            out["ts"] = now
+    if look:
+        out["lookAt"] = now
+    return out
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="ctoboard.py", description="CTO 보고판 쓰기 도구")
     ap.add_argument("--emulator", action="store_true", help="로컬 에뮬레이터(cto-board/firebase.json)에만")
@@ -307,6 +326,7 @@ def build_parser() -> argparse.ArgumentParser:
     ls = sub.add_parser("list"); ls.add_argument("collection"); ls.add_argument("--where"); ls.add_argument("--order"); ls.add_argument("--limit", type=int)
     for name in ("set", "merge"):
         s = sub.add_parser(name); s.add_argument("path"); s.add_argument("src", help="JSON 파일 또는 - (표준 입력)"); s.add_argument("--if-version", dest="if_version")
+        s.add_argument("--look", action="store_true", help="볼 것으로 올린다(lookAt = 지금)")
     u = sub.add_parser("upload"); u.add_argument("local"); u.add_argument("dest")
     st = sub.add_parser("status"); st.add_argument("--running", nargs="*", default=None, help="지금 도는 일(없으면 비움)")
     st.add_argument("--last-check", dest="last_check", help="기본값은 지금")
@@ -337,7 +357,9 @@ def main(argv: list[str] | None = None) -> int:
                 emit(d)
             return 0
         if a.cmd in ("set", "merge"):
-            emit(c.write(a.path, read_json(a.src), merge=a.cmd == "merge", if_version=a.if_version))
+            data, merge, is_item = read_json(a.src), a.cmd == "merge", a.path.strip("/").startswith("cto_items/")
+            current = (c.get(a.path) or {}).get("data") if merge and is_item and not data.get("ts") else None
+            emit(c.write(a.path, stamp(a.path, data, current, a.look, now_iso()), merge=merge, if_version=a.if_version))
             return 0
         if a.cmd == "upload":
             emit(c.upload(a.local, a.dest))
