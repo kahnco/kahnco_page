@@ -53,4 +53,17 @@
         && exists(/databases/$(database)/documents/cto_items/$(id));
       allow delete: if false;
     }
+
+    // 사장님이 본 시각. 화면은 at(시각) 한 칸만 통째로 쓴다. 있는 항목에만, 지우기는 안 된다.
+    // 앞날의 시각은 하루까지만 받는다(시계가 틀린 기기가 앞으로 올릴 볼 것까지 가리지 않게).
+    match /cto_seen/{id} {
+      allow read: if ctoReader();
+      allow create, update: if ctoReader()
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.keys().hasAll(['at'])
+        && request.resource.data.at is timestamp
+        && request.resource.data.at <= request.time + duration.value(1, 'd')
+        && exists(/databases/$(database)/documents/cto_items/$(id));
+      allow delete: if false;
+    }
     // ---- CTO 보고판 끝 ----

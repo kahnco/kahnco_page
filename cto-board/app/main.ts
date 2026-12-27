@@ -12,6 +12,7 @@ import {
 import { MSG_LATER, resetRequestOutcome, signInMessage } from "../../board/app/authErrors.ts";
 import { sendWithContinue } from "../../board/app/sendMail.ts";
 import { mountBoard } from "./board/mount.tsx";
+import "./gate.css";
 import "./cto.css";
 import { isReader } from "./data.ts";
 import { auth } from "./firebase.ts";

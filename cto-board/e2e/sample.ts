@@ -19,8 +19,20 @@ const LONG = [
   "연습 타석은 메뉴에 단추가 하나 늘고, 상대 투수의 공 세 가지를 따로 만들어야 합니다. 어림잡아 사흘입니다.",
 ];
 
-/** 운영 판과 비슷한 비율: 답 기다림 3 · 진행 중 4 · 답 보냄 1 · 끝난 일 여럿 · 옛 보고 둘. */
+/** 고를 것 3 · 볼 것 3 · 진행 중 여럿 · 답 보냄 1 · 끝난 일 여럿 · 옛 보고 둘. */
 export const ITEMS: Record<string, Doc> = {
+  "ng-first": {
+    project: "newgame", status: "doing", rank: 10, ts: at(1), lookAt: at(1), short: "첫 화면 영상", title: "첫 화면 영상", options: [],
+    videos: [{ src: "ng-sample/wide.webm", label: "첫 1분" }, { src: "ng-sample/wide-2.webm", label: "섬" }], images: ["ng-sample/after.png"],
+  },
+  "dg-catch": {
+    project: "dugout", status: "done", rank: 11, ts: at(2), doneAt: at(2), lookAt: at(2), short: "놓친 공", title: "놓친 공을 다시 줍는 모습", options: [],
+    videos: [{ src: "dg-sample/tall.webm", label: "발이 공보다 먼저 닿습니다" }, { src: "dg-sample/tall-2.webm", label: "다시 줍습니다" }],
+  },
+  "sr-try": {
+    project: "sunrelight", status: "doing", rank: 12, ts: at(30), lookAt: at(30), short: "시험판", title: "시험판", line: "한 판에 10분입니다.", options: [],
+    file: { name: "시험판-1.zip", how: "풀어서 나온 것을 오른쪽 클릭하고 「열기」" },
+  },
   "dg-first": {
     project: "dugout", status: "waiting", rank: 1, ts: at(2), short: "첫 판 안내", title: "처음 온 사람에게 공 고르는 법을 어떻게 알려 줄까요",
     line: "첫 회에서 나가는 사람을 줄이려는 것입니다.", explain: LONG,
@@ -30,7 +42,7 @@ export const ITEMS: Record<string, Doc> = {
   "kc-mail": {
     project: "kahnco", status: "waiting", rank: 2, ts: at(3), short: "답장 메일 문구", title: "문의 답장 메일의 첫 문장을 골라 주세요",
     explain: ["문의가 오면 자동으로 나가는 메일입니다. 본문은 같고 첫 문장만 다릅니다."],
-    options: [opt("A", "문의해 주셔서 감사합니다", ""), opt("B", "보내 주신 내용을 잘 받았습니다", "", true)], images: ["cto/kc-sample/mail.png"],
+    options: [{ ...opt("A", "문의해 주셔서 감사합니다", ""), image: "cto/kc-sample/mail.png" }, { ...opt("B", "보내 주신 내용을 잘 받았습니다", "", true), image: "kc-sample/screen-1.png" }],
   },
   "fw-night": {
     project: "firewood", status: "waiting", rank: 3, ts: at(6), short: "밤 길이", title: "한 밤을 몇 분으로 할까요", explain: ["지금은 6분입니다. 길면 지루하고 짧으면 장작을 모을 틈이 없습니다."],
@@ -66,16 +78,30 @@ export const ENTRIES: Record<string, Doc> = {
   "r-1": { ts: at(40), title: "아침 보고", summary: "밤사이 두 가지가 끝났습니다.", projects: ["dugout", "firewood"], sections: [{ heading: "덕아웃", project: "dugout", lines: ["점수판 글자를 키웠습니다."] }, { heading: "밤지기", project: "firewood", lines: ["비 오는 밤을 넣었습니다."] }] },
   "r-2": { ts: at(90), title: "저녁 보고", summary: "새로 시작한 일은 없습니다.", projects: ["CTO"], sections: [] },
 };
+const own = resolve(ctoDir, "e2e/media");
 const FILES: [string, string][] = [
+  ["ng-sample/wide.webm", `${own}/wide.webm`], ["ng-sample/wide-2.webm", `${own}/wide.webm`], ["ng-sample/after.png", "cart-after.png"], ["dg-sample/tall.webm", `${own}/tall.webm`], ["dg-sample/tall-2.webm", `${own}/tall.webm`],
   ["dg-sample/before.png", "cart-before.png"], ["dg-sample/after.png", "cart-after.png"], ["dg-sample/play.webm", "time.webm"], ["kc-sample/mail.png", "flow.png"],
   ["kc-sample/screen-1.png", "menu.png"], ["kc-sample/screen-2.png", "orders.png"], ["kc-sample/흐름도 1.png", "flow.png"],
 ];
 
-export async function seedSample(): Promise<void> {
+/** 항목 340개짜리 판. 끝난 일이 대부분이고, 올린 시각(lookAt)이 없는 옛 것이다. */
+export const MANY: Record<string, Doc> = Object.fromEntries(Array.from({ length: 340 }, (_, i) => {
+  const project = ["dugout", "firewood", "newgame", "kahnco", "peerclub", "lightson", "새 기획"][i % 7], doing = i % 40 === 0;
+  return [`many-${i}`, { project, status: doing ? "doing" : "done", rank: 60, ts: at(5 + i * 3), title: `옛 일 ${i} 을 이만큼 긴 제목으로 적어 둔 것`, line: `옛 일 ${i} 의 한 줄`, options: [], explain: LONG, images: ["dg-sample/after.png"] }];
+}));
+
+export async function seedFiles(): Promise<void> {
+  for (const [to, from] of FILES) await uploadFile(target, `cto/${to}`, readFileSync(resolve(media, from)), from.endsWith("webm") ? "video/webm" : "image/png");
+}
+export const without = (docs: Record<string, Doc>, drop: (id: string, d: Doc) => boolean) => Object.fromEntries(Object.entries(docs).filter(([id, d]) => !drop(id, d)));
+
+export async function seedSample(items: Record<string, Doc> = ITEMS): Promise<void> {
   await ensureAccount(READER);
   await setDocument(target, `cto_readers/${READER}`, {});
-  for (const [to, from] of FILES) await uploadFile(target, `cto/${to}`, readFileSync(resolve(media, from)), from.endsWith("webm") ? "video/webm" : "image/png");
-  for (const [coll, docs] of [["cto_items", ITEMS], ["cto_answers", ANSWERS], ["cto_entries", ENTRIES]] as const)
-    for (const [id, d] of Object.entries(docs)) await setDocument(target, `${coll}/${id}`, d);
+  await seedFiles();
+  const put = async ([path, d]: [string, Doc]) => setDocument(target, path, d);
+  const all = [["cto_items", items], ["cto_answers", ANSWERS], ["cto_entries", ENTRIES]].flatMap(([coll, docs]) => Object.entries(docs as Record<string, Doc>).map(([id, d]): [string, Doc] => [`${coll}/${id}`, d]));
+  for (let i = 0; i < all.length; i += 25) await Promise.all(all.slice(i, i + 25).map(put));
   await setDocument(target, "cto_meta/status", { lastCheck: at(0.4), running: ["덕아웃 담당: 타격음 두 가지 녹음", "칸코테크 담당: 현황판 폰 확인"] });
 }

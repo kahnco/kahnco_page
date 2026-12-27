@@ -17,6 +17,7 @@ import {
   getDocs,
   setDoc,
   setLogLevel,
+  Timestamp,
   updateDoc,
   type Firestore,
 } from "firebase/firestore";
@@ -63,6 +64,7 @@ beforeEach(async () => {
     await setDoc(doc(db, "cto_entries", "e1"), { title: "보고", ts: "2026-12-22T00:00:00Z" });
     await setDoc(doc(db, "cto_meta", "status"), { lastCheck: "2026-12-22T00:00:00Z", running: [] });
     await setDoc(doc(db, "cto_answers", "q1"), ANSWER);
+    await setDoc(doc(db, "cto_seen", "w1"), { at: Timestamp.now() });
     // 고객 현황판 사람 · 관리자 — 고객 현황판에서는 무엇이든 볼 수 있는 사람들
     await setDoc(doc(db, "boardPeople", BOARD_PERSON.email), { active: true, clientId: "c1", name: "가" });
     await setDoc(doc(db, "boardAdmins", BOARD_ADMIN.email), {});
@@ -71,8 +73,8 @@ beforeEach(async () => {
   });
 });
 
-const READ_PATHS = [["cto_items", "q1"], ["cto_entries", "e1"], ["cto_meta", "status"], ["cto_answers", "q1"]] as const;
-const COLLS = ["cto_items", "cto_entries", "cto_meta", "cto_answers"] as const;
+const READ_PATHS = [["cto_items", "q1"], ["cto_entries", "e1"], ["cto_meta", "status"], ["cto_answers", "q1"], ["cto_seen", "w1"]] as const;
+const COLLS = ["cto_items", "cto_entries", "cto_meta", "cto_answers", "cto_seen"] as const;
 
 describe("허락 이메일은 읽는다", () => {
   for (const u of [READER, READER2]) {
@@ -109,6 +111,8 @@ describe("그 밖의 사람은 아무것도 못 읽는다", () => {
       await assertFails(getBytes(ref(st(ctx()), "cto/proj/a.png")));
       await assertFails(getDownloadURL(ref(st(ctx()), "cto/proj/a.png")));
       await assertFails(setDoc(doc(db, "cto_answers", "q1"), ANSWER));
+      await assertFails(setDoc(doc(db, "cto_seen", "q1"), { at: Timestamp.now() }));
+      await assertFails(setDoc(doc(db, "cto_seen", "w1"), { at: Timestamp.now() }));
     });
   }
   test("남의 명단 자리도 못 본다(다른 이메일이 허락 이메일 자리를 물을 때)", async () => {
@@ -154,6 +158,28 @@ describe("답 쓰기는 허락 필드만", () => {
     await assertFails(deleteDoc(doc(db, "cto_items", "q1")));
     await assertFails(setDoc(doc(db, "cto_readers", OTHER.email), {}));
     await assertFails(deleteDoc(doc(db, "cto_readers", READER.email)));
+  });
+});
+
+describe("본 시각(cto_seen)은 at 한 칸만", () => {
+  test("있는 항목에 처음 적기 · 다시 적기", async () => {
+    const db = fs(as(READER));
+    await assertSucceeds(setDoc(doc(db, "cto_seen", "q1"), { at: Timestamp.now() }));
+    await assertSucceeds(setDoc(doc(db, "cto_seen", "w1"), { at: Timestamp.now() }));
+  });
+  test("다른 칸 · 빈 것 · 시각이 아닌 것 · 먼 앞날은 거절", async () => {
+    const a = doc(fs(as(READER)), "cto_seen", "w1");
+    await assertFails(setDoc(a, { at: Timestamp.now(), by: "x" }));
+    await assertFails(updateDoc(a, { note: "x" }));
+    await assertFails(setDoc(a, {}));
+    for (const at of ["2026-12-27T00:00:00Z", 1, null, true]) await assertFails(setDoc(a, { at }));
+    await assertFails(setDoc(a, { at: Timestamp.fromMillis(Date.now() + 2 * 864e5) }));
+  });
+  test("없는 항목에는 적지 못하고, 지우지 못한다", async () => {
+    const db = fs(as(READER));
+    await assertFails(setDoc(doc(db, "cto_seen", "no-such-item"), { at: Timestamp.now() }));
+    await assertFails(setDoc(doc(db, "cto_seen", "e1"), { at: Timestamp.now() })); // 보고(cto_entries)는 항목이 아니다
+    await assertFails(deleteDoc(doc(db, "cto_seen", "w1")));
   });
 });
 

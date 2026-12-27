@@ -1,164 +1,147 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { More } from "../../../board/app/board/More.tsx";
-import { Header } from "../../../board/app/components/Header.tsx";
-import { sendAnswer, watchBoard, type Status } from "../data.ts";
-import { bucketOf, byRank, groupName, groupOf, tabsOf, when, type Answer, type Clip, type Entry, type Item } from "../items.ts";
-import { Question } from "./Question.tsx";
-import { EntryRow, ItemRow } from "./Row.tsx";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { sendSeen, watchBoard, type Status } from "../data.ts";
+import { clock, doneOf, headline, isAnswered, isLook, isQuestion, labelOf, leftOf, projectsOf, type Answer, type Clip, type Entry, type Item } from "../items.ts";
+import { LeftRow } from "./Left.tsx";
+import { EntryPane, Pane } from "./Pane.tsx";
+import { Projects } from "./Projects.tsx";
+import { laterOf, readSeen, saveSeen } from "./seen.ts";
 import { Viewer, type Zoomed } from "./Viewer.tsx";
 
-/** 처음에 보이는 줄 수. 나머지는 「N개 더 보기」. */
-const DOING = 8, DONE = 5;
-const SEEN = "cto-board-seen";
-const lastSeen = () => { try { return Date.parse(localStorage.getItem(SEEN) ?? "") || 0; } catch { return 0; } };
+const TITLE = "CTO 보고판";
 
-/**
- * 보고판. 한 줄로 쌓는다: 사장님께서 정해 주실 것 → 진행 중 → 끝난 일.
- * 열 때마다 「전체」가 먼저다: 모든 프로젝트의 정해 주실 것이 한자리에 모인다.
- */
+/** 보고판. 한 번에 하나: 지금 볼 것 하나를 크게 열고, 남은 것은 얇은 목록으로(PC 는 왼쪽, 폰은 아래). */
 export function Board({ onSignOut }: { onSignOut: () => void }) {
   const [items, setItems] = useState<Item[]>();
   const [answers, setAnswers] = useState<Record<string, Answer>>();
+  const [remote, setRemote] = useState<Record<string, number>>();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [status, setStatus] = useState<Status>();
   const [trouble, setTrouble] = useState<"slow" | "failed">();
-  const [tab, setTab] = useState("all");
-  const [zoomed, setZoomed] = useState<Zoomed | null>(null);
-  // 맨 위 카드에서 답을 보낸 질문. 「보냈습니다」가 눈앞에서 사라지지 않게 다시 열 때까지 제자리에 둔다.
-  const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
-  const [seen] = useState(lastSeen);
 
-  useEffect(() => watchBoard({ items: setItems, answers: setAnswers, entries: setEntries, status: setStatus, failed: () => setTrouble("failed") }), []);
-  const ready = items !== undefined && answers !== undefined;
+  useEffect(() => watchBoard({ items: setItems, answers: setAnswers, seen: setRemote, entries: setEntries, status: setStatus, failed: () => setTrouble("failed") }), []);
+  const ready = items !== undefined && answers !== undefined && remote !== undefined;
   useEffect(() => {
     if (ready) return setTrouble((t) => (t === "slow" ? undefined : t));
     const timer = setTimeout(() => setTrouble((t) => t ?? "slow"), 10_000);
     return () => clearTimeout(timer);
   }, [ready]);
-  useEffect(() => {
-    const last = Math.max(0, ...entries.map((e) => e.ts));
-    try { if (last) localStorage.setItem(SEEN, new Date(last).toISOString()); } catch { /* 저장을 막은 브라우저 */ }
-  }, [entries]);
-
-  const keep = useCallback((id: string) => setSent((prev) => new Set(prev).add(id)), []);
-  const zoom = useCallback((clips: Clip[], at: number, name: string) => setZoomed({ clips, at, name }), []);
-
-  const tabs = useMemo(() => tabsOf(items ?? [], answers ?? {}, entries), [items, answers, entries]);
-  const current = tabs.some((t) => t.id === tab) ? tab : "all";
 
   return (
     <div className="board" id="board">
-      <Header brand="CTO 보고판" onSignOut={onSignOut} />
       {trouble && (
-        <div className="hero" role="alert">
+        <p className="trouble" role="alert">
           {trouble === "slow" ? "자료를 아직 불러오지 못했습니다. 연결이 느리면 잠시 뒤에 나타납니다." : "자료를 불러오지 못했습니다. 페이지를 다시 열어 주세요."}
-        </div>
+        </p>
       )}
-      {!ready ? !trouble && <p className="wait">불러오는 중입니다.</p> : (
-        <>
-          <nav className="tabs" id="projects" aria-label="프로젝트">
-            {tabs.map((t) => (
-              <button type="button" className="tab" key={t.id} aria-pressed={t.id === current} aria-label={t.waiting ? `${t.name}, ${t.waiting}개 답 기다림` : t.name} onClick={() => setTab(t.id)}>
-                {t.name}
-                {t.waiting > 0 && <span className="pill tnum">{t.waiting}</span>}
-              </button>
-            ))}
-          </nav>
-          <Stack key={current} tab={current} items={items} answers={answers} entries={entries} status={status} sent={sent} seen={seen} onKeep={keep} onZoom={zoom} />
-        </>
-      )}
-      <Viewer zoomed={zoomed} onClose={() => setZoomed(null)} />
+      {ready ? <Desk items={items} answers={answers} remote={remote} entries={entries} status={status} onSignOut={onSignOut} /> : !trouble && <p className="wait">불러오는 중입니다.</p>}
     </div>
   );
 }
 
-interface StackProps {
-  tab: string; items: Item[]; answers: Record<string, Answer>; entries: Entry[]; status?: Status;
-  sent: ReadonlySet<string>; seen: number;
-  onKeep: (id: string) => void;
-  onZoom: (clips: Clip[], at: number, name: string) => void;
-}
+interface DeskProps { items: Item[]; answers: Record<string, Answer>; remote: Record<string, number>; entries: Entry[]; status?: Status; onSignOut: () => void }
 
-/** 고른 프로젝트의 머리말과 카드 셋. */
-function Stack({ tab, items, answers, entries, status, sent, seen, onKeep, onZoom }: StackProps) {
-  const now = useRef(Date.now()).current;
-  const [opened, setOpened] = useState<Record<string, boolean>>({});
-  const all = tab === "all";
-  const mine = items.filter((it) => all || groupOf(it.project) === tab);
-  const at = (it: Item) => bucketOf(it, answers[it.id]);
-  const todo = mine.filter((it) => at(it) === "todo" || (at(it) === "doing" && sent.has(it.id))).sort(byRank);
-  const waiting = todo.filter((it) => at(it) === "todo").length;
-  const doing = mine.filter((it) => at(it) === "doing" && !todo.includes(it)).sort((a, b) => b.ts - a.ts);
-  const done = [
-    ...mine.filter((it) => at(it) === "done").map((it) => ({ ts: it.doneAt, row: <ItemRow key={it.id} item={it} answer={answers[it.id]} now={now} all={all} onSend={sendAnswer} onZoom={onZoom} /> })),
-    ...entries.filter((e) => all || e.groups.includes(tab)).map((e) => ({ ts: e.ts, row: <EntryRow key={`e-${e.id}`} entry={e} tab={tab} fresh={seen > 0 && e.ts > seen} onZoom={onZoom} /> })),
-  ].sort((a, b) => b.ts - a.ts).map((x) => x.row);
-  const rows = doing.map((it) => <ItemRow key={it.id} item={it} answer={answers[it.id]} now={now} all={all} onSend={sendAnswer} onZoom={onZoom} />);
+function Desk({ items, answers, remote, entries, status, onSignOut }: DeskProps) {
+  const now = Date.now();
+  const [local, setLocal] = useState(readSeen);
+  const [zoomed, setZoomed] = useState<Zoomed | null>(null);
+  const seen = useMemo(() => laterOf(remote, local), [remote, local]);
+  const { asks, looks } = useMemo(() => leftOf(items, answers, seen), [items, answers, seen]);
+  const left = [...asks, ...looks];
 
-  // 첫 항목만 펼쳐 둔다. 답을 보내면 그다음 것이 펼쳐지고, 보낸 것은 그대로 열려 있다.
-  const first = todo.find((it) => at(it) === "todo")?.id;
-  // 맨 위 카드에서 보낸 답: 「보냈습니다」가 보이게 펼친 채로 그 자리에 둔다. 진행 중 줄에서 다시 고른 답은 그 줄에 그대로 있다.
-  const sendHere = (id: string, choice: string, note: string) => {
-    onKeep(id);
-    setOpened((p) => ({ ...p, [id]: true }));
-    return sendAnswer(id, choice, note);
+  // 연 것은 누르시거나 답을 보내신 뒤에만 바뀐다. 새 자료가 와도 그대로다.
+  const [current, setCurrent] = useState<string | undefined>(left[0]?.id);
+  const kept = useRef<Item>();
+  const found = items.find((it) => it.id === current);
+  if (found) kept.current = found;
+  const item = found ?? (kept.current?.id === current ? kept.current : undefined);
+  const entry = entries.find((e) => `entry/${e.id}` === current);
+  const opened = Boolean(item ?? entry);
+
+  // 이번에 열어 둔 동안 고를 것 · 볼 것이었다가 끝난 것은 목록 맨 아래에 남는다.
+  const met = useRef(new Set<string>()).current;
+  for (const it of left) met.add(it.id);
+  const past = [...met].flatMap((id) => {
+    const it = left.some((x) => x.id === id) ? undefined : items.find((x) => x.id === id), a = answers[id];
+    if (!it) return [];
+    if (isQuestion(it) && isAnswered(a)) return [{ item: it, sub: `${a.choice ? labelOf(it, a.choice) : a.note.split("\n").pop()}. 보냈습니다` }];
+    return it.lookAt && !isLook(it, a, seen[id]) ? [{ item: it, sub: `${it.name}. 봄` }] : [];
+  });
+
+  // 볼 것이 없는 화면을 보고 계실 때 새 것이 오면: 아무것도 만지지 않으셨으면 열고, 아니면 목록에만 보인다.
+  const touched = useRef(false);
+  const first = left[0]?.id;
+  useLayoutEffect(() => { if (!current && first && !touched.current && window.scrollY === 0) setCurrent(first); }, [current, first]);
+  // 아래 목록을 접어 두는지도 연 것이 바뀔 때만 다시 정한다(보시던 줄이 갑자기 접히지 않게).
+  const folded = useRef(false), foldedAt = useRef<string | null | undefined>(null);
+  if (foldedAt.current !== current) {
+    foldedAt.current = current;
+    folded.current = opened && (left.length > 0 || folded.current);
+  }
+
+  const heading = useRef<HTMLHeadingElement>(null), pane = useRef<HTMLElement>(null);
+  const moved = useRef<"tap" | "next" | null>(null);
+  const show = (how: "tap" | "next") => {
+    // 초점은 새로 열린 것의 제목으로. 다른 곳에서 무엇을 하고 계셨으면 건드리지 않는다.
+    if (how === "tap" || document.activeElement === document.body) (document.getElementById("now-h") ?? heading.current)?.focus({ preventScroll: true });
+    if ((how === "tap" && window.innerWidth <= 700) || (pane.current?.getBoundingClientRect().top ?? 0) < 0) window.scrollTo(0, 0);
   };
-  const checked = when(Date.parse(status?.lastCheck ?? ""));
+  const open = (key: string) => {
+    touched.current = false;
+    if (key === current) return show("tap");
+    moved.current = "tap";
+    setCurrent(key);
+  };
+  const next = (from: string) => {
+    if (current !== from) return;
+    moved.current = "next";
+    touched.current = false;
+    setCurrent(left.find((it) => it.id !== from)?.id);
+  };
+  useEffect(() => {
+    const how = moved.current;
+    moved.current = null;
+    if (how) show(how);
+  }, [current]);
+
+  const look = (it: Item) => {
+    if (it.lookAt <= (seen[it.id] ?? 0)) return;
+    const at = Math.max(Date.now(), it.lookAt);
+    const mine = laterOf(readSeen(), { [it.id]: at }); // 다른 창에서 본 것도 지우지 않는다
+    saveSeen(mine);
+    setLocal((was) => laterOf(was, mine));
+    void sendSeen(it.id, at);
+  };
+  const zoom = useCallback((clips: Clip[], at: number, name: string) => setZoomed({ clips, at, name }), []);
+
+  const running = status?.running;
+  const projects = projectsOf(items, answers, running ?? [], now);
+  const done = useMemo(() => doneOf(items, entries), [items, entries]);
+  const checked = Date.parse(status?.lastCheck ?? "") || 0;
+  useEffect(() => { document.title = asks.length ? `(${asks.length}) ${TITLE}` : TITLE; }, [asks.length]);
 
   return (
-    <main>
-      <div className="hero">
-        <p className="pjn tnum">{[all ? "모든 프로젝트" : groupName(tab), checked && `마지막 확인 ${checked}`].filter(Boolean).join(" · ")}</p>
-        <h1 className="tnum">{waiting ? `정해 주실 것 ${waiting}개` : "정해 주실 것 없음"}, 진행 중 {doing.length}개</h1>
-        {all && status && status.running.length > 0 && (
-          <More label={`지금 도는 일 ${status.running.length}개`}>
-            <ul className="plain">{status.running.map((t, i) => <li key={i}>{t}</li>)}</ul>
-          </More>
-        )}
-      </div>
-      <div className="cards">
-        {todo.length === 0 ? (
-          <section className="card" id="todo" aria-label="사장님께서 정해 주실 것"><h2 className="fin ok">지금은 정해 주실 것이 없습니다</h2></section>
-        ) : (
-          <section className="card" id="todo" aria-labelledby="todo-h">
-            <div className="cardh">
-              <h2 id="todo-h">사장님께서 정해 주실 것</h2>
-              {waiting > 0 && <span className="pill tnum">{waiting}개 답 기다림</span>}
-            </div>
-            <div className="ask">
-              {todo.map((it, i) => (
-                <Question key={it.id} item={it} no={i + 1} answer={answers[it.id]} all={all} open={opened[it.id] ?? it.id === first}
-                  onOpen={(open) => setOpened((p) => (p[it.id] === open ? p : { ...p, [it.id]: open }))} onSend={sendHere} onZoom={onZoom} />
-              ))}
-            </div>
-          </section>
-        )}
-        <section className="card" id="doing" aria-labelledby="doing-h">
-          <div className="cardh"><h2 id="doing-h">진행 중</h2></div>
-          <Rows rows={rows} first={DOING} none="지금 진행 중인 일이 없습니다." />
+    <main className={opened ? undefined : left.length ? "none fresh" : "none"}>
+      <h1 ref={heading} tabIndex={-1}>{headline(asks.length, looks.length, past.length > 0)}</h1>
+      {opened && (
+        <section className="card" id="now" ref={pane} aria-labelledby="now-h">
+          {item ? <Pane key={item.id} item={item} answer={answers[item.id]} look={isLook(item, answers[item.id], seen[item.id])} onSeen={() => look(item)} onNext={() => next(item.id)} onZoom={zoom} />
+            : entry && <EntryPane key={current} entry={entry} onZoom={zoom} />}
         </section>
-        <section className="card" id="done" aria-labelledby="done-h">
-          <div className="cardh"><h2 id="done-h">끝난 일</h2></div>
-          <Rows rows={done} first={DONE} none="아직 끝난 일이 없습니다." old />
-        </section>
-      </div>
-    </main>
-  );
-}
-
-/** 줄 목록. 처음 몇 개만 보이고 나머지는 「N개 더 보기」. */
-function Rows({ rows, first, none, old }: { rows: ReactNode[]; first: number; none: string; old?: boolean }) {
-  const [every, setEvery] = useState(false);
-  if (rows.length === 0) return <p className="none">{none}</p>;
-  const rest = rows.length - first;
-  return (
-    <>
-      <div className={old ? "rows cto-rows old" : "rows cto-rows"}>{every ? rows : rows.slice(0, first)}</div>
-      {rest > 0 && (
-        <button type="button" className={every ? "morel on tnum" : "morel tnum"} aria-expanded={every} onClick={() => setEvery(!every)}>
-          {every ? "접기" : `${rest}개 더 보기`}
-        </button>
       )}
-    </>
+      {left.length + past.length > 0 && (
+        <ul className="rows" id="list" aria-label="남은 것">
+          {left.map((it) => <LeftRow key={it.id} item={it} sub={it.name} past={false} current={it.id === current} onOpen={() => open(it.id)} />)}
+          {past.map(({ item: it, sub }) => <LeftRow key={it.id} item={it} sub={sub} past current={it.id === current} onOpen={() => open(it.id)} />)}
+        </ul>
+      )}
+      <section id="pj" aria-label="프로젝트" onClickCapture={() => { touched.current = true; }}>
+        <Projects {...projects} done={done} now={now} folded={folded.current} current={current} onOpen={open} />
+      </section>
+      <p className="foot">
+        <span>{!folded.current && checked > 0 && `마지막 확인 ${clock(checked, now)}`}</span>
+        <button type="button" onClick={onSignOut}>로그아웃</button>
+      </p>
+      <Viewer zoomed={zoomed} onClose={() => setZoomed(null)} />
+    </main>
   );
 }

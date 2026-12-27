@@ -14,7 +14,7 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   reporter: [["list"]],
-  timeout: 45_000,
+  timeout: 30_000,
   expect: { timeout: 10_000 },
   use: {
     ...devices["Desktop Chrome"],

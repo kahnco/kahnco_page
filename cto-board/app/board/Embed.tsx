@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { More } from "../../../board/app/board/More.tsx";
 import { fileUrl } from "../data.ts";
+import { More } from "./More.tsx";
 
 const FILE = /\.(png|jpe?g|webp|gif|mp4|webm)$/i;
 
@@ -42,7 +42,7 @@ async function draw(host: HTMLElement, path: string) {
 
 /** 펼쳐 보는 자료(HTML). 펼칠 때 받는다. */
 export function Embed({ path, label }: { path: string; label: string }) {
-  return <More label={/보기$/.test(label) ? label.replace(/\s*(펼쳐\s*)?보기$/, "") : label}><Page path={path} /></More>;
+  return <More label={label.replace(/\s*(펼쳐\s*)?보기$/, "") || label}><Page path={path} /></More>;
 }
 function Page({ path }: { path: string }) {
   const top = useRef<HTMLDivElement>(null), host = useRef<HTMLDivElement>(null);

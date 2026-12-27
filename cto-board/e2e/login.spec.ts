@@ -21,7 +21,7 @@ test.beforeEach(async () => {
 
 const msg = (page: Page) => page.locator("#gate-msg");
 const note = (page: Page) => page.locator("#gate-note");
-const board = (page: Page) => page.locator("#projects button").first();
+const board = (page: Page) => page.locator("#board h1");
 
 /** 이 화면이 Firestore · Storage 에 무엇을 물었는지 모은다. */
 function dataRequests(page: Page): string[] {
@@ -33,7 +33,7 @@ function dataRequests(page: Page): string[] {
   });
   return asked;
 }
-const BOARD_DATA = /cto_(items|entries|answers|meta)/;
+const BOARD_DATA = /cto_(items|entries|answers|meta|seen)/;
 
 /** 메일의 링크를 누른 것과 같다(에뮬레이터가 링크를 처리한다). 재설정이면 새 비밀번호를 함께 준다. */
 async function followMail(email: string, kind: "VERIFY_EMAIL" | "PASSWORD_RESET", newPassword?: string) {
