@@ -298,6 +298,25 @@ export function optionMediaIds(o: { mediaIds?: unknown; mediaId?: unknown }): st
   return typeof o.mediaId === "string" && o.mediaId !== "" ? [o.mediaId] : [];
 }
 
+/**
+ * 고쳐서 다시 보여 드리는 질문의 「지금 것」과 지난 기록. 번호는 1부터, 그 pics 안의 자리다.
+ * 옛 그림(past[].pics)도 판의 media 목록에 있어야 한다. 목록에서 빼면 판 올리기가 파일까지 지운다.
+ */
+export interface Review {
+  /** 지금 것의 이름(「2차」). */
+  now: string;
+  fixes: { text: string; pics: number[] }[];
+  /** 고친 그림의 번호. 먼저 놓이고 파란 테두리가 붙는다. */
+  marked: number[];
+  /** mediaId, 차례대로. */
+  pics: string[];
+  /** 지난 기록, 새것부터. */
+  past: { name: string; said: { from: string; text: string }[]; pics: string[] }[];
+}
+
+/** review 의 한도. 전부 다 채워도 항목 문서 하나(1MB)에 들어간다: 의견 10 x 10 x 2000자 = 약 600KB. */
+export const REVIEW_LIMITS = { name: 20, fixes: 20, fixText: 100, past: 10, said: 10, from: 60, saidText: 2000 } as const;
+
 /** boardProjects/{projectId}/items/{itemId} */
 export interface BoardItem {
   kind: ItemKind;
@@ -325,6 +344,8 @@ export interface BoardItem {
    * 받은 답은 「끝난 일」에 그대로 남는다(답은 지우지 않는다).
    */
   closed?: boolean;
+  /** 있으면 버전을 나눠 보인다. 그때 선택지에는 그림이 없다. */
+  review?: Review;
 }
 
 /**

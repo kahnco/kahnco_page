@@ -10,13 +10,14 @@ import {
   where,
   type DocumentData,
 } from "firebase/firestore/lite";
-import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, optionMediaIds, SUBCOLLECTIONS, type EventType, type GuideStep, type Stage, type TaskRow, type ItemKind, type MediaType, type ProjectState } from "../model";
+import { COLLECTIONS, emailKey, isDeletedProject, mediaFilePath, optionMediaIds, SUBCOLLECTIONS, type EventType, type GuideStep, type Review, type Stage, type TaskRow, type ItemKind, type MediaType, type ProjectState } from "../model";
 import { freshAt, needsRecount, unansweredCount, type AnswerView } from "./answers";
 import { db } from "./firebase";
 import { fileKeys, sendKeys, toGuide } from "./guide";
 import { toTasks } from "./tasks";
 import { loadSubmissions } from "./sendSubmission";
 import { loadUploads } from "./sendUpload";
+import { toReview } from "./review";
 import { toStages } from "./stages";
 import type { SubmissionView } from "./submissions";
 import type { UploadView } from "./uploads";
@@ -69,6 +70,8 @@ export interface ItemView {
   short?: string;
   memoHint?: string;
   closed: boolean;
+  /** 고쳐서 다시 보여 드리는 질문의 지금 것과 지난 기록. */
+  review?: Review;
 }
 
 export interface OptionView {
@@ -257,6 +260,7 @@ export async function loadBoard(projectId: string): Promise<BoardView | null> {
         short: text(v.short),
         memoHint: text(v.memoHint),
         closed: v.closed === true,
+        review: toReview(v.review),
       };
     });
     const media: Record<string, MediaView> = {};

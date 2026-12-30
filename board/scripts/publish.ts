@@ -190,6 +190,11 @@ export function planPublish(board: BoardFile, files: ReadonlyMap<string, Checked
         short: it.short,
         memoHint: it.memoHint,
         closed: it.closed,
+        review: it.review && {
+          ...it.review,
+          fixes: it.review.fixes.map((f) => ({ ...f })),
+          past: it.review.past.map((p) => ({ ...p, said: p.said.map((s) => ({ ...s })) })),
+        },
       },
     });
   }

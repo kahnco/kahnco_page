@@ -6,6 +6,7 @@ import { AskForm } from "./AskForm";
 import { FileSend, type SendFile } from "./FileSend";
 import { OutLink } from "./OutLink";
 import { Prose } from "./Prose";
+import { ReviewPane } from "./ReviewPane";
 import type { Zoomed } from "./Shot";
 import { TextSend, type SendSubmit } from "./TextSend";
 import { useNarrow } from "./useNarrow";
@@ -80,12 +81,23 @@ export function Todo({ rows, items, guide, media, got, note, today, canSend, myE
   const part = (p: Part, row: Row, i: number, desc: string) => {
     const onDone = () => setSent({ row: i });
     if (p.kind === "ask") {
+      const { review } = p.ask;
+      const about = review ? desc : desc || p.ask.why || p.ask.title;
+      const form = <AskForm q={p.ask} media={media} onZoom={onZoom} current={got.answers[p.ask.id]} canSend={canSend} myEmail={myEmail} onSend={onAnswer} onDone={onDone} />;
       return (
         <>
-          <div className="desc">
-            <Prose text={desc || p.ask.why || p.ask.title} />
-          </div>
-          <AskForm q={p.ask} media={media} onZoom={onZoom} current={got.answers[p.ask.id]} canSend={canSend} myEmail={myEmail} onSend={onAnswer} onDone={onDone} />
+          {about && (
+            <div className="desc">
+              <Prose text={about} />
+            </div>
+          )}
+          {review ? (
+            <ReviewPane review={review} media={media} open={i === shown} onZoom={onZoom}>
+              {form}
+            </ReviewPane>
+          ) : (
+            form
+          )}
         </>
       );
     }

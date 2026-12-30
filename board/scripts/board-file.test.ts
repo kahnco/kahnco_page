@@ -197,6 +197,47 @@ describe("판 파일(board.json) 확인", () => {
     expect(errors.join("\n")).toMatch(message);
   });
 
+  const review = (more: object = {}) => ({
+    now: "2차",
+    fixes: [{ text: "버튼을 크게", pics: [2] }],
+    marked: [2],
+    pics: ["m-a", "m-b"],
+    past: [{ name: "1차", said: [{ from: "12월 1일 현황판", text: "1. 크게\n2. 진하게" }], pics: ["m-old"] }],
+    ...more,
+  });
+  const withReview = (more: object = {}, option: object = {}) => ({
+    ...base(),
+    media: { ...base().media, "m-b": { file: "b.png" }, "m-old": { file: "old.png" } },
+    ask: [{ id: "ask-a", title: "화면 확인", options: [{ label: "이대로 확정", ...option }], review: review(more) }],
+  });
+
+  it("질문의 버전(review)은 적힌 그대로 실린다", () => {
+    const r = validateBoardFile(withReview());
+    expect(r.ok && r.board.items.find((it) => it.id === "ask-a")?.review).toEqual(review());
+  });
+
+  const past = review().past[0];
+  it.each([
+    ["고친 곳의 번호가 범위 밖", { fixes: [{ text: "가", pics: [1, 3] }] }, /review\.fixes\[0\]\.pics\[1\]: 그림 번호 3 이 pics 에 없습니다\. 1에서 2 사이/],
+    ["표시한 번호가 0", { marked: [0] }, /review\.marked\[0\]: 그림 번호 0 이/],
+    ["번호가 두 번", { marked: [1, 1] }, /review\.marked\[1\]: 1 이 두 번/],
+    ["없는 그림", { pics: ["m-a", "m-none"] }, /review\.pics\[1\]: media 목록에 「m-none」가 없습니다/],
+    ["없는 옛 그림", { past: [{ ...past, pics: ["m-none"] }] }, /review\.past\[0\]\.pics\[0\]: media 목록에 「m-none」/],
+    ["그림 25장", { pics: Array.from({ length: 25 }, () => "m-a") }, /review\.pics: .*24개까지/],
+    ["모르는 칸", { next: "3차" }, /review\.next: 알 수 없는 이름/],
+    ["안쪽의 모르는 칸", { past: [{ ...past, when: "가" }] }, /past\[0\]\.when: 알 수 없는 이름/],
+    ["고친 곳 21개", { fixes: Array.from({ length: 21 }, () => ({ text: "가", pics: [1] })) }, /review\.fixes: .*20개까지/],
+    ["기록 11개", { past: Array.from({ length: 11 }, (_, i) => ({ ...past, name: `옛 ${i}` })) }, /review\.past: .*10개까지/],
+    ["이름이 겹침", { past: [{ ...past, name: "2차" }] }, /past\[0\]\.name: 「2차」가 두 번/],
+    ["긴 의견", { past: [{ ...past, said: [{ from: "가", text: "가".repeat(2001) }] }] }, /said\[0\]\.text: 너무 깁니다\(2001자\)/],
+  ])("review 가 틀리면 어디가 틀렸는지 알려 준다: %s", (_name, more, message) => {
+    expect(errorsOf(withReview(more)).join("\n")).toMatch(message);
+  });
+
+  it("review 가 있는 질문의 선택지에 그림이 있으면 막는다", () => {
+    expect(errorsOf(withReview({}, { media: "m-a" }))).toEqual([expect.stringMatching(/ask\[0\]\.options: review 가 있는 질문/)]);
+  });
+
   it("화면은 선택지의 그림 목록을 읽고, 예전 판의 그림 한 장(mediaId)도 한 장짜리 목록으로 읽는다", () => {
     expect(optionMediaIds({ mediaIds: ["a", "b"] })).toEqual(["a", "b"]);
     expect(optionMediaIds({ mediaId: "a" })).toEqual(["a"]);
