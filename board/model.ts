@@ -290,7 +290,7 @@ export interface AskOption {
 }
 
 /** 선택지 하나에 붙일 수 있는 그림 수. */
-export const OPTION_MEDIA_MAX = 24;
+export const OPTION_MEDIA_MAX = 30;
 
 /** 선택지의 그림 목록. 예전 판(그림 한 장, mediaId)도 한 장짜리 목록으로 읽는다. */
 export function optionMediaIds(o: { mediaIds?: unknown; mediaId?: unknown }): string[] {
@@ -314,7 +314,7 @@ export interface Review {
   past: { name: string; said: { from: string; text: string }[]; pics: string[] }[];
 }
 
-/** review 의 한도. 전부 다 채워도 항목 문서 하나(1MB)에 들어간다: 의견 10 x 10 x 2000자 = 약 600KB. */
+/** review 의 한도. 전부 다 채워도 항목 문서 하나(1MB)에 들어간다: 의견 10 x 10 x 2000자(한글 3바이트) = 약 600KB, 그림 이름 11 x 30개 = 약 21KB, 다 더해 약 660KB. */
 export const REVIEW_LIMITS = { name: 20, fixes: 20, fixText: 100, past: 10, said: 10, from: 60, saidText: 2000 } as const;
 
 /** boardProjects/{projectId}/items/{itemId} */
