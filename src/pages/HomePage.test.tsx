@@ -43,6 +43,14 @@ describe("HomePage", () => {
     expect(text).toMatch(/<a class="lk" href="\/progress-example\/index\.html">예시 현황판 열어 보기<\/a>/);
     expect(text).toContain("가상의 가게이며 실제 고객이 아닙니다.");
   });
+  it("says the board opens by email sign-in, shows only the client's own projects, and others cannot see it", () => {
+    const sec = text.slice(text.indexOf('id="process"'), text.indexOf("만든 것"));
+    expect(sec).toContain("등록하신 이메일로 로그인하시면 맡기신 프로젝트만 보이고, 프로젝트마다 현황판이 있습니다.");
+    expect(sec).toContain("메일로 받은 링크를 누르면");
+    expect(sec).toContain("다른 분은 볼 수 없고");
+    expect(sec).toContain("새로 시작하는 프로젝트부터");
+    for (const w of ["현황판 주소를 하나", "주소 하나를 열면"]) expect(sec).not.toContain(w);
+  });
   it("does not promise what is not decided yet", () => {
     const sec = text.slice(text.indexOf('id="process"'), text.indexOf("만든 것"));
     for (const w of ["화요일", "금요일", "매일", "비밀번호", "선금", "잔금", "시간 안에"]) expect(sec).not.toContain(w);
