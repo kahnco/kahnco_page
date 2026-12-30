@@ -160,7 +160,7 @@ describe("판 파일(board.json) 확인", () => {
     expect(errors[0]).toMatch(message);
   });
 
-  it("선택지의 그림은 이름 하나 또는 목록(8장까지)이고, 적힌 차례 그대로 mediaIds 로 실린다", () => {
+  it("선택지의 그림은 이름 하나 또는 목록(24장까지)이고, 적힌 차례 그대로 mediaIds 로 실린다", () => {
     const pics = { "p-1": { file: "p1.jpg", caption: "홈" }, "p-2": { file: "p2.jpg", caption: "리포트" }, "p-3": { file: "p3.webp" } };
     const r = validateBoardFile({
       ...base(),
@@ -176,9 +176,18 @@ describe("판 파일(board.json) 확인", () => {
     ]);
   });
 
+  it("선택지 하나에 그림 24장이 차례대로 다 실린다", () => {
+    const ids = Array.from({ length: 24 }, (_, i) => `p-${i + 1}`);
+    const pics = Object.fromEntries(ids.map((id) => [id, { file: `${id}.png` }]));
+    const r = validateBoardFile({ ...base(), media: { ...base().media, ...pics }, ask: [{ id: "ask-a", title: "시안", options: [{ label: "A", media: ids }] }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.board.items.find((it) => it.id === "ask-a")?.options?.[0].mediaIds).toEqual(ids);
+  });
+
   it.each([
-    ["빈 목록", [], /1개에서 8개까지/],
-    ["9장", Array.from({ length: 9 }, () => "m-a"), /1개에서 8개까지/],
+    ["빈 목록", [], /1개에서 24개까지/],
+    ["25장", Array.from({ length: 25 }, () => "m-a"), /1개에서 24개까지/],
     ["같은 그림이 두 번", ["m-a", "m-a"], /options\[0\]\.media\[1\]: 「m-a」가 두 번 나옵니다/],
     ["없는 그림", ["m-a", "m-none"], /options\[0\]\.media\[1\]: media 목록에 「m-none」가 없습니다/],
     ["영상", ["m-v"], /「m-v」는 영상입니다/],
@@ -193,7 +202,7 @@ describe("판 파일(board.json) 확인", () => {
     expect(optionMediaIds({ mediaId: "a" })).toEqual(["a"]);
     expect(optionMediaIds({})).toEqual([]);
     expect(optionMediaIds({ mediaIds: ["a", 3, "", null, "b"] })).toEqual(["a", "b"]);
-    expect(optionMediaIds({ mediaIds: Array.from({ length: 12 }, (_, i) => `m${i}`) })).toHaveLength(8);
+    expect(optionMediaIds({ mediaIds: Array.from({ length: 30 }, (_, i) => `m${i}`) })).toHaveLength(24);
   });
 
   it("JSON 문법이 틀리면 한국어로 알려 준다", () => {
