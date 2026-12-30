@@ -1,6 +1,6 @@
 import { expect, test } from "./test.ts";
 import { deleteDocument, patchDocument, readTarget, setDocument, uploadFile } from "../scripts/emulator.ts";
-import { mediaFilePath, type Review } from "../model.ts";
+import { mediaFilePath, OPTION_MEDIA_MAX, type Review } from "../model.ts";
 import { ADMIN, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { boardReady, expectNoSideScroll, openLog, openRow, paneOf, signIn, trackRequests, waitForQuiet } from "./helpers.ts";
@@ -10,7 +10,7 @@ import { boardReady, expectNoSideScroll, openLog, openRow, paneOf, signIn, track
 const target = readTarget();
 const ITEM = `boardProjects/${PROJECT_A1}/items/ask-slot`;
 const MARKED = [7, 8, 10, 11, 12];
-const ids = (kind: string) => Array.from({ length: 24 }, (_, i) => `m-${kind}-${i + 1}`);
+const ids = (kind: string) => Array.from({ length: OPTION_MEDIA_MAX }, (_, i) => `m-${kind}-${i + 1}`);
 const REVIEW: Review = {
   now: "2차",
   fixes: [
@@ -95,7 +95,7 @@ for (const width of [1280, 390]) {
     await expect(pane.locator(".vh:visible")).toHaveText(["주신 의견을 이렇게 고쳤습니다", "고친 화면부터 보여 드립니다"]);
     // 질문의 설명(why)은 보이지 않는다.
     await expect(pane.locator(".desc")).toHaveCount(0);
-    const order = [...MARKED, ...Array.from({ length: 24 }, (_, i) => i + 1).filter((n) => !MARKED.includes(n))];
+    const order = [...MARKED, ...Array.from({ length: OPTION_MEDIA_MAX }, (_, i) => i + 1).filter((n) => !MARKED.includes(n))];
     await expect(pics.locator(".nb")).toHaveText(order.map(String));
     await expect(pics.locator(".nb.fixed")).toHaveCount(MARKED.length);
     await expectNoSideScroll(page);
@@ -119,6 +119,15 @@ for (const width of [1280, 390]) {
     await expect(viewer.locator(".nb")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(link).toBeFocused();
+    // 마지막 번호까지 그대로 열리고, 다음은 맨 앞(고친 그림)이다.
+    await pane.getByRole("button", { name: `${OPTION_MEDIA_MAX}번 화면 크게 보기`, exact: true }).click();
+    await expect(viewer.locator(".big-n")).toHaveText(`${OPTION_MEDIA_MAX}번`);
+    await expect(viewer.locator("img")).toBeVisible();
+    if (process.env.PICS_DIR) await page.screenshot({ path: `${process.env.PICS_DIR}/${width === 1280 ? "pc" : "phone"}-big.png` });
+    await viewer.getByRole("button", { name: "다음" }).click();
+    await expect(viewer.locator(".big-n")).toHaveText("7번 장바구니");
+    await page.keyboard.press("Escape");
+    if (process.env.PICS_DIR) await page.screenshot({ path: `${process.env.PICS_DIR}/${width === 1280 ? "pc" : "phone"}-end.png` });
 
     // 기록을 보고 와도 고른 것과 적던 글이 남는다. 기록의 그림은 열기 전에는 받지 않는다.
     await pane.getByRole("radio", { name: /고칠 곳이 있음/ }).check();
@@ -130,11 +139,11 @@ for (const width of [1280, 390]) {
     await expect(pane.locator(".fb").first().locator("p")).toHaveText(["12월 1일 현황판", ...REVIEW.past[0].said[0].text.split("\n")]);
     await expect(pane.getByRole("radio")).toHaveCount(0);
     await expect(pane.getByRole("textbox")).toHaveCount(0);
-    await expect(pics.locator(".nb")).toHaveText(Array.from({ length: 24 }, (_, i) => `${i + 1}`));
+    await expect(pics.locator(".nb")).toHaveText(Array.from({ length: OPTION_MEDIA_MAX }, (_, i) => `${i + 1}`));
     await pics.first().scrollIntoViewIfNeeded();
     await expect(pics.first().locator("img")).toBeVisible();
     await waitForQuiet(context);
-    expect(old.has("m-old-24")).toBe(false);
+    expect(old.has(`m-old-${OPTION_MEDIA_MAX}`)).toBe(false);
     await expectNoSideScroll(page);
     await shoot("past");
     await now.click();

@@ -1,6 +1,6 @@
 import { expect, test } from "./test.ts";
 import { patchDocument, readTarget, setDocument, uploadFile } from "../scripts/emulator.ts";
-import { mediaFilePath } from "../model.ts";
+import { mediaFilePath, OPTION_MEDIA_MAX } from "../model.ts";
 import { PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
 import { boardReady, paneOf, signIn, trackRequests, waitForQuiet } from "./helpers.ts";
@@ -71,13 +71,13 @@ for (const width of [1280, 400]) {
   });
 }
 
-for (const width of [1280, 390]) {
-  test(`폭 ${width}px: 그림 24장은 가까이 온 것만 받고, 끝까지 밀어 보고 크게 보기로 끝까지 넘긴다`, async ({ page, context }) => {
-    const ids = Array.from({ length: 24 }, (_, i) => `m-many-${i + 1}`);
+for (const [width, count] of [[1280, 25], [390, 25], [1280, OPTION_MEDIA_MAX], [390, OPTION_MEDIA_MAX]]) {
+  test(`폭 ${width}px: 그림 ${count}장은 가까이 온 것만 받고, 끝까지 밀어 보고 크게 보기로 끝까지 넘긴다`, async ({ page, context }) => {
+    const ids = Array.from({ length: count }, (_, i) => `m-many-${i + 1}`);
     const maker = await context.newPage();
     await maker.setViewportSize({ width: 200, height: 420 });
     for (const [i, id] of ids.entries()) {
-      await maker.setContent(`<body style="margin:0;height:420px;display:grid;place-items:center;font:700 72px sans-serif;background:hsl(${i * 15} 60% 88%)">${i + 1}</body>`);
+      await maker.setContent(`<body style="margin:0;height:420px;display:grid;place-items:center;font:700 72px sans-serif;background:hsl(${i * 12} 60% 88%)">${i + 1}</body>`);
       const path = mediaFilePath(PROJECT_A1, `${id}.png`);
       await uploadFile(target, path, await maker.screenshot(), "image/png");
       await setDocument(target, `boardProjects/${PROJECT_A1}/media/${id}`, { path, type: "image", caption: `${i + 1}번`, w: 200, h: 420 });
@@ -95,35 +95,35 @@ for (const width of [1280, 390]) {
     await boardReady(page);
     const pane = paneOf(page);
     const pics = pane.locator(".shots .pic");
-    await expect(pics).toHaveCount(24);
+    await expect(pics).toHaveCount(count);
     await pics.first().scrollIntoViewIfNeeded();
     await expect(pics.first().locator("img")).toBeVisible();
     await waitForQuiet(context);
     // 멀리 있는 그림은 아직 받지 않는다.
-    expect(got.size).toBeLessThan(24);
-    expect(got.has("m-many-24")).toBe(false);
+    expect(got.size).toBeLessThan(count);
+    expect(got.has(`m-many-${count}`)).toBe(false);
 
     for (const p of await pics.all()) {
       await p.scrollIntoViewIfNeeded();
       await expect(p.locator("img")).toBeVisible();
     }
-    expect(got.size).toBe(24);
+    expect(got.size).toBe(count);
     const boxes = await Promise.all((await pics.all()).map((p) => p.boundingBox()));
     const rows = new Set(boxes.map((b) => Math.round(b!.y))).size;
-    expect(rows).toBe(width === 1280 ? 5 : 1);
+    expect(rows).toBe(width === 1280 ? Math.ceil(count / 5) : 1);
 
     await pics.first().scrollIntoViewIfNeeded();
     await pane.getByRole("button", { name: "A안 1번 화면 크게 보기", exact: true }).click();
     const viewer = page.getByRole("dialog", { name: "화면 크게 보기" });
     const name = viewer.locator(".big-n");
-    for (let i = 2; i <= 24; i++) {
+    for (let i = 2; i <= count; i++) {
       await viewer.getByRole("button", { name: "다음" }).click();
       await expect(name).toHaveText(`A안 ${i}번`);
     }
     await viewer.getByRole("button", { name: "다음" }).click();
     await expect(name).toHaveText("A안 1번");
     await viewer.getByRole("button", { name: "이전" }).click();
-    await expect(name).toHaveText("A안 24번");
+    await expect(name).toHaveText(`A안 ${count}번`);
     await page.keyboard.press("Escape");
 
     if (process.env.PICS_DIR) {
@@ -132,7 +132,7 @@ for (const width of [1280, 390]) {
         window.scrollTo(0, 0);
         (document.activeElement as HTMLElement | null)?.blur();
       });
-      await page.screenshot({ path: `${process.env.PICS_DIR}/${width === 1280 ? "pc" : "phone"}-24.png`, fullPage: true });
+      await page.screenshot({ path: `${process.env.PICS_DIR}/${width === 1280 ? "pc" : "phone"}-${count}.png`, fullPage: true });
     }
   });
 }
