@@ -161,6 +161,20 @@ describe("판 올리기 — 무엇을 쓰는가", () => {
     expect(fake.files.size).toBe(0);
   });
 
+  it("질문의 버전(review): 문서에 실리고, 옛 그림의 파일도 남는다. 빼고 다시 올리면 함께 사라진다", async () => {
+    const fake = seeded();
+    const input = { projectId: PID, headline: "가", week: 0, weeksTotal: 0 };
+    const review = { now: "2차", fixes: [{ text: "크게", pics: [1] }], marked: [1], pics: ["m-b"], past: [{ name: "1차", said: [{ from: "현황판", text: "크게\n진하게" }], pics: ["m-a"] }] };
+    const board = boardOf({ ...input, ask: [{ id: "ask-a", title: "화면", review }], media: { "m-a": { file: "a.png" }, "m-b": { file: "b.png" } } });
+    for (let i = 0; i < 2; i++) await publishBoard(fake.store, board, FILES, { now: NOW });
+    expect(fake.docs.get(`${BASE}/items/ask-a`)).toMatchObject({ review });
+    expect([...fake.files.keys()].sort()).toEqual([`${BASE}/media/m-a.png`, `${BASE}/media/m-b.png`]);
+
+    await publishBoard(fake.store, boardOf({ ...input, ask: [{ id: "ask-a", title: "화면" }] }), new Map(), { now: NOW });
+    expect(fake.docs.get(`${BASE}/items/ask-a`)).not.toHaveProperty("review");
+    expect(fake.files.size).toBe(0);
+  });
+
   it("항목 · 그림 정보 · 파일을 쓰고, 프로젝트 문서는 판의 내용만 고친다", async () => {
     const fake = seeded();
     const { title, plan } = await publishBoard(fake.store, first(), FILES, { now: NOW });

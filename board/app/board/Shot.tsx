@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { MediaView } from "../data";
 import { useMedia } from "../media";
 
@@ -24,14 +24,15 @@ export function ratioOf(media: MediaView): number {
 /**
  * 화면 그림 한 장. 그림 그대로 놓는다(기기 틀은 시안 그림에 이미 그려져 있다).
  * 파일은 화면 가까이 왔을 때 로그인한 사람의 자격으로 받는다. 받기 전에도 자리는 같은 크기라 화면이 밀리지 않는다.
- * onZoom 이 있으면 누를 수 있다.
+ * onZoom 이 있으면 누를 수 있다. children 은 그림 위에 얹는 표시(번호)다.
  */
-export function Shot({ media, label, onZoom }: Pic & { onZoom?: (e: MouseEvent<HTMLButtonElement>) => void }) {
+export function Shot({ media, label, onZoom, children }: Pic & { onZoom?: (e: MouseEvent<HTMLButtonElement>) => void; children?: ReactNode }) {
   const { spot, state, url } = useMedia<HTMLSpanElement>(media.path);
   const screen = (
     <span className="scr" ref={spot} style={{ aspectRatio: ratioOf(media) }} data-state={state}>
       {state === "ready" && <img src={url} alt="" draggable={false} />}
       {state === "failed" && <span className="miss">불러오지 못했습니다</span>}
+      {children}
     </span>
   );
   if (!onZoom || state === "failed") {

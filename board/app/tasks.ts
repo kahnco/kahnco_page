@@ -89,7 +89,8 @@ export function buildRows(tasks: readonly TaskRow[], items: readonly ItemView[],
   const asks = items.flatMap((ask): Row[] => {
     if (ask.kind !== "ask" || ask.closed || used.has(ask) || (grouped && answered.has(ask.id))) return [];
     const title = ask.short || ask.title;
-    const body = [title !== ask.title && ask.title, ask.why].filter(Boolean).join("\n");
+    // 버전을 나눠 보이는 질문은 제목 아래가 바로 버전이다. 설명은 두지 않는다.
+    const body = ask.review ? "" : [title !== ask.title && ask.title, ask.why].filter(Boolean).join("\n");
     return [{ id: ask.id, title, due: ask.due, body, parts: [{ kind: "ask", key: ask.id, ask }] }];
   });
   const steps = guide.flatMap((step, i): Row[] => {

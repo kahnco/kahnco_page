@@ -3,7 +3,7 @@
 // 올리기 스크립트(publish.ts)가 이 파일을 읽어 현황판에 반영한다. 모양이 틀리면 한국어 문장으로 무엇이 틀렸는지 알려 준다.
 // 예시: board/examples/motungi-order-app/board.json
 
-import { ANSWER_LIMITS, looksSecret, OPTION_MEDIA_MAX, TASK_LIMITS, TEXT_FORMATS, UPLOAD_KEY, type GuideStep, type ItemKind, type LinkStep, type Stage, type SubmitField, type TaskRow, type TextFormat } from "../model.ts";
+import { ANSWER_LIMITS, looksSecret, OPTION_MEDIA_MAX, REVIEW_LIMITS, TASK_LIMITS, TEXT_FORMATS, UPLOAD_KEY, type GuideStep, type ItemKind, type LinkStep, type Review, type Stage, type SubmitField, type TaskRow, type TextFormat } from "../model.ts";
 import { ACCEPTED, extensionOf, FORMATS, type MediaKind } from "./media-file.ts";
 
 /** 올릴 항목 하나. Firestore 의 items/{id} 문서가 된다. */
@@ -27,6 +27,7 @@ export interface BoardFileItem {
   short?: string;
   memoHint?: string;
   closed?: boolean;
+  review?: Review;
 }
 
 /** 올릴 그림 · 영상 · 첨부 파일 하나. Firestore 의 media/{id} 문서와 Storage 의 파일이 된다. */
@@ -82,7 +83,8 @@ const LISTS: { key: "done" | "doing" | "ask" | "todo"; label: string }[] = [
 
 const ROOT_KEYS = ["projectId", "headline", "week", "weeksTotal", "schedule", "stages", "guide", "tasks", "tasksNote", "faq", "done", "doing", "ask", "todo", "media"];
 const ITEM_KEYS = ["id", "title", "when", "body", "media", "before", "after", "files"];
-const ASK_KEYS = ["id", "title", "when", "short", "why", "options", "due", "memoHint", "closed"];
+const ASK_KEYS = ["id", "title", "when", "short", "why", "options", "due", "memoHint", "closed", "review"];
+const REVIEW_KEYS = ["now", "fixes", "marked", "pics", "past"];
 const OPTION_KEYS = ["label", "desc", "recommended", "media"];
 const GUIDE_KEYS = ["title", "body", "list", "done", "upload", "submit"];
 const SUBMIT_KEYS: Record<SubmitField["kind"], string[]> = {
@@ -347,6 +349,81 @@ export function validateBoardFile(input: unknown): BoardFileResult {
     return value;
   };
 
+  /** 차례대로 보일 그림 이름들. 비었거나 너무 많거나 두 번 나오면 알린다. */
+  const pictures = (value: unknown, where: string, shape: string): string[] => {
+    if (!Array.isArray(value) || value.length === 0 || value.length > OPTION_MEDIA_MAX) {
+      bad(where, shape);
+      return [];
+    }
+    const ids: string[] = [];
+    value.forEach((m: unknown, k: number) => {
+      const id = ref(m, `${where}[${k}]`, "image");
+      if (!id) return;
+      if (ids.includes(id)) bad(`${where}[${k}]`, `「${id}」가 두 번 나옵니다.`);
+      else ids.push(id);
+    });
+    return ids;
+  };
+
+  /** 1개에서 max 개까지의 { } 목록. */
+  const blocks = (value: unknown, where: string, max: number, keys: string[]): { raw: Record<string, unknown>; at: string }[] => {
+    if (!Array.isArray(value) || value.length === 0 || value.length > max) {
+      bad(where, `[ ] 로 감싼 { ${keys.join(", ")} } 목록이고 1개에서 ${max}개까지입니다.`);
+      return [];
+    }
+    return value.flatMap((raw: unknown, i: number) => {
+      const at = `${where}[${i}]`;
+      if (!isObject(raw)) {
+        bad(at, `{ ${keys.join(", ")} } 로 적습니다.`);
+        return [];
+      }
+      onlyKeys(raw, keys, at);
+      return [{ raw, at }];
+    });
+  };
+
+  /** 질문의 버전(지금 것과 지난 기록). */
+  const reviewOf = (raw: unknown, where: string): Review | undefined => {
+    if (!isObject(raw)) {
+      bad(where, `{ ${REVIEW_KEYS.join(", ")} } 로 적습니다.`);
+      return undefined;
+    }
+    onlyKeys(raw, REVIEW_KEYS, where);
+    const shape = `[ ] 로 감싼 그림 이름 목록이고 1개에서 ${OPTION_MEDIA_MAX}개까지입니다.`;
+    const now = str(raw, "now", where, REVIEW_LIMITS.name) ?? "";
+    const pics = pictures(raw.pics, `${where}.pics`, shape);
+    // 번호는 적힌 목록의 길이로 본다. 이름 하나가 틀렸다고 번호까지 틀렸다고 하지 않는다.
+    const count = Array.isArray(raw.pics) ? raw.pics.length : 0;
+    const numbers = (value: unknown, at: string): number[] => {
+      if (!Array.isArray(value) || value.length === 0) {
+        bad(at, "[ ] 로 감싼 그림 번호 목록이고 1개 이상이어야 합니다.");
+        return [];
+      }
+      value.forEach((n: unknown, i: number) => {
+        if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > count) bad(`${at}[${i}]`, `그림 번호 ${JSON.stringify(n)} 이 pics 에 없습니다. 1에서 ${count} 사이의 정수로 적습니다.`);
+        else if (value.indexOf(n) !== i) bad(`${at}[${i}]`, `${n} 이 두 번 나옵니다.`);
+      });
+      return value as number[];
+    };
+    const fixes = blocks(raw.fixes, `${where}.fixes`, REVIEW_LIMITS.fixes, ["text", "pics"]).map(({ raw: f, at }) => ({
+      text: str(f, "text", at, REVIEW_LIMITS.fixText) ?? "",
+      pics: numbers(f.pics, `${at}.pics`),
+    }));
+    const marked = numbers(raw.marked, `${where}.marked`);
+    const names = new Set([now]);
+    const past = blocks(raw.past, `${where}.past`, REVIEW_LIMITS.past, ["name", "said", "pics"]).map(({ raw: p, at }) => {
+      const name = str(p, "name", at, REVIEW_LIMITS.name) ?? "";
+      if (name && names.has(name)) bad(`${at}.name`, `「${name}」가 두 번 나옵니다.`);
+      names.add(name);
+      const said = blocks(p.said, `${at}.said`, REVIEW_LIMITS.said, ["from", "text"]).map(({ raw: q, at: spot }) => ({
+        from: str(q, "from", spot, REVIEW_LIMITS.from) ?? "",
+        text: str(q, "text", spot, REVIEW_LIMITS.saidText) ?? "",
+      }));
+      return { name, said, pics: pictures(p.pics, `${at}.pics`, shape) };
+    });
+    return { now, fixes, marked, pics, past };
+  };
+
   // 항목
   const items: BoardFileItem[] = [];
   const seen = new Set<string>();
@@ -409,16 +486,7 @@ export function validateBoardFile(input: unknown): BoardFileResult {
             // 그림은 이름 하나 또는 이름 목록. 화면은 선택지 아래에 크게 늘어놓는다.
             const mediaIds: string[] = [];
             if (Array.isArray(o.media)) {
-              if (o.media.length === 0 || o.media.length > OPTION_MEDIA_MAX) {
-                bad(`${at}.media`, `그림 이름 하나, 또는 [ ] 로 감싼 그림 이름 목록(1개에서 ${OPTION_MEDIA_MAX}개까지)이어야 합니다.`);
-              } else {
-                o.media.forEach((m: unknown, k: number) => {
-                  const id2 = ref(m, `${at}.media[${k}]`, "image");
-                  if (!id2) return;
-                  if (mediaIds.includes(id2)) bad(`${at}.media[${k}]`, `「${id2}」가 두 번 나옵니다.`);
-                  else mediaIds.push(id2);
-                });
-              }
+              mediaIds.push(...pictures(o.media, `${at}.media`, `그림 이름 하나, 또는 [ ] 로 감싼 그림 이름 목록(1개에서 ${OPTION_MEDIA_MAX}개까지)이어야 합니다.`));
             } else if (o.media !== undefined) {
               const id2 = ref(o.media, `${at}.media`, "image");
               if (id2) mediaIds.push(id2);
@@ -431,6 +499,10 @@ export function validateBoardFile(input: unknown): BoardFileResult {
             });
           });
           if (recommended > 1) bad(`${where}.options`, "추천은 한 선택지에만 표시합니다.");
+        }
+        if (raw.review !== undefined) {
+          item.review = reviewOf(raw.review, `${where}.review`);
+          if (item.options?.some((o) => o.mediaIds)) bad(`${where}.options`, "review 가 있는 질문의 선택지에는 그림(media)을 적지 않습니다. 그림은 review.pics 에 적습니다.");
         }
       } else {
         item.body = str(raw, "body", where, 2000, false);
