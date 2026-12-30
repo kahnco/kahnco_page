@@ -290,7 +290,7 @@ export interface AskOption {
 }
 
 /** 선택지 하나에 붙일 수 있는 그림 수. */
-export const OPTION_MEDIA_MAX = 8;
+export const OPTION_MEDIA_MAX = 24;
 
 /** 선택지의 그림 목록. 예전 판(그림 한 장, mediaId)도 한 장짜리 목록으로 읽는다. */
 export function optionMediaIds(o: { mediaIds?: unknown; mediaId?: unknown }): string[] {
