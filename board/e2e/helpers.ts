@@ -273,9 +273,13 @@ export const ALL_PROJECT_MARKERS = PROJECTS.flatMap((p) => [p.id, p.title, p.hea
 
 /** 「보내 주실 것」의 줄 하나(제목으로). 누르면 그 줄이 열린다. */
 export const rowOf = (page: Page, title: string) => page.locator(".row", { hasText: title });
-/** 그 줄을 연다. 이미 열려 있으면 그대로 둔다(휴대폰에서는 다시 누르면 접힌다). */
+/** 제목 줄의 단추. 「보내신 것」은 하나라도 다 보낸 뒤에만 있다. */
+export const tabOf = (page: Page, name: "보내 주실 것" | "보내신 것") => page.locator(".tabs button", { hasText: name });
+/** 그 줄을 연다. 다른 쪽(보내신 것 · 보내 주실 것)에 있으면 그쪽을 먼저 연다. 이미 열려 있으면 그대로 둔다(휴대폰에서는 다시 누르면 접힌다). */
 export async function openRow(page: Page, title: string) {
   const row = rowOf(page, title);
+  await expect(row).toBeAttached();
+  if (!(await row.isVisible())) await page.locator('.tabs button[aria-pressed="false"]').click();
   if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
   await expect(row).toHaveAttribute("aria-expanded", "true");
 }

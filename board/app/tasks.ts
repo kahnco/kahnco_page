@@ -129,6 +129,16 @@ export function rowState(row: Row, ready: boolean, got: Got): RowState {
   return states.find((s) => s === "open") ?? states.find((s) => s === "waiting") ?? "sent";
 }
 
+/**
+ * 줄을 「보내 주실 것」과 「보내신 것」으로 나눈다(줄의 자리들, 차례는 그대로). 다 받은 줄만 보내신 것이다.
+ * keep 은 받았어도 아직 옮기지 않을 줄: 파일 여럿 가운데 일부만 올라가, 보고 있는 줄에 알릴 것이 남아 있을 때다.
+ */
+export function splitRows(states: readonly RowState[], keep = -1): { todo: number[]; sent: number[] } {
+  const all = states.map((_, i) => i);
+  const moved = (i: number) => states[i] === "sent" && i !== keep;
+  return { todo: all.filter((i) => !moved(i)), sent: all.filter(moved) };
+}
+
 /** 다음에 열 줄: from 다음부터 한 바퀴 돌아 보낼 것이 있는 첫 줄. 없으면 기다리는 줄 → 잠긴 줄 → 설명 줄. 전부 보냈으면 -1. */
 export function nextRow(states: readonly RowState[], from = -1): number {
   const order = states.map((_, i) => (from + 1 + i) % states.length);

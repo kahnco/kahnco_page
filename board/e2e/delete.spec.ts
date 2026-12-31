@@ -126,7 +126,7 @@ test("(어) 관리자가 프로젝트를 지우면 그 고객은 바로 보지 �
   await expect(paneOf(person).locator("img").first()).toHaveAttribute("src", /^blob:/);
   await paneOf(person).getByRole("checkbox", { name: "30분 간격 고르기" }).check();
   await paneOf(person).getByRole("button", { name: "30분 간격으로 정하기" }).click();
-  await expect(rowOf(person, "받으러 오는 시간 간격")).toContainText("보냄");
+  await expect(rowOf(person, "받으러 오는 시간 간격")).toHaveClass("row sent");
   await waitForQuiet(ctx);
 
   const token = await tokenFor(NARAE.email, NARAE.password);

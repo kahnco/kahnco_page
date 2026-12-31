@@ -2,7 +2,7 @@ import { expect, test, type Page } from "./test.ts";
 import { patchDocument, readTarget } from "../scripts/emulator.ts";
 import { PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
-import { boardReady, openLog, paneOf, rowOf, signIn, trackRequests, waitForQuiet, watch } from "./helpers.ts";
+import { boardReady, openLog, openRow, paneOf, rowOf, signIn, trackRequests, waitForQuiet, watch } from "./helpers.ts";
 
 // 고객이 절차의 칸에 글을 보내고, 같은 프로젝트의 사람이 본다. 묶음(tasks)이 없는 예전 판에서도 단계마다 한 줄로 보인다.
 
@@ -29,7 +29,7 @@ test.afterAll(async () => {
 const open = async (page: Page, title: string, who: { email: string; password: string } = PEOPLE.dohyun) => {
   await signIn(page, who, `/p/${PROJECT_A1}`);
   await boardReady(page);
-  await rowOf(page, title).click();
+  await openRow(page, title);
 };
 const send = (page: Page) => paneOf(page).getByRole("button", { name: "보내기" });
 
@@ -53,7 +53,7 @@ test("번호: 모양이 맞아야 보내기가 켜지고, 보내면 다음 줄�
   await expect(rowOf(page, "번호 신청")).toHaveClass("row sent");
 
   // 잘못 보냈으면 다시 보낸다. 새것이 지금 것이고 예전 것은 끝난 일에 남는다.
-  await rowOf(page, "번호 신청").click();
+  await openRow(page, "번호 신청");
   await expect(paneOf(page).locator(".got")).toHaveText(/^\d+월 \d+일 보내신 것: 123456789$/);
   await box.fill("987654321");
   await box.press("Enter");
@@ -98,7 +98,8 @@ test("카드 번호처럼 보이는 숫자 · 비밀번호 낱말 · 이메일�
   await rowOf(page, "회사 메일").click();
   await box.fill("Dev@Archcare.co.kr");
   await send(page).click();
-  await rowOf(page, "회사 메일").click();
+  await expect(rowOf(page, "회사 메일")).toHaveClass("row sent");
+  await openRow(page, "회사 메일");
   await expect(paneOf(page).locator(".got")).toHaveText(/dev@archcare\.co\.kr$/);
   expect(posts).toBe(1);
 });
@@ -110,8 +111,8 @@ test("보내지 못하면 알리고 적은 것은 그대로 둔다", async ({ pa
   await paneOf(page).getByRole("button", { name: "초대했습니다" }).click();
   await expect(paneOf(page).getByRole("alert")).toBeVisible();
   await expect(paneOf(page).getByLabel("메모")).toHaveValue("애플 · 구글");
-  await expect(rowOf(page, "초대")).not.toContainText("보냄");
+  await expect(rowOf(page, "초대")).toHaveClass("row");
   await patchDocument(target, `boardPeople/${PEOPLE.dohyun.email}`, { active: true });
   await paneOf(page).getByRole("button", { name: "초대했습니다" }).click();
-  await expect(rowOf(page, "초대")).toContainText("보냄");
+  await expect(rowOf(page, "초대")).toHaveClass("row sent");
 });

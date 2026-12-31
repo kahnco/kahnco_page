@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GuideStep, TaskRow } from "../model";
 import type { ItemView } from "./data";
-import { buildRows, dueLabel, isReady, nextNews, nextRow, partState, rowState, toTasks, type Got } from "./tasks";
+import { buildRows, dueLabel, isReady, nextNews, nextRow, partState, rowState, splitRows, toTasks, type Got } from "./tasks";
 
 const ask = (id: string, more: Partial<ItemView> = {}) =>
   ({ id, kind: "ask", title: `질문 ${id}`, when: "", body: "", mediaIds: [], fileIds: [], options: [], closed: false, ...more }) as unknown as ItemView;
@@ -64,6 +64,11 @@ describe("줄의 상태", () => {
   it("앞 단계를 판에서 끝냈으면 막지 않는다", () => {
     expect(isReady({ ...rows[1], after: { part: "logo", label: "" } }, [], guide, none)).toBe(true);
     expect(isReady({ ...rows[1], after: { part: "gone", label: "" } }, [], guide, none)).toBe(true);
+  });
+  it("나누기: 다 받은 줄만 보내신 것. 기다리는 · 잠긴 · 설명 줄은 남고, 붙잡아 둔 줄은 옮기지 않는다", () => {
+    expect(splitRows(["sent", "waiting", "locked", "sent", "info", "open"])).toEqual({ todo: [1, 2, 4, 5], sent: [0, 3] });
+    expect(splitRows(["sent", "open", "sent"], 2)).toEqual({ todo: [1, 2], sent: [0] });
+    expect(splitRows([])).toEqual({ todo: [], sent: [] });
   });
   it("다음 줄: 보낸 줄 다음부터 한 바퀴, 보낼 것이 없으면 기다리는 줄, 전부 보냈으면 없음", () => {
     expect(nextRow(["open", "sent", "open", "locked"], 1)).toBe(2);

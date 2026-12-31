@@ -51,7 +51,7 @@ function firstViewThisSession(uid: string, projectId: string): boolean {
 }
 
 /**
- * 현황판(12-24 시안 「A」). 위에 지금 상태 한 문장과 진행 막대, 그 아래 「보내 주실 것」 카드 하나
+ * 현황판(12-24 시안 「A」). 위에 지금 상태 한 문장과 진행 막대, 그 아래 「보내 주실 것 · 보내신 것」 카드 하나
  * (왼쪽 줄 목록, 오른쪽에 열린 줄 하나), 맨 아래 글자 링크 셋(끝난 일 · 자주 묻는 질문 · 카카오톡 문의).
  * 끝난 프로젝트는 보낼 것이 없으므로 그 자리에 끝난 일 목록이 그대로 놓인다.
  * 관리자가 「고객 화면 보기」로 들어오면 같은 화면을 읽기만 한다(보내기 · 열람 기록 없음).
@@ -97,7 +97,8 @@ export function BoardScreen({ who, email, single, admin, onWaiting }: BoardScree
     };
   }, [projectId, admin]);
 
-  // 줄은 화면을 열 때의 자료로 한 번 정한다. 보는 동안 답을 보내도 줄이 사라지거나 자리를 옮기지 않는다.
+  // 줄은 화면을 열 때의 자료로 한 번 정한다. 보는 동안 답을 보내도 줄이 사라지지 않는다.
+  // 다 보낸 줄은 Todo 가 「보내신 것」으로 옮긴다.
   const opened = state.step === "ready" ? state.board : undefined;
   const rows = useMemo(
     () => (opened ? buildRows(opened.tasks, opened.items, opened.guide, new Set(opened.answers.map((a) => a.itemId))) : []),

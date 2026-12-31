@@ -83,7 +83,7 @@ test("(나) 프로젝트가 하나뿐이면 목록 없이 바로 그 현황판�
   await expect(page.locator(".gn-brand")).toHaveText("칸코테크 현황판");
   await expect(page.getByRole("link", { name: "내 프로젝트 목록으로" })).toHaveCount(0);
   await expect(page.getByText("맡기신 프로젝트입니다")).toHaveCount(0);
-  await expect(page.locator(".todo")).toHaveText("보내 주실 것지금은 보내 주실 것이 없습니다.");
+  await expect(page.locator(".todo")).toHaveText("보내 주실 것지금 보내 주실 것이 없습니다. 감사합니다.");
 
   // 고객 B 에게는 고객 A 의 것이 없다.
   await net.expectNowhere([PROJECT_A1, PROJECT_A2, "모퉁이빵집", PEOPLE.seojin.email]);
