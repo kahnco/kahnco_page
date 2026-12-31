@@ -16,7 +16,7 @@ import { FAQ } from "../app/faq.ts";
 import { ADMIN, CLIENT_B_MARKERS, PAST_ANSWERS, PEOPLE, PROJECT_A1, PROJECT_A2, PROJECT_B1 } from "../scripts/fixtures.ts";
 import { publishDir } from "../scripts/publish.ts";
 import { EXAMPLE_DIR, seed } from "../scripts/seed.ts";
-import { boardReady, expectNoSideScroll, openLog, openRow, paneOf, readStatus, rowOf, signIn, tokenFor, trackRequests, waitForQuiet, watch } from "./helpers.ts";
+import { boardReady, expectNoSideScroll, openLog, openRow, paneOf, readStatus, rowOf, signIn, tabOf, tokenFor, trackRequests, waitForQuiet, watch } from "./helpers.ts";
 
 // 현황판의 내용: 그림 · 영상, 크게 보기, 답 보내기, 끝난 일, 자주 묻는 질문, 열람 기록, 관리자의 읽기 전용 화면.
 // 씨앗의 판에는 묶음(tasks)이 없다. 예전 판이 새 화면에서 그대로 보이고 답할 수 있는지를 여기서 함께 본다.
@@ -28,7 +28,7 @@ const A1 = `boardProjects/${PROJECT_A1}`;
 const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
 const SLOT = "받으러 오는 시간 간격";
 const SOLDOUT = "다 팔린 빵 표시";
-/** 아직 보내지 않은 질문 수(줄에 「보냄」이 없는 것). */
+/** 아직 보내지 않은 질문 수(「보내 주실 것」에 있는 것). */
 const left = async (page: Page) => (await page.locator('.row:not(.sent)').allInnerTexts()).filter((t) => t.includes("까지")).length;
 /** 열린 줄에서 그 안을 보고 고른 뒤 보낸다. */
 async function choose(page: Page, name: string) {
@@ -210,7 +210,7 @@ test("받지 못한 그림은 조용한 빈 자리가 된다. 요청을 되풀�
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await choose(page, "30분 간격");
-  await expect(rowOf(page, SLOT)).toContainText("보냄");
+  await expect(rowOf(page, SLOT)).toHaveClass("row sent");
 });
 
 test("보기와 고르기는 따로다: 처음에는 아무것도 골라져 있지 않고, 다른 안을 봐도 고른 것이 바뀌지 않는다. 보내면 다음 줄이 열린다", async ({ page }) => {
@@ -241,7 +241,7 @@ test("보기와 고르기는 따로다: 처음에는 아무것도 골라져 있�
   await go.click();
 
   await expect(rowOf(page, SLOT)).toHaveClass("row sent");
-  await expect(rowOf(page, SLOT)).toContainText("보냄");
+  await expect(rowOf(page, SLOT)).toHaveClass("row sent");
   await expect(paneOf(page).locator("h2")).toHaveText(SOLDOUT);
   await expect(paneOf(page).locator(".note")).toHaveText(`${SLOT} 잘 받았습니다.`);
   await expect(paneOf(page).locator(".note")).toBeFocused();
@@ -268,8 +268,8 @@ test("의견만 적어도 보낸다: 「다른 의견」 답이 된다. 다시 �
   await expect(paneOf(page).getByRole("button", { name: "보내기" })).toBeDisabled();
   await paneOf(page).getByLabel("의견").fill("15분 간격");
   await paneOf(page).getByRole("button", { name: "보내기" }).click();
-  await expect(rowOf(page, SLOT)).toContainText("보냄");
-  await rowOf(page, SLOT).click();
+  await expect(rowOf(page, SLOT)).toHaveClass("row sent");
+  await openRow(page, SLOT);
   await expect(paneOf(page).locator(".got")).toHaveText(/보내신 것: 다른 의견: 15분 간격$/);
   await expect(paneOf(page).getByLabel("의견")).toHaveValue("");
   await expect(paneOf(page).getByRole("checkbox")).not.toBeChecked();
@@ -284,7 +284,7 @@ test("의견만 적어도 보낸다: 「다른 의견」 답이 된다. 다시 �
   await openBoard(p2, PEOPLE.dohyun);
   // 이미 보낸 줄이 아니라 아직 보내지 않은 첫 줄이 열려 있다.
   await expect(paneOf(p2).locator("h2")).toHaveText(SOLDOUT);
-  await rowOf(p2, SLOT).click();
+  await openRow(p2, SLOT);
   await expect(paneOf(p2).locator(".got")).toHaveText(/윤서진 님이 보낸 것: 30분 간격 · 메모: 주말만 1시간$/);
   await expect((await openLog(p2)).locator("li", { hasText: SLOT })).toHaveText([/30분 간격 · 메모: 주말만 1시간$/, /다른 의견: 15분 간격$/]);
   await other.close();
@@ -305,13 +305,13 @@ test("그림 없는 선택지는 라디오 한 줄씩(「기타」는 의견 칸
   await line.click({ position: { x: box.width - 6, y: 10 } });
   await expect(paneOf(page).getByRole("radio").nth(1)).toBeChecked();
   await paneOf(page).getByRole("button", { name: "보내기" }).click();
-  await expect(rowOf(page, "어디에 인쇄하나요?")).toContainText("보냄");
+  await expect(rowOf(page, "어디에 인쇄하나요?")).toHaveClass("row sent");
 
   await rowOf(page, "가게 이름을 어떻게 적을까요?").click();
   await expect(paneOf(page).getByRole("radio")).toHaveCount(0);
   await paneOf(page).getByRole("textbox").fill("모퉁이");
   await paneOf(page).getByRole("button", { name: "보내기" }).click();
-  await expect(rowOf(page, "가게 이름을 어떻게 적을까요?")).toContainText("보냄");
+  await expect(rowOf(page, "가게 이름을 어떻게 적을까요?")).toHaveClass("row sent");
   expect((await answersOf()).map((d) => [stringOf(d.fields.itemId), stringOf(d.fields.choice), stringOf(d.fields.memo)]).sort()).toEqual([["ask-name", "", "모퉁이"], ["ask-print", "영수증 프린터", ""]]);
 });
 
@@ -328,7 +328,7 @@ test("「보내기」를 잇달아 눌러도 답은 하나만 간다", async ({ 
   await form.locator(".go").dblclick();
   await expect(form.locator(".go")).toBeDisabled();
   await form.evaluate((f: HTMLFormElement) => f.requestSubmit());
-  await expect(rowOf(page, SLOT)).toContainText("보냄");
+  await expect(rowOf(page, SLOT)).toHaveClass("row sent");
   await net.settle();
   expect(await answersOf()).toHaveLength(1);
 });
@@ -345,7 +345,7 @@ test("연결이 끊겼거나 서버가 거절하면 알리고, 고른 것과 의
     await expect(pane.getByLabel("의견")).toHaveValue("주말에는 1시간이 좋겠어요");
     await expect(pane.getByRole("checkbox")).toBeChecked();
     await expect(go).toBeEnabled();
-    await expect(rowOf(page, SLOT)).not.toContainText("보냄");
+    await expect(rowOf(page, SLOT)).toHaveClass("row");
     expect(await answersOf()).toHaveLength(0);
   };
   await context.setOffline(true);
@@ -356,7 +356,7 @@ test("연결이 끊겼거나 서버가 거절하면 알리고, 고른 것과 의
   await failed();
   await patchDocument(target, `boardPeople/${PEOPLE.seojin.email}`, { active: true });
   await go.click();
-  await expect(rowOf(page, SLOT)).toContainText("보냄");
+  await expect(rowOf(page, SLOT)).toHaveClass("row sent");
   const docs = await answersOf();
   expect(docs).toHaveLength(1);
   expect(stringOf(docs[0].fields.memo)).toBe("주말에는 1시간이 좋겠어요");
@@ -490,12 +490,12 @@ test("관리자의 「고객 화면 보기」는 읽기만 한다: 같은 화면
   await boardReady(page);
   // 고객이 보는 것과 같은 줄. 고객이 보낸 답도 보인다.
   await expect(h1(page)).toHaveText("지금은 예약 시간을 고르는 화면을 만들고 있습니다");
-  await expect(page.locator(".row > span:first-child")).toHaveText([SLOT, SOLDOUT, "스토어 계정", "가게 태블릿"]);
+  await expect(page.locator(".row > span:first-child")).toHaveText([SLOT, "스토어 계정", "가게 태블릿", SOLDOUT]);
   expect(await left(page)).toBe(1);
   await expect(paneOf(page).getByRole("checkbox")).toBeDisabled();
   await expect(paneOf(page).getByLabel("의견")).toBeDisabled();
   await expect(paneOf(page).getByRole("button", { name: "보내기" })).toBeDisabled();
-  await rowOf(page, SOLDOUT).click();
+  await openRow(page, SOLDOUT);
   await expect(paneOf(page).locator(".got")).toHaveText(/윤서진 님이 보낸 것: 목록에서 숨기기$/);
   // 보기(다른 안 보기 · 크게 보기 · 끝난 일)는 된다.
   await paneOf(page).getByRole("button", { name: "목록에서 숨기기", exact: true }).click();
@@ -529,7 +529,7 @@ test("관리자의 「고객 화면 보기」는 읽기만 한다: 같은 화면
 test("판을 다시 올려도 답은 그대로다. 목록의 「확인해 주실 것」 건수는 올릴 때 답을 세어 맞춘다", async ({ page }) => {
   await openBoard(page, PEOPLE.seojin);
   await choose(page, "30분 간격");
-  await expect(rowOf(page, SLOT)).toContainText("보냄");
+  await expect(rowOf(page, SLOT)).toHaveClass("row sent");
   const before = JSON.stringify(await listDocuments(target, `${A1}/answers`));
   const members = JSON.stringify((await getDocumentFields(target, A1))!.memberEmails);
   const events = JSON.stringify(await listDocuments(target, `${A1}/events`));
@@ -549,7 +549,7 @@ test("판을 다시 올려도 답은 그대로다. 목록의 「확인해 주실
   await expect(page.locator("ol.list > li").first()).toContainText("확인해 주실 것 1건");
   await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
   await boardReady(page);
-  await expect(rowOf(page, SLOT)).toContainText("보냄");
+  await expect(rowOf(page, SLOT)).toHaveClass("row sent");
   expect(await left(page)).toBe(1);
   await expect(await openLog(page)).toContainText(`${SLOT}: 30분 간격`);
 });
@@ -572,7 +572,7 @@ test("답하면 목록의 건수도 바로 준다: 판을 다시 올리지 않�
   await boardReady(page);
   expect(await left(page)).toBe(2);
   await choose(page, "30분 간격");
-  await expect(rowOf(page, SLOT)).toContainText("보냄");
+  await expect(rowOf(page, SLOT)).toHaveClass("row sent");
   await net.settle();
   const asked = net.requests.length;
   await page.getByRole("link", { name: "내 프로젝트" }).click();
@@ -590,7 +590,7 @@ test("답하면 목록의 건수도 바로 준다: 판을 다시 올리지 않�
   await page.getByRole("link", { name: /모퉁이빵집 예약 주문 앱/ }).click();
   await openRow(page, SOLDOUT);
   await choose(page, "목록에서 숨기기");
-  await expect(rowOf(page, SOLDOUT)).toContainText("보냄");
+  await expect(rowOf(page, SOLDOUT)).toHaveClass("row sent");
   await page.getByRole("link", { name: "내 프로젝트" }).click();
   await expect(page.locator("ol.list > li").first()).not.toContainText("확인해 주실 것");
   await page.goto("/");
@@ -603,7 +603,7 @@ test("빈 상태: 보낼 것이 없는 판, 모두 보낸 뒤, 끝난 프로젝�
   const base = `boardProjects/${PROJECT_B1}`;
   const net = watch(page);
   await openBoard(page, PEOPLE.maru, PROJECT_B1);
-  await expect(page.locator(".todo")).toHaveText("보내 주실 것지금은 보내 주실 것이 없습니다.");
+  await expect(page.locator(".todo")).toHaveText("보내 주실 것지금 보내 주실 것이 없습니다. 감사합니다.");
   await expect(page.locator(".stages")).toHaveCount(0);
 
   // 아무것도 없는 프로젝트
@@ -619,14 +619,15 @@ test("빈 상태: 보낼 것이 없는 판, 모두 보낸 뒤, 끝난 프로젝�
   await page.reload();
   await paneOf(page).getByRole("textbox").fill("느루서점");
   await paneOf(page).getByRole("button", { name: "보내기" }).click();
-  await expect(paneOf(page)).toHaveText("가게 이름을 어떻게 적을까요? 잘 받았습니다.모두 보내 주셨습니다. 감사합니다.");
+  await expect(paneOf(page)).toHaveText("가게 이름을 어떻게 적을까요? 잘 받았습니다.지금 보내 주실 것이 없습니다. 감사합니다.");
   await page.reload();
-  await expect(paneOf(page)).toHaveText("모두 보내 주셨습니다. 감사합니다.");
-  await rowOf(page, "가게 이름을").click();
+  await expect(paneOf(page)).toHaveText("지금 보내 주실 것이 없습니다. 감사합니다.");
+  await expect(page.locator(".todo-h")).toHaveText("보내 주실 것보내신 것 1");
+  await openRow(page, "가게 이름을");
   await expect(paneOf(page).getByRole("button", { name: "보내기" })).toBeVisible();
-  await expect(page.locator(".todo")).not.toContainText("모두 보내 주셨습니다");
-  await rowOf(page, "가게 이름을").click();
-  await expect(paneOf(page)).toHaveText("모두 보내 주셨습니다. 감사합니다.");
+  await expect(page.locator(".todo")).not.toContainText("지금 보내 주실 것이 없습니다");
+  await tabOf(page, "보내 주실 것").click();
+  await expect(paneOf(page)).toHaveText("지금 보내 주실 것이 없습니다. 감사합니다.");
 
   // 끝난 프로젝트: 단계는 전부 끝남, 할 일 대신 끝난 일
   await patchDocument(target, base, { state: "끝남", stages: [{ title: "설계", now: true }, { title: "제출" }], guide: [{ title: "가", body: "나" }] });
@@ -688,8 +689,8 @@ for (const width of [320, 400, 768, 1280]) {
     await paneOf(page).getByLabel("의견").fill(`${"평일에는 30분 간격, 주말에는 1시간 간격으로 해 주세요. ".repeat(6)}https://a-very-long-address.example.com/with/a/long/path/that/does/not/wrap/easily`);
     await expectNoSideScroll(page);
     await paneOf(page).getByRole("button", { name: "보내기" }).click();
-    await expect(rowOf(page, SLOT)).toContainText("보냄");
-    await rowOf(page, SLOT).click();
+    await expect(rowOf(page, SLOT)).toHaveClass("row sent");
+    await openRow(page, SLOT);
     await expect(paneOf(page).locator(".got")).toBeVisible();
     await expectNoSideScroll(page);
 

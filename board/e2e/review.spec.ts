@@ -158,7 +158,7 @@ for (const width of [1280, 390]) {
     await expect(now).toHaveAttribute("aria-pressed", "true");
 
     await pane.getByRole("button", { name: "보내기" }).click();
-    await expect(page.locator(".row.sent", { hasText: title })).toBeVisible();
+    await expect(page.locator(".row.sent", { hasText: title })).toHaveCount(1);
     await openRow(page, title);
     await expect(pane.locator(".got")).toContainText("7번 글자를 크게");
 

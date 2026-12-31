@@ -4,7 +4,7 @@ import { deleteDocument, listDocuments, readTarget, setDocument } from "../scrip
 import { ADMIN, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { emulatorStore, publishBoard, readProjectDir } from "../scripts/publish.ts";
 import { seed } from "../scripts/seed.ts";
-import { expectNoSideScroll, signIn, waitForQuiet, watch } from "./helpers.ts";
+import { expectNoSideScroll, signIn, tabOf, waitForQuiet, watch } from "./helpers.ts";
 import { takeShot } from "./shot-helpers.ts";
 
 // 진짜 판 파일의 복사본을 에뮬레이터에 올려, 고객 계정으로 모든 줄을 끝까지 보내 보며 그림을 남긴다. 평소에는 건너뛴다.
@@ -99,7 +99,7 @@ test("고객이 끝까지 보낸다", async ({ browser }) => {
 
   await pane(page).locator('input[type="file"]').setInputFiles(file("다누앤 로고.ai"));
   await thanks("로고 파일");
-  await expect(row(page, "로고 파일")).toContainText("보냄");
+  await expect(row(page, "로고 파일")).toHaveClass("row sent");
   await takeShot(page, dir!, "pc-sent.png");
 
   // 번호가 없는 상태를 조용히 알리고, 나중에 번호를 보낸다.
@@ -115,6 +115,7 @@ test("고객이 끝까지 보낸다", async ({ browser }) => {
   await pane(page).getByLabel("의견").fill("A안에 B안의 숫자를 섞고 싶습니다");
   await pane(page).getByRole("button", { name: "보내기" }).click();
   await thanks("앱 디자인 고르기");
+  await tabOf(page, "보내신 것").click();
   await row(page, "앱 디자인 고르기").click();
   await expect(pane(page).locator(".got")).toContainText("다른 의견");
   await pane(page).getByRole("button", { name: "B안", exact: true }).click();
@@ -148,7 +149,7 @@ test("고객이 끝까지 보낸다", async ({ browser }) => {
   await pane(page).getByRole("button", { name: "신청했습니다" }).nth(1).click();
   await expect(pane(page).locator("h3")).toHaveCount(3);
   await pane(page).getByRole("button", { name: "초대했습니다" }).click();
-  await expect(pane(page)).toContainText("모두 보내 주셨습니다.");
+  await expect(pane(page)).toContainText("지금 보내 주실 것이 없습니다.");
   await takeShot(page, dir!, "pc-all-sent.png");
 
   // 새로 고쳐도 남아 있고, 끝난 일에 전부 보인다.
@@ -164,6 +165,7 @@ test("고객이 끝까지 보낸다", async ({ browser }) => {
   await page.context().close();
 
   const phone = await open(browser, PEOPLE.seojin, PHONE);
+  await tabOf(phone, "보내신 것").click();
   await row(phone, "D-U-N-S 번호").click();
   await expect(pane(phone).locator(".got")).toContainText("한도현 님이 보낸 것: 123456789");
   await expectNoSideScroll(phone);

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "./test.ts";
 import { listDocuments, patchDocument, readTarget, stringOf } from "../scripts/emulator.ts";
 import { ADMIN, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
-import { boardReady, expectNoSideScroll, openLog, openRow, paneOf, rowOf, signIn, trackRequests, waitForQuiet, watch } from "./helpers.ts";
+import { boardReady, expectNoSideScroll, openLog, openRow, paneOf, rowOf, signIn, tabOf, trackRequests, waitForQuiet, watch } from "./helpers.ts";
 
 // 「보내 주실 것」 카드(12-24 시안 「A」): 판의 tasks 로 묶은 줄, 앞 단계를 기다리는 줄, 여러 단계를 차례로 받는 줄,
 // 모양(넓은 화면은 왼쪽 목록 · 오른쪽 하나, 휴대폰은 그 줄 바로 아래), 글자 대비.
@@ -95,7 +95,7 @@ test("번호가 없으면 링크 → 조용한 「신청했습니다」. 번호�
   await expect(paneOf(page).locator("h2")).toHaveText("앱 스토어 계정");
   await expect(paneOf(page).locator(".note")).toHaveText("D-U-N-S 번호 잘 받았습니다.");
   await expect(paneOf(page).locator(".note")).toBeFocused();
-  await expect(duns).toContainText("보냄");
+  await expect(duns).toHaveClass("row sent");
   await expect(paneOf(page).locator("h3")).toHaveText(["애플 계정"]);
   await expect(paneOf(page)).not.toContainText("번호가 나오면 하실 일입니다.");
   await paneOf(page).getByLabel("메모").fill("12월 20일");
@@ -103,14 +103,14 @@ test("번호가 없으면 링크 → 조용한 「신청했습니다」. 번호�
   await expect(paneOf(page).locator("h3")).toHaveText(["애플 계정", "구글 계정"]);
   await expect(paneOf(page).locator(".got")).toContainText("신청했습니다 · 12월 20일");
   await paneOf(page).getByRole("button", { name: "다 했습니다" }).click();
-  await expect(store).toContainText("보냄");
+  await expect(store).toHaveClass("row sent");
   expect(await submissions()).toEqual(["apple done ", "duns text 123456789", "duns-done done ", "google done "]);
   await net.settle();
   expect(net.errors).toEqual([]);
 
   // 새로 고쳐도 그대로이고, 끝난 일에 모두 보인다.
   await page.reload();
-  await expect(page.locator(".row.sent")).toHaveText(["D-U-N-S 번호보냄", "앱 스토어 계정보냄"]);
+  await expect(page.locator(".row.sent")).toHaveText(["D-U-N-S 번호", "앱 스토어 계정"]);
   const log = await openLog(page);
   for (const t of ["구글 계정: 다 했습니다", "애플 계정: 신청했습니다 · 12월 20일", "D-U-N-S 번호: 123456789", "번호 절차: 신청했습니다", "장바구니 수량 버튼을 키웠습니다"]) await expect(log).toContainText(t);
 });
@@ -126,6 +126,63 @@ test("관리자 미리보기: 같은 화면에서 칸만 흐리다. 안내는 �
   }
   await net.settle();
   expect(net.requests.filter((r) => r.includes(":commit"))).toEqual([]);
+});
+
+test("보내 주실 것 · 보내신 것: 숫자는 보이는 줄 수, 다 보낸 줄만 옮겨 간다. 오가도 적던 글이 남고, 넓으면 첫 줄이 · 휴대폰은 접힌 채로 열린다", async ({ page }) => {
+  const net = watch(page);
+  const seen = page.locator(".row:visible > span:first-child");
+  const [todo, sent] = [tabOf(page, "보내 주실 것"), tabOf(page, "보내신 것")];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page);
+  // 보내신 것이 없으면 제목만.
+  await expect(page.locator(".todo-h")).toHaveText("보내 주실 것");
+  await expect(page.locator(".todo-h button")).toHaveCount(0);
+
+  await openRow(page, "D-U-N-S 번호");
+  await paneOf(page).getByLabel("D-U-N-S 번호").fill("123456789");
+  await paneOf(page).getByRole("button", { name: "보내기" }).click();
+  await expect(paneOf(page).locator(".note")).toHaveText("D-U-N-S 번호 잘 받았습니다.");
+  await expect(page.locator(".todo-h button")).toHaveText(["보내 주실 것 4", "보내신 것 1"]);
+  await expect(seen).toHaveText(["시간 간격", "앱 스토어 계정", "다 팔린 빵 표시", "묶음에 없는 자료"]);
+  // 묶은 줄은 하나만 보내면 남는다.
+  await paneOf(page).getByLabel("메모").fill("12월 20일");
+  await paneOf(page).getByRole("button", { name: "신청했습니다" }).click();
+  await expect(paneOf(page).locator("h3")).toHaveText(["애플 계정", "구글 계정"]);
+  await expect(todo).toHaveText("보내 주실 것 4");
+  await openRow(page, "시간 간격");
+  await paneOf(page).getByLabel("의견").fill("적던 글");
+
+  // 자판으로 옮겨 간다. 넓은 화면은 첫 줄이 열려 있고, 아래 한 줄은 없다.
+  await expect(page.locator(".contact")).toBeVisible();
+  await todo.focus();
+  await page.keyboard.press("Tab");
+  await expect(sent).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sent).toHaveAttribute("aria-pressed", "true");
+  await expect(todo).toHaveAttribute("aria-pressed", "false");
+  await expect(seen).toHaveText(["D-U-N-S 번호"]);
+  await expect(paneOf(page).locator("h2")).toHaveText("D-U-N-S 번호");
+  await expect(paneOf(page).locator(".got")).toContainText("123456789");
+  await expect(page.locator(".contact")).toHaveCount(0);
+  await todo.click();
+  await expect(paneOf(page).getByLabel("의견")).toHaveValue("적던 글");
+
+  // 글자의 왼쪽 선이 줄과 같다(휴대폰은 큰 제목과 같다).
+  const left = (s: string) => page.locator(s).first().evaluate((e) => e.getBoundingClientRect().left);
+  expect(await left(".tabs button")).toBe(await left(".row > span"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await left(".tabs button")).toBe(await left("h1"));
+  await sent.click();
+  await expect(paneOf(page)).toHaveCount(0);
+  // 다시 보내면 「보내 주실 것」으로 돌아와 다음 줄이 열린다.
+  await openRow(page, "D-U-N-S 번호");
+  await paneOf(page).getByLabel("D-U-N-S 번호").fill("987654321");
+  await paneOf(page).getByRole("button", { name: "보내기" }).click();
+  await expect(todo).toHaveAttribute("aria-pressed", "true");
+  await expect(paneOf(page).locator(".note")).toHaveText("D-U-N-S 번호 잘 받았습니다.");
+  await expect(sent).toHaveText("보내신 것 1");
+  await net.settle();
+  expect(net.errors).toEqual([]);
 });
 
 test("모양: 넓으면 왼쪽 목록 · 오른쪽 하나(줄을 바꿔도 목록은 제자리), 휴대폰은 누른 줄 바로 아래에 펼쳐진다", async ({ page }) => {
@@ -162,8 +219,7 @@ test("접기: 휴대폰에서 열린 줄을 다시 누르면 접힌다(키보드
   await slot.click();
   await expect(opened).toHaveCount(0);
   await expect(paneOf(page)).toHaveCount(0);
-  await expect(page.locator(".todo")).not.toContainText("모두 보내 주셨습니다");
-  await expect(page.locator(".todo")).not.toContainText("지금은 보내 주실 것이 없습니다");
+  await expect(page.locator(".todo")).not.toContainText("지금 보내 주실 것이 없습니다");
   // 키보드로 열고 접는다. 초점은 그 줄에 남고, 적던 것도 남는다.
   await slot.focus();
   await page.keyboard.press("Enter");
@@ -255,14 +311,15 @@ for (const colorScheme of ["light", "dark"] as const) {
     await rowOf(page, "D-U-N-S 번호").click();
     await paneOf(page).getByLabel("D-U-N-S 번호").fill("123456789");
     await paneOf(page).getByRole("button", { name: "보내기" }).click();
-    await expect(rowOf(page, "D-U-N-S 번호")).toContainText("보냄");
+    await expect(rowOf(page, "D-U-N-S 번호")).toHaveClass("row sent");
     for (const width of [320, 400, 768, 1280]) {
       await page.setViewportSize({ width, height: 800 });
-      for (const r of await page.locator(".row").all()) {
-        if ((await r.getAttribute("aria-expanded")) === "false") await r.click();
+      for (const title of await page.locator(".row > span:first-child").allInnerTexts()) {
+        await openRow(page, title);
         await expectNoSideScroll(page);
         expect(await lowContrast(page)).toEqual([]);
       }
+      await tabOf(page, "보내 주실 것").click();
       await openLog(page);
       expect(await lowContrast(page)).toEqual([]);
       await expectNoSideScroll(page);

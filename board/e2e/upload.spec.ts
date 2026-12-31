@@ -3,7 +3,7 @@ import { expect, test, type Page } from "./test.ts";
 import { baseUrl, bucketOf, patchDocument, readTarget } from "../scripts/emulator.ts";
 import { ADMIN, PEOPLE, PROJECT_A1 } from "../scripts/fixtures.ts";
 import { seed } from "../scripts/seed.ts";
-import { boardReady, paneOf, rowOf, signIn, trackRequests, waitForQuiet, watch } from "./helpers.ts";
+import { boardReady, openRow, paneOf, rowOf, signIn, trackRequests, waitForQuiet, watch } from "./helpers.ts";
 
 // 고객이 절차의 파일 받는 단계에 파일을 올리고, 같은 프로젝트의 사람과 관리자가 내려받는다.
 // 씨앗(모퉁이빵집)의 절차에 파일 받는 단계 둘을 붙여 둔다: 끝난 「가게 사진」(shop-photos), 남은 「스토어 계정」(store-docs).
@@ -34,7 +34,7 @@ test.afterAll(async () => {
 const open = async (page: Page, who: { email: string; password: string } = PEOPLE.dohyun) => {
   await signIn(page, who, `/p/${PROJECT_A1}`);
   await boardReady(page);
-  await rowOf(page, "스토어 계정").click();
+  await openRow(page, "스토어 계정");
 };
 const input = (page: Page) => paneOf(page).locator('input[type="file"]');
 const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>');
@@ -50,7 +50,7 @@ async function uploadedFiles(): Promise<{ name: string; contentType: string; con
   return Promise.all(names.map(async (n) => (await (await fetch(`${STORAGE_O}/${encodeURIComponent(n)}`, { headers: OWNER })).json()) as never));
 }
 
-test("고객이 파일을 올리면 그 줄에 「보냄」이 붙고, 같은 프로젝트의 다른 고객이 내려받는다(화면 안에서 열지 않는다)", async ({ page, browser }) => {
+test("고객이 파일을 올리면 그 줄이 「보내신 것」으로 옮겨 가고, 같은 프로젝트의 다른 고객이 내려받는다(화면 안에서 열지 않는다)", async ({ page, browser }) => {
   const net = watch(page);
   await open(page);
   await expect(paneOf(page)).toContainText("신청에 필요한 것");
@@ -62,10 +62,10 @@ test("고객이 파일을 올리면 그 줄에 「보냄」이 붙고, 같은 �
     { name: "사업자등록증.svg", mimeType: "image/svg+xml", buffer: svg },
     { name: "설치파일.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ") },
   ]);
-  await expect(rowOf(page, "스토어 계정")).toContainText("보냄");
   await expect(paneOf(page).getByRole("alert")).toHaveText("설치파일.exe 파일은 받을 수 없는 형식입니다. pdf, xlsx, xls, csv, docx, hwp, png, jpg, svg, ai, eps, zip 파일로 올려 주세요.");
   await expect(paneOf(page).locator(".got")).toHaveText(/^\d+월 \d+일 보내신 것: 사업자등록증\.svg$/);
   await expect(paneOf(page).getByRole("button", { name: "파일 더 올리기" })).toBeVisible();
+  await expect(rowOf(page, "스토어 계정")).toHaveClass("row");
 
   // 저장소에는 내려받기 전용으로 놓였다.
   const files = await uploadedFiles();
@@ -77,6 +77,7 @@ test("고객이 파일을 올리면 그 줄에 「보냄」이 붙고, 같은 �
   // 하나 더 올리면 다음 줄로 넘어간다.
   await input(page).setInputFiles({ name: "로고.ai", mimeType: "application/postscript", buffer: Buffer.from("%!PS-Adobe") });
   await expect(paneOf(page).locator(".note")).toHaveText("스토어 계정 잘 받았습니다.");
+  await expect(rowOf(page, "스토어 계정")).toHaveClass("row sent");
   await net.settle();
   expect(net.errors).toEqual([]);
 
@@ -108,7 +109,7 @@ test("50MB 가 넘는 파일은 보내지 않고 알린다. 올리다 끊기면 
   await input(page).setInputFiles({ name: "견적서.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
   await expect(paneOf(page).getByRole("alert")).toHaveText("견적서.pdf 파일을 올리지 못했습니다. 잠시 뒤에 다시 해 주세요.", { timeout: 20_000 });
   await expect(paneOf(page).getByRole("button", { name: "파일 올리기" })).toBeEnabled();
-  await expect(rowOf(page, "스토어 계정")).not.toContainText("보냄");
+  await expect(rowOf(page, "스토어 계정")).toHaveClass("row");
 });
 
 test("올리는 동안에는 단추에 몇 % 인지 보이고 잠긴다. 다른 줄을 보고 와도 이어진다", async ({ page }) => {
@@ -126,13 +127,13 @@ test("올리는 동안에는 단추에 몇 % 인지 보이고 잠긴다. 다른 
   await rowOf(page, "스토어 계정").click();
   await expect(paneOf(page).getByRole("button", { name: /^올리는 중/ })).toBeDisabled();
   release();
-  await expect(rowOf(page, "스토어 계정")).toContainText("보냄");
+  await expect(rowOf(page, "스토어 계정")).toHaveClass("row sent");
 });
 
 test("관리자 미리보기: 받은 파일은 내려받고, 올리기 단추는 누를 수 없다", async ({ page, browser }) => {
   await open(page);
   await input(page).setInputFiles({ name: "통장 사본.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71]) });
-  await expect(rowOf(page, "스토어 계정")).toContainText("보냄");
+  await expect(rowOf(page, "스토어 계정")).toHaveClass("row sent");
 
   const admin = await browser.newContext();
   const ap = await admin.newPage();
